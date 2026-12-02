@@ -830,7 +830,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .otmr[hidden]{display:none}
 .otmr .ic{width:20px;height:20px}
 /* each page has its own colour */
-.pg[data-pg="today"]{--pgc:#2D5BFF}.pg[data-pg="week"]{--pgc:#8B5CF6}.pg[data-pg="weather"]{--pgc:#22B8E0}.pg[data-pg="money"]{--pgc:#16A765}.pg[data-pg="car"]{--pgc:#F0503C}.pg[data-pg="news"]{--pgc:#FF9A2E}
+.pg[data-pg="today"]{--pgc:#2D5BFF}.pg[data-pg="week"]{--pgc:#8B5CF6}.pg[data-pg="weather"]{--pgc:#22B8E0}.pg[data-pg="money"]{--pgc:#16A765}.pg[data-pg="car"]{--pgc:#F0503C}.pg[data-pg="news"]{--pgc:#FF9A2E}.pg[data-pg="lights"]{--pgc:#FFB800}.pg[data-pg="devices"]{--pgc:#E0458B}
 .pg.full .h2{box-shadow:3px 3px 0 var(--pgc,var(--hl))}
 .pg.full .pghd .h2{box-shadow:4px 4px 0 var(--pgc,var(--hl))}
 .pgnav [data-go="today"]{--pgc:#2D5BFF}.pgnav [data-go="lists"]{--pgc:#EC4899}.pgnav [data-go="week"]{--pgc:#8B5CF6}.pgnav [data-go="weather"]{--pgc:#22B8E0}.pgnav [data-go="money"]{--pgc:#16A765}.pgnav [data-go="car"]{--pgc:#F0503C}.pgnav [data-go="news"]{--pgc:#FF9A2E}
@@ -870,6 +870,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
       <div class="clock disp" id="clock"></div>
       <div class="date"><span id="date"></span><small id="sun"></small></div>
       <div class="wx" id="wx"></div>
+      <button class="btn" id="micbtn" aria-label="Talk to Home it"></button>
       <div class="tmr" id="tmr">
         <button class="btn" id="tmrbtn" aria-haspopup="true" aria-expanded="false" aria-label="Timer"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6"/></svg><span id="tmrtxt">Timer</span></button>
         <div class="tmenu" id="tmenu" hidden>
@@ -920,6 +921,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 
     </section>
     <section class="pg full" data-pg="today" aria-label="Today"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
+    <section class="pg full" data-pg="lights" aria-label="Lights"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     <section class="pg full lists" data-pg="lists" aria-label="Lists"><div class="pgin"><div class="pghd"><h2 class="h2">LISTS</h2><div class="pgact"><span class="sub">Tap a line to tick it off</span><form class="add lnew" id="lnew" hidden><input class="kb" id="lnewname" type="text" maxlength="24" placeholder="Name the new list" aria-label="Name the new list" autocomplete="off"><button class="btn primary" type="submit">Add list</button><button class="btn" type="button" id="lnewx">Cancel</button></form><button class="btn sm" id="lnewbtn">+ New list</button></div></div>
       <div class="lgrid" id="lgrid"></div>
     </div></section>
@@ -927,6 +929,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     <section class="pg full" data-pg="weather" aria-label="Weather"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     <section class="pg full" data-pg="money" aria-label="Money"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     <section class="pg full" data-pg="car" aria-label="Car"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
+    <section class="pg full" data-pg="devices" aria-label="TV and Away"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     <section class="pg full" data-pg="news" aria-label="News"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     </div>
     <nav class="pgnav" id="pgnav" aria-label="Pages"></nav>
@@ -950,7 +953,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     <div class="backdrop" id="backdrop" hidden data-close aria-label="Back to the home screen"></div>
     <aside class="sheet" id="sheet" hidden aria-label="Settings">
       <div class="row first"><h2 class="h2">SETTINGS</h2><button class="btn" data-close>‹ Back</button></div>
-      <div class="seg settabs" id="settabs" role="group" aria-label="Settings sections"><button data-v="main">Everyday</button><button data-v="cards">Home page</button><button data-v="more">More</button></div>
+      <div class="seg settabs" id="settabs" role="group" aria-label="Settings sections"><button data-v="main">Everyday</button><button data-v="cards">Home page</button><button data-v="voice">Voice</button><button data-v="more">More</button></div>
       <div class="setg" data-g="main">
         <div class="row"><span class="name">Colours</span>
           <div class="seg" id="lookpick" role="group" aria-label="Colours"><button data-v="auto">Follows the time of day</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
@@ -959,6 +962,13 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
         <div class="row"><div><div class="name">Keyboard on the screen</div><div class="st">Shows keys to tap when you touch a typing box</div></div><button class="sw" id="kbsw" aria-pressed="false" aria-label="Keyboard on the screen"></button></div>
         <div class="row"><div><div class="name">Getting to work takes</div><div class="st">Used to tell you when to leave</div></div><select id="set-travel" aria-label="How long it takes to get to work"></select></div>
         <div class="row"><form id="rateform"><label>What you earn an hour ($), to estimate your pay<input class="kb" id="set-rate" type="text" inputmode="decimal" maxlength="7" placeholder="17.50" autocomplete="off"></label><button class="btn">Save</button></form></div>
+      </div>
+      <div class="setg" data-g="voice">
+        <div class="row"><div><div class="name">Voice commands</div><div class="st" id="vstat">Listens for the wake word, then does what you say</div></div><button class="sw" id="vsw" aria-pressed="false" aria-label="Voice commands"></button></div>
+        <div class="row"><span class="name">Wake word</span><div class="seg" id="wakepick" role="group" aria-label="Wake word"><button data-v="oye">Oye</button><button data-v="hey home">Hey home</button><button data-v="computer">Computer</button></div></div>
+        <div class="row"><div><div class="name">Answer out loud</div><div class="st">Needs speakers and the computer’s voice</div></div><button class="sw" id="talksw" aria-pressed="false" aria-label="Answer out loud"></button></div>
+        <div class="row"><button class="btn" id="vtype">Type a command instead</button><button class="btn" id="vretry">Start listening again</button></div>
+        <div class="note" id="vex"></div>
       </div>
       <div class="setg" data-g="cards">
         <div class="note">Switch off anything you don’t want to see on the Home page.</div>
@@ -1050,6 +1060,9 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 <script src="carplan.js"></script>
 <script src="car-ui.js"></script>
 <script src="apps.js" defer></script>
+<script src="commands.js"></script>
+<script src="home-ui.js"></script>
+<script src="voice.js"></script>
 <script>
 (function(){
   'use strict';
@@ -1120,7 +1133,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   function take(j){
     if (VERSION && j.version !== VERSION) return location.reload();          // the laptop updated itself: load the new screen
     if (!S && !j.me.kiosk && window.innerWidth < 760 && !/[?&]full=1/.test(location.search)) return location.replace('phone');   // phones get their own screen
-    S = j.state; ME = j.me; VERSION = j.version; CAL = j.cal || ''; $('wait').hidden = true; renderAll();
+    S = j.state; ME = j.me; VERSION = j.version; CAL = j.cal || ''; $('wait').hidden = true; renderAll(); Voice.sync();
   }
   function loadState(){ if (DEMO) return; return api('api/state').then(take); }
   function loadWeather(){
@@ -1626,7 +1639,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   }
 
   // ---------- pages: Home first, then one full page each, swiped left and right ----------
-  var PAGES = [['home','Home'],['today','Today'],['lists','Lists'],['week','Week'],['weather','Weather'],['money','Money'],['car','Car'],['news','News']];
+  var PAGES = [['home','Home'],['today','Today'],['lights','Lights'],['lists','Lists'],['week','Week'],['weather','Weather'],['money','Money'],['car','Car'],['devices','TV & Away'],['news','News']];
   var PAGE_OF = { today:'today', coming:'week', pay:'week', forecast:'weather', split:'money', budget:'money', car:'car', news:'news' };
   var pager = $('pager');
   function pageEl(name){ return pager.querySelector('[data-pg="' + name + '"]'); }
@@ -1675,6 +1688,13 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
           : !MONEY.split && !MONEY.budget && !(V.company || MONEY.hidden) ? '<div class="note">Link Split it and Budget it to see your money here. Settings, under Apps, says how.</div>'
           : shut ? '<div class="pgrid g-money"><section class="card mshut">' + LOCK + '<b>Hidden while you have company</b><span>Your money comes back tomorrow, or when you switch Company off on the Home page.</span></section></div>'
           : '<div class="pgrid g-money' + (sp && bu ? '' : ' solo') + '">' + (sp ? panel('a', one('split'), 'Split it', openBtn('split')) : '') + (bu ? panel(sp ? 'b' : 'a', one('budget'), 'Budget it', openBtn('budget')) : '') + '</div>';
+      } else if (name === 'lights' || name === 'devices'){
+        if (HomeUI.typing()) return;   // don't redraw under someone typing a name
+        var lh = (name === 'lights' ? HomeUI.lights(true) : HomeUI.devices(true)).split('<!--cut:more-->'), lhd = HomeUI.heads(name), ld = HomeUI.data();
+        title = name === 'lights' ? 'LIGHTS' : 'TV & AWAY';
+        sub = name === 'lights' ? (ld.lights && ld.lights.bulbs.length ? ld.lights.bulbs.filter(function(b){ return b.now && b.now.on; }).length + ' of ' + ld.lights.bulbs.length + ' on · say “' + wakeWord() + ', lights off”' : 'Your WiZ bulbs, over your Wi-Fi')
+          : 'Say “' + wakeWord() + ', TV off” or “' + wakeWord() + ', I’m leaving”';
+        h = lh[1] ? '<div class="pgrid g-money">' + panel('a', lh[0], lhd.a) + panel('b', lh[1], lhd.b) + '</div>' : '<div class="pgrid g-car">' + panel('a', lh[0], lhd.a) + '</div>';
       } else if (name === 'car'){
         var ae = document.activeElement; if (ae && ae.closest && ae.closest('#carlink,#carcode')) return;   // don't redraw under someone typing
         title = 'CAR'; sub = CarUI.linked() ? 'Start it for the weather, check the locks' : 'Add your Hyundai once';
@@ -1716,6 +1736,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     renderPages();
     if (name === 'news') loadNews();
     if (name === 'car') openCar();
+    if (name === 'lights' || name === 'devices'){ HomeUI.reset(); HomeUI.load(); }
   }
   function openCar(){ CarUI.reset(); CarUI.load().then(function(){ CarUI.status(false); }); }
   var pgTimer;
@@ -1727,7 +1748,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
       if (best !== ui.going && Date.now() - ui.goT < 1500){ pgTimer = setTimeout(pageSettle, 120); return; }   // still sliding to the page that was asked for
       ui.going = null;
     }
-    if (best !== ui.page){ ui.page = best; renderPages(); if (best === 'news') loadNews(); if (best === 'car') openCar(); }
+    if (best !== ui.page){ ui.page = best; renderPages(); if (best === 'news') loadNews(); if (best === 'car') openCar(); if ((best === 'lights' || best === 'devices') && HomeUI.stale()) HomeUI.load(); }
     pgMark = ui.page;
   }
   var pgStep = 0, pgMark = 'home';
@@ -1819,6 +1840,10 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     $('newscustom').classList.toggle('gone', !other); $('newsnote').classList.toggle('gone', !other);
     $('calnote').textContent = !s.calUrl ? 'Works with Apple, Google and Outlook calendars. Its events show on Today and Coming up. Home it only reads it.' : CAL === 'ok' ? 'Calendar connected. Checked every 15 minutes.' : CAL === 'fail' ? 'That link can’t be read. Check it is the calendar’s public link.' : 'Reading the calendar…';
     $('kiosksw').setAttribute('aria-pressed', !!ME.kiosk); $('kbsw').setAttribute('aria-pressed', kbOn());
+    $('vsw').setAttribute('aria-pressed', s.voice !== 'off'); $('talksw').setAttribute('aria-pressed', s.talk !== 'off'); pick($('wakepick'), s.wake || 'oye');
+    $('vstat').textContent = Voice.status();
+    $('vex').textContent = 'Say “' + wakeWord() + '”, then: ' + CMD.EXAMPLES.join(' · ') + '. Everything is heard on this laptop only; nothing is sent anywhere.';
+    Voice.sync();
     $('who').textContent = DEMO ? 'Preview' : 'Signed in as ' + ME.name; $('ver').textContent = 'Home it ' + (VERSION || 'preview');
     $('acct').querySelector('a').hidden = DEMO;
   }
@@ -2103,7 +2128,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   }
   function bodySubmit(e){
     e.preventDefault();
-    if (CarUI.submit(e)) return;
+    if (CarUI.submit(e) || HomeUI.submit(e)) return;
     if (e.target.id === 'tdaddform'){ var a = $('tdadd').value.trim(); if (!a) return; $('tdadd').value = ''; $('tdadd').blur(); return op('todo.add', { list:'today', t: a }, true); }
     if (e.target.id !== 'tdform') return;
     var v = $('tdname').value.trim(); if (!v) return ferr($('tdname'), 'Type what the to-do is first.');
@@ -2127,7 +2152,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     }
   }
   function bodyClick(e){
-    if (CarUI.click(e) || weekClick(e)) return;
+    if (CarUI.click(e) || HomeUI.click(e) || weekClick(e)) return;
     if (e.target.closest('[data-newsretry]')){ NEWS = null; renderPages(); return loadNews(true); }
     var pd = e.target.closest('[data-pickdel]'); if (pd){ ui.news = 0; return op('pick.del', { id: pd.dataset.pickdel }).then(renderPages); }
     var nw = e.target.closest('[data-news]'); if (nw){ ui.news = +nw.dataset.news; renderPages(); var on = pager.querySelector('.news .on'); if (on && on.scrollIntoView) on.scrollIntoView({ block:'nearest' }); return; }
@@ -2163,6 +2188,11 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   on('settabs', 'click', function(e){ var b = e.target.closest('button'); if (b){ ui.setg = b.dataset.v; hideKb(); settingsTab(); $('sheet').scrollTop = 0; } });
   on('toggles', 'click', function(e){ var b = e.target.closest('button'); if (b) op('card.toggle', { card: b.dataset.toggle }, true); });
   on('guidepick', 'click', function(e){ var b = e.target.closest('button'); if (b) op('settings.set', { key:'guide', value: b.dataset.v }, true); });
+  on('wakepick', 'click', function(e){ var b = e.target.closest('button'); if (b) op('settings.set', { key:'wake', value: b.dataset.v }, true); });
+  on('vsw', 'click', function(){ op('settings.set', { key:'voice', value: S.settings.voice === 'off' ? 'on' : 'off' }); });
+  on('talksw', 'click', function(){ op('settings.set', { key:'talk', value: S.settings.talk === 'off' ? 'on' : 'off' }); });
+  on('vtype', 'click', function(){ show(null); Voice.type(); });
+  on('vretry', 'click', function(){ Voice.retry(); setTimeout(renderSettings, 4000); });
   on('lookpick', 'click', function(e){ var b = e.target.closest('button'); if (b) op('settings.set', { key:'look', value: b.dataset.v }, true); });
   ['travel','nightFrom','nightTo','idle'].forEach(function(k){ on('set-' + k, 'change', function(){ op('settings.set', { key: k, value: this.value }); }); });
   on('rateform', 'submit', function(e){
@@ -2192,7 +2222,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   on('kiosksw', 'click', function(){ if (DEMO) return toast('This works once it’s on the laptop'); post('api/kiosk', { on: !ME.kiosk }); });
   on('kbsw', 'click', function(){ store.set('kb', kbOn() ? '0' : '1'); hideKb(); renderSettings(); });
   on('company', 'click', function(){ op('company.set', { on: !V.company }); });
-  on('gn', 'click', function(){ CarUI.goodnight(function(msg){ ui.good = true; ui.goodNight = false; ui.awake = 0; renderTick(); if (msg) toast(msg); }); });   // checks the car is locked first
+  function goodnight(){ CarUI.goodnight(function(msg){ ui.good = true; ui.goodNight = false; ui.awake = 0; renderTick(); if (msg) toast(msg); }); }
+  on('gn', 'click', function(){ goodnight(); if (DEMO) HomeUI.demoApply('all', { on: false }); else api('api/goodnight', {}).then(function(j){ if (j.msg !== 'Goodnight') setTimeout(function(){ toast(j.msg); }, 2700); }).catch(function(){}); });   // checks the car is locked first; lights and TV off   // checks the car is locked first
   on('nwake', 'click', function(e){ e.stopPropagation(); ui.good = false; ui.awake = Date.now() + 5 * 60e3; ui.touch = Date.now(); renderTick(); });
   ['pointerdown', 'keydown'].forEach(function(n){ document.addEventListener(n, function(e){
     var wasIdle = !$('idle').hidden, wasNight = !$('night').hidden;
@@ -2260,12 +2291,52 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     WX = demoWeather(); MONEY = demoMoney(); ui.minute = -1; renderAll(); CarUI.load();
   }
 
+  // ---------- voice: what the screen does after a command ----------
+  function wakeWord(){ var w = S && S.settings.wake || 'oye'; return w.charAt(0).toUpperCase() + w.slice(1); }
+  function voiceDo(d, r){
+    if (d.timer != null){ setTimer(d.timer); }
+    if (d.timerAsk){ var left = TMR ? Math.ceil((TMR - Date.now()) / 60e3) : 0; Voice.say('', left ? left + ' minute' + (left > 1 ? 's' : '') + ' left' : 'No timer running'); }
+    if (d.page){ if (d.page === 'timer'){ $('tmrbtn').click(); } else if (pageEl(d.page)) goPage(d.page); }
+    if (d.goodnight) goodnight();
+    if (d.car === 'confirm'){ goPage('car'); CarUI.act('ask'); }
+    if (d.car === 'go') CarUI.act('go');
+    if (d.car === 'lock' || d.car === 'stop') CarUI.act(d.car);
+    if (d.car === 'page') goPage('car');
+    if (r && r.say && /^(All|.* lights|Bedroom|Light)/.test(r.say) && (ui.page === 'lights')) HomeUI.load();
+  }
+  // the preview page has no laptop behind it: do the easy ones here so it can be tried
+  function demoVoice(t){
+    var c = CMD.parse(t, { rooms: ['Bedroom', 'Hallway'], lights: [{ mac:'a1', name:'Bed lamp' }, { mac:'a2', name:'Ceiling' }, { mac:'a3', name:'Desk' }], lists: H.listKeys(S).map(function(k){ return { key: k, name: H.listName(S, k) }; }) }), say = '';
+    var COLS = CMD.COLORS;
+    if (c.kind === 'lights'){ var w = c.want; say = HomeUI.demoApply(c.target, w); }
+    else if (c.kind === 'sleep') say = 'Lights off in ' + c.minutes + ' min (preview)';
+    else if (c.kind === 'todo'){ op('todo.add', { list: c.list, t: c.t }, true); say = 'Added ' + c.t + ' to ' + c.listName; }
+    else if (c.kind === 'timer') return { say: c.min ? 'Timer for ' + c.min + ' minutes' : 'Timer off', do: { timer: c.min } };
+    else if (c.kind === 'goodnight'){ HomeUI.demoApply('all', { on: false }); return { say: 'Goodnight: lights off, TV off', do: { goodnight: true } }; }
+    else if (c.kind === 'away'){ HomeUI.demoAway(c.on); say = c.on ? 'Away: lights off, TV off (preview)' : 'Welcome home (preview)'; }
+    else if (c.kind === 'alloff'){ HomeUI.demoApply('all', { on: false }); say = 'Everything off: lights off, TV off (preview)'; }
+    else if (c.kind === 'tv' || c.kind === 'ps5') say = (c.kind === 'ps5' ? (c.act === 'on' ? 'PS5 waking up through the TV' : 'TV off. The PS5 rests with it') : { on:'TV on', off:'TV off', volup:'Louder', voldown:'Quieter', mute:'Mute pressed', app:'Opening ' + c.arg, input:'TV on ' + String(c.arg).replace('KEY_', '') }[c.act]) + ' (preview)';
+    else if (c.kind === 'car') return c.act === 'start' ? { say: 'Start the car? Say yes or tap Start.', do: { car: 'confirm' } } : { say: c.act === 'lock' ? 'Locking the car' : 'Turning the car off', do: { car: c.act } };
+    else if (c.kind === 'page') return { say: '', do: { page: c.page } };
+    else if (c.kind === 'ask') say = c.what === 'time' ? 'It’s ' + tm(H.hhmm(V.nowM)) : c.what === 'weather' && WX && WX.ok ? 'It’s ' + WX.temp + ' degrees, feels like ' + WX.feels : c.what === 'timer' ? '' : 'In the preview I can only do lights, lists, the timer and pages';
+    else if (c.kind === 'company'){ op('company.set', { on: c.on }, true); say = c.on ? 'Company mode on. Money is hidden' : 'Company mode off'; }
+    else if (c.kind === 'help') say = 'Try: ' + CMD.EXAMPLES.slice(0, 6).join(', ');
+    else if (c.kind === 'yes' || c.kind === 'no' || c.kind === 'cancel') return { say: '', do: (function(){ var o2 = {}; o2[c.kind] = true; return o2; })() };
+    else say = 'Sorry, I didn’t get that. Say “Oye, help” for ideas.';
+    return { heard: c.heard, say: say, do: c.what === 'timer' ? { timerAsk: true } : {} };
+  }
+
   // ---------- start ----------
   function start(){
     CarUI.init({ api: api, toast: toast, esc: esc, demo: DEMO, from: 'big screen', demoWeather: function(){ return WX; },
       openPage: function(){ goPage('car'); }, top: function(){ var el = pageEl('car'), d = el && el.querySelector('.pc .dbody'); if (d) d.scrollTop = 0; },
       onChange: function(){ renderCar(); if (ui.page === 'car') renderPages(); } });
     CarUI.bind(pager);
+    HomeUI.init({ api: api, toast: toast, esc: esc, demo: DEMO, tm: function(t){ return tm(t); }, top: function(){ var el = pageEl(ui.page), d = el && el.querySelector('.pc .dbody'); if (d) d.scrollTop = 0; },
+      onChange: function(){ if (ui.page === 'lights' || ui.page === 'devices' || ui.page === 'home') renderPages(); } });
+    HomeUI.bind(pager);
+    Voice.init({ api: api, toast: toast, esc: esc, demo: DEMO, settings: function(){ return S ? S.settings : {}; }, kiosk: function(){ return !!(ME && ME.kiosk); }, run: voiceDo, demoRun: demoVoice });
+    Voice.mic($('micbtn'));
     scale();
     if (DEMO){
       S = H.sample(H.ymd(new Date())); S.cal = [{ date: H.addDays(H.ymd(new Date()), 1), time:'18:30', t:'Mum’s birthday dinner' }]; ME = { name:'You', kiosk:false }; $('demo').hidden = false; $('wait').hidden = true;
@@ -2274,7 +2345,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     } else {
       var first = function(){ loadState().then(loadWeather, function(){ $('wait').textContent = 'Can’t reach Home it. Trying again…'; setTimeout(first, 5000); }); };
       first();
-      try { var es = new EventSource('api/events'); es.addEventListener('changed', function(){ loadState().catch(function(){}); loadMoney(); CarUI.load(); }); es.onopen = function(){ online(true); if (S) loadState().catch(function(){}); }; es.onerror = function(){ online(false); }; } catch(e){}
+      try { var es = new EventSource('api/events'); es.addEventListener('changed', function(){ loadState().catch(function(){}); loadMoney(); CarUI.load(); if (ui.page === 'lights' || ui.page === 'devices') HomeUI.load(); }); es.onopen = function(){ online(true); if (S) loadState().catch(function(){}); }; es.onerror = function(){ online(false); }; } catch(e){}
       document.addEventListener('visibilitychange', function(){ if (!document.hidden) loadState().catch(function(){}); });
       // Ask the browser to keep the screen on (it lets go whenever the page is hidden, so ask again each time)
       var keepOn = function(){ if (navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(function(){}); };

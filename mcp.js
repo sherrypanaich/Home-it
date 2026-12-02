@@ -8,8 +8,8 @@
 //      node server.js mcp-key NAME   prints a key. Send it as "Authorization: Bearer KEY",
 //      or as a last resort put it in the link: https://YOUR-ADDRESS/mcp?key=KEY
 //      node server.js mcp-revoke NAME  signs every assistant out for that person.
-// An assistant can read your day, shifts, to-dos and events, and add, tick or remove them.
-// It can't change settings, passwords or anything else on the computer.
+// An assistant can read your day, shifts, to-dos and events, and add, tick or remove them. It can also
+// work the lights, TV, PS5 and Away mode. It can't start the car, change settings, passwords or anything else.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -381,6 +381,71 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         const x = findOne(date ? H.eventsOn(h.stateOf(uid), date) : H.eventList(h.stateOf(uid), t), a.what, 'event');
         h.applyOp(uid, 'event.del', { id: x.id }); return `Removed “${x.t}” (${H.fmtDate(x.date, true)}).`;
       } },
+    // ---------- the home: lights, TV, PS5, Away mode ----------
+    { name: 'home_status', title: 'Lights, TV, PS5 and away', annotations: { readOnlyHint: true },
+      description: 'What is on at home right now: each WiZ light (room, on or off, brightness), light schedules, the Samsung TV and PS5 (on, standby/rest or off), and whether Away mode thinks the person is home.',
+      inputSchema: { type: 'object', properties: {} },
+      async run(uid) {
+        const L = await h.lights.view(uid), D = await h.devices.view(uid), out = [];
+        out.push(L.bulbs.length ? 'Lights:\n' + L.bulbs.map(b => `- ${b.name}${b.room ? ' (' + b.room + ')' : ''}: ${b.gone ? 'not answering' : b.now && b.now.on ? 'on' + (b.now.dimming ? ' ' + b.now.dimming + '%' : '') + (b.now.scene ? ', scene ' + L.scenes[b.now.scene] : '') : 'off'}`).join('\n') : 'No lights set up yet.');
+        if (L.sleep) out.push(`Lights turn off at ${new Date(L.sleep.at).toTimeString().slice(0, 5)}.`);
+        if (L.schedules.length) out.push('Light schedules:\n' + L.schedules.map(x => `- ${x.at} ${x.days.map(d => H.DAYS[(d + 6) % 7]).join(' ')}: ${typeof x.act === 'string' ? x.act : 'set'}${x.off ? ' (paused)' : ''}`).join('\n'));
+        out.push(D.tv ? `TV (${D.tv.name}): ${D.tv.power}.` : 'No TV set up yet.');
+        out.push(D.ps5 ? `PS5: ${D.ps5.state}.` : 'No PS5 found yet.');
+        out.push(`Away mode: ${D.away.state === 'away' ? 'AWAY' : 'home'}${D.away.auto && D.away.hasPhone ? ', watching for ' + D.away.phone + ' on the Wi-Fi (off after ' + D.away.after + ' min gone)' : ', automatic watching is off'}.`);
+        return out.join('\n');
+      } },
+    { name: 'set_lights', title: 'Control the lights', annotations: { destructiveHint: false },
+      description: 'Turns WiZ lights on or off, sets brightness, a colour, a white tone or a WiZ scene, or a timer to turn them off. Leave "which" out for all lights, or give a light name or a room. Give only what should change.',
+      inputSchema: { type: 'object', properties: { which: { type: 'string', description: 'A light name or room; leave out for all lights' }, on: { type: 'boolean' },
+        brightness: { type: 'integer', minimum: 10, maximum: 100, description: 'Percent' }, color: { type: 'string', description: 'red, orange, yellow, green, teal, cyan, blue, purple, violet, pink, magenta, or a hex colour like #ff8800' },
+        white: { type: 'string', enum: ['candle', 'warm', 'soft', 'neutral', 'cool', 'daylight'] }, scene: { type: 'string', description: 'A WiZ scene name, like Cozy, Relax, Focus, TV time, Party, Night light, Wake up, Bedtime' },
+        off_in_minutes: { type: 'integer', minimum: 1, maximum: 240, description: 'Turn them off after this many minutes instead of now' } } },
+      async run(uid, a) {
+        const w = h.lights.words(uid), q = String(a.which || '').trim().toLowerCase();
+        let target = 'all';
+        if (q && !/^(all|everything|all lights)$/.test(q)) {
+          const b = w.lights.find(x => x.name.toLowerCase() === q), r = w.rooms.find(x => x.toLowerCase() === q) || w.rooms.find(x => q.includes(x.toLowerCase()));
+          if (b) target = 'mac:' + b.mac; else if (r) target = 'room:' + r; else throw new Error('No light or room called that. Lights: ' + (w.lights.map(x => x.name).join(', ') || 'none') + '. Rooms: ' + (w.rooms.join(', ') || 'none') + '.');
+        }
+        if (a.off_in_minutes) return h.lights.sleepIn(uid, target, a.off_in_minutes) + '.';
+        const want = {};
+        if (a.on === false) want.on = false;
+        else {
+          if (a.brightness != null) want.dimming = a.brightness;
+          if (a.scene) { const id = Object.entries(h.lights.SCENES).find(([, n]) => n.toLowerCase() === String(a.scene).toLowerCase()); if (!id) throw new Error('WiZ scenes: ' + Object.values(h.lights.SCENES).join(', ')); want.scene = +id[0]; }
+          else if (a.color) want.color = a.color;
+          else if (a.white) want.temp = h.lights.WHITES[a.white];
+          if (!Object.keys(want).length) want.on = true;
+        }
+        return (await h.lights.apply(uid, target, h.lights.want(want))) + '.';
+      } },
+    { name: 'control_tv', title: 'Control the TV', annotations: { destructiveHint: false },
+      description: 'The Samsung TV: turn it on or off, volume up or down, mute, switch HDMI input, or open an app (netflix, youtube, prime, disney, spotify, appletv, crave, plex, twitch).',
+      inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['on', 'off', 'volume_up', 'volume_down', 'mute', 'hdmi', 'open_app'] },
+        value: { type: 'string', description: 'For volume: how many steps (1-10). For hdmi: 1-4. For open_app: the app name.' } }, required: ['action'] },
+      async run(uid, a) {
+        const map = { volume_up: 'volup', volume_down: 'voldown', hdmi: 'input', open_app: 'app' }, act = map[a.action] || a.action;
+        const arg = act === 'input' ? 'KEY_HDMI' + String(a.value || '1').replace(/\D/g, '') : act === 'app' ? String(a.value || '').toLowerCase().replace(/[^a-z]/g, '').replace(/^(amazon|primevideo)$/, 'prime').replace(/^disneyplus$/, 'disney') : a.value;
+        return (await h.devices.tvDo(uid, act, arg) || 'Done') + '.';
+      } },
+    { name: 'control_ps5', title: 'Wake or rest the PS5', annotations: { destructiveHint: false },
+      description: 'Wakes the PS5 (by turning the TV to its HDMI input) or puts it to rest (by turning the TV off). Works through the TV’s HDMI link.',
+      inputSchema: { type: 'object', properties: { on: { type: 'boolean' } }, required: ['on'] },
+      async run(uid, a) { return (await h.devices.psDo(uid, a.on ? 'on' : 'off')) + '.'; } },
+    { name: 'set_away', title: 'Away or home', annotations: { destructiveHint: false },
+      description: 'away=true turns everything off at home (all lights, the TV and with it the PS5) and marks the person as away. away=false marks them home again. Use it when the person says they left or are on their way out.',
+      inputSchema: { type: 'object', properties: { away: { type: 'boolean' } }, required: ['away'] },
+      async run(uid, a) { return (a.away ? await h.devices.goAway(uid, 'assistant') : await h.devices.comeHome(uid, 'assistant')) + '.'; } },
+    { name: 'home_command', title: 'Say a home command', annotations: { destructiveHint: false },
+      description: 'Runs one plain command the same way the voice commands on the home screen do, like "bedroom lights 30 percent", "movie mode", "lights off in 20 minutes", "open netflix", "add milk to shopping", "everything off". Use the other tools when they fit; this is for anything else. It cannot start the car.',
+      inputSchema: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] },
+      async run(uid, a) {
+        const r = await h.voice(uid, String(a.command || '').slice(0, 200));
+        if (r.do && r.do.car) return 'The car can only be started from the home screen or the phone.';
+        if (r.do && r.do.timer != null) return 'Timers run on the home screen; say it there.';
+        return r.say || (r.do && r.do.page ? 'That opens a page on the screen; nothing to do here.' : 'Done.');
+      } },
     { name: 'list_news', title: 'Stories picked for the person', annotations: { readOnlyHint: true },
       description: 'Shows the stories already sent to the News page with add_news, newest first. Check this before adding, so nothing is sent twice.',
       inputSchema: { type: 'object', properties: {} },
@@ -418,7 +483,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[1],
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: 'home-it', title: 'Home it', version: h.version },
-      instructions: 'Home it is a personal home screen kept on the person’s own laptop: work shifts, three to-do lists (today, later, shop), events, and the weather. Days are YYYY-MM-DD and times are 24-hour (14:00) in the person’s own time zone. Tools act as the person who signed in, and anything added shows on their home screen straight away. Before removing anything or adding a shift, check the details with the user.'
+      instructions: 'Home it is a personal home screen kept on the person’s own laptop: work shifts, to-do lists (today, later, shop and the person’s own), events, the weather, and the home itself: WiZ lights, the Samsung TV, the PS5 and Away mode. Days are YYYY-MM-DD and times are 24-hour (14:00) in the person’s own time zone. Tools act as the person who signed in, and anything added shows on their home screen straight away. Before removing anything or adding a shift, check the details with the user.'
     });
     if (method === 'ping') return ok({});
     if (method === 'tools/list') return ok({ tools: tools.map(({ run, ...t }) => t) });
