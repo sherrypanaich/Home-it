@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -181,7 +181,7 @@ function changed(uid) { for (const [res, id] of listeners) if (id === uid) res.w
 // ---------- sending things ----------
 const SECURITY = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://accounts.google.com"
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://accounts.google.com"
 };
 function out(res, code, headers, body) {
   const req = res.req, h = { ...SECURITY, ...headers };
@@ -221,6 +221,7 @@ const PUBLIC_FILES = new Set(['/manifest.webmanifest', '/sw.js', '/icon.svg', '/
 const mcp = require('./mcp')({ DATA_DIR, users: () => users, findUser, checkLogin, tooManyTries, noteMiss, secure, H, stateOf: uid => withCal(uid), today, version: VERSION,
   applyOp: (uid, op, args) => { const msg = applyOp(uid, op, args); changed(uid); return msg; },   // the screen updates as the assistant works
   weather: uid => weatherFor(stateOf(uid).settings),
+  lights: new Proxy({}, { get: (_, k) => lights[k] }), devices: new Proxy({}, { get: (_, k) => devices[k] }), voice: (uid, t) => runVoice(uid, t),
   needsCode: uid => accounts.needsCode(uid), checkCode: (uid, code) => accounts.checkCode(uid, code) });
 const accounts = require('./accounts')({ appName: 'Home it', envFile: 'home-it.env', cookieName: 'hi', tagline: '',
   users: () => users, saveUsers, endSessions, docs: () => ({}), saveDb: () => {}, broadcast: () => {}, hashPw, findUser, setCookie, cookies, clientIp, misses,
@@ -279,6 +280,71 @@ async function newsFor(set) {
 
 // ---------- the car (car.js): Bluelink sign-in stays in data/car.json ----------
 const car = require('./car')({ DATA_DIR, readBody, send, changed, weatherFor: set => weatherFor(set), settingsOf: uid => stateOf(uid).settings });
+
+// ---------- lights, TV, PS5 and Away mode (lights.js, devices.js) ----------
+const lights = require('./lights')({ DATA_DIR, readBody, send, changed });
+async function isDark(uid) {
+  const s = stateOf(uid), w = await weatherFor(s.settings).catch(() => null), m = t => t ? H.mins(t) : null;
+  return H.dayView(s, new Date(), w && w.ok ? { rise: m(w.sunrise), set: m(w.sunset) } : null).dark;
+}
+const devices = require('./devices')({ DATA_DIR, readBody, send, changed, lights, isDark });
+// Goodnight: lights off and the TV off (the screen itself goes dark on its own)
+async function goodnight(uid) {
+  const did = [];
+  if (lights.has(uid)) { try { await lights.apply(uid, 'all', { on: false }); did.push('lights off'); } catch {} }
+  if (devices.has(uid)) { try { await devices.tvDo(uid, 'off'); did.push('TV off'); } catch {} }
+  return did.length ? 'Goodnight: ' + did.join(', ') : 'Goodnight';
+}
+
+// ---------- voice commands (commands.js reads the words; this does them) ----------
+const CMD = require('./commands');
+const SKY_WORDS = [[0, 'clear'], [3, 'cloudy'], [48, 'foggy'], [57, 'drizzly'], [67, 'rainy'], [77, 'snowy'], [82, 'showery'], [86, 'snow showers'], [99, 'stormy']];
+const skyWords = c => (SKY_WORDS.find(([n]) => c <= n) || [0, ''])[1];
+const sayTime = t => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? ' AM' : ' PM'); };
+function voiceCtx(uid) {
+  const s = stateOf(uid), w = lights.words(uid);
+  return { rooms: w.rooms, lights: w.lights, lists: H.listKeys(s).map(k => ({ key: k, name: H.listName(s, k) })), scenes: lights.SCENES };
+}
+// Returns { say, do }: say is the sentence for the screen and the voice; do is for the screen (timer, page, car, goodnight).
+async function runVoice(uid, words) {
+  const c = CMD.parse(words, voiceCtx(uid)), s = stateOf(uid);
+  const tryIt = async f => { try { return await f(); } catch (e) { return e.message; } };
+  switch (c.kind) {
+    case 'lights': return { say: await tryIt(() => lights.apply(uid, c.target, lights.want(c.want))) };
+    case 'sleep': return { say: await tryIt(() => lights.sleepIn(uid, c.target, c.minutes)) };
+    case 'tv': return { say: await tryIt(() => devices.tvDo(uid, c.act, c.arg)) };
+    case 'ps5': return { say: await tryIt(() => devices.psDo(uid, c.act)) };
+    case 'away': return { say: await tryIt(() => c.on ? devices.goAway(uid, 'voice') : devices.comeHome(uid, 'voice')) };
+    case 'alloff': return { say: await tryIt(async () => (await goodnight(uid)).replace(/^Goodnight/, 'Everything off').replace(/^Everything off$/, 'Nothing was on')) };
+    case 'goodnight': return { say: await goodnight(uid), do: { goodnight: true } };
+    case 'todo': { const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list }); changed(uid); return 'Added ' + c.t + ' to ' + c.listName; }); return { say: msg }; }
+    case 'company': { applyOp(uid, 'company.set', { on: c.on }); changed(uid); return { say: c.on ? 'Company mode on. Money is hidden' : 'Company mode off' }; }
+    case 'timer': return { say: c.min ? 'Timer for ' + c.min + ' minute' + (c.min > 1 ? 's' : '') : 'Timer off', do: { timer: c.min } };
+    case 'car': return c.act === 'start' ? { say: 'Start the car? Say yes or tap Start.', do: { car: 'confirm' } } : { say: c.act === 'lock' ? 'Locking the car' : c.act === 'unlock' ? 'Unlock it on the Car page, for safety' : 'Turning the car off', do: { car: c.act === 'unlock' ? 'page' : c.act } };
+    case 'page': return { say: '', do: { page: c.page } };
+    case 'yes': case 'no': case 'cancel': return { say: c.kind === 'cancel' ? 'Okay' : 'Nothing to answer right now', do: { [c.kind]: true } };
+    case 'help': return { say: 'Try: ' + CMD.EXAMPLES.slice(0, 6).join(', ') };
+    case 'ask': {
+      if (c.what === 'time') return { say: 'It’s ' + sayTime(H.hhmm(new Date().getHours() * 60 + new Date().getMinutes())) };
+      if (c.what === 'timer') return { say: '', do: { timerAsk: true } };
+      if (c.what === 'weather') { const w = await weatherFor(s.settings); return { say: w.ok ? `It’s ${w.temp} degrees and ${skyWords(w.code)}, feels like ${w.feels}. High ${w.hi}, low ${w.lo}${w.rain >= 30 ? ', ' + w.rain + ' percent chance of rain or snow' : ''}.` : 'I can’t get the weather right now.' }; }
+      if (c.what === 'money') {
+        const m = await moneyFor(uid); if (m.hidden) return { say: 'Money is hidden in company mode.' };
+        const bits = []; if (m.split && m.split.ok) bits.push('Split it: ' + m.split.big + ' ' + (m.split.sub || '')); if (m.budget && m.budget.ok) bits.push('Budget it: ' + m.budget.big + ' ' + (m.budget.sub || '').split(' · ')[0]);
+        return { say: bits.length ? bits.join('. ') : 'Split it and Budget it aren’t linked yet.' };
+      }
+      if (c.what === 'lights') { const v = await lights.view(uid); const on = v.bulbs.filter(b => b.now && b.now.on); return { say: !v.bulbs.length ? 'No lights set up yet.' : on.length ? on.map(b => b.name).join(', ') + (on.length > 1 ? ' are' : ' is') + ' on.' : 'All the lights are off.' }; }
+      const v = H.dayView(s, new Date()), left = s.lists.today.filter(x => !x.d).length, bits = [];
+      if (v.phase === 'working') bits.push('You’re at work until ' + sayTime(H.hhmm(v.endM)));
+      else if (v.phase === 'before' || v.phase === 'soon') bits.push('Work at ' + sayTime(v.shift.start) + ', leave by ' + sayTime(H.hhmm(v.leaveM)));
+      else bits.push(v.phase === 'done' ? 'Work is done for today' : 'No work today');
+      if (v.events.length) bits.push(v.events.map(e => e.t + (e.time ? ' at ' + sayTime(e.time) : '')).join(', '));
+      bits.push(left ? left + ' thing' + (left > 1 ? 's' : '') + ' on your list' : 'Your list is clear');
+      return { say: bits.join('. ') + '.' };
+    }
+  }
+  return { say: 'Sorry, I didn’t get that. Say “Oye, help” for ideas.', missed: true };
+}
 
 // ---------- a calendar link (Apple, Google, Outlook): read every 15 minutes, the next 60 days kept ----------
 const ICS = require('./ics');
@@ -371,6 +437,9 @@ async function handle(req, res) {
   if (p === '/home.js') return file(res, 'home.js', null, 'no-cache', __dirname);
   if (p === '/carplan.js') return file(res, 'carplan.js', null, 'no-cache', __dirname);
   if (p === '/car-ui.js') return file(res, 'car-ui.js', null, 'no-cache');
+  if (p === '/voice.js') return file(res, 'voice.js', null, 'no-cache');
+  if (p === '/home-ui.js') return file(res, 'home-ui.js', null, 'no-cache');
+  if (p === '/commands.js') return file(res, 'commands.js', null, 'no-cache', __dirname);
   if (p === '/login' && m === 'GET') return file(res, 'login.html');
   if (p === '/api/login' && m === 'POST') {
     const { name, password } = await readBody(req);
@@ -414,6 +483,22 @@ async function handle(req, res) {
   if (p === '/api/weather' && m === 'GET') return send(res, 200, await weatherFor(stateOf(uid).settings));
   if (p === '/api/money' && m === 'GET') return send(res, 200, await moneyFor(uid));
   if (await car(req, res, uid, p, m)) return;   // start the car (car.js)
+  if (await lights.handle(req, res, uid, p, m)) return;    // WiZ lights (lights.js)
+  if (await devices.handle(req, res, uid, p, m)) return;   // TV, PS5, Away mode (devices.js)
+  if (p === '/api/goodnight' && m === 'POST') return send(res, 200, { ok: true, msg: await goodnight(uid) });
+  if (p === '/api/voice' && m === 'POST') {
+    const b = await readBody(req), heard = H.text(b.text, 200);
+    if (!heard) return send(res, 400, { error: 'I didn’t hear anything.' });
+    const r = await runVoice(uid, heard);
+    return send(res, 200, { ok: true, heard: CMD.norm(heard), ...r });
+  }
+  if (p === '/api/voice/words' && m === 'GET') return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), ready: fs.existsSync(path.join(DATA_DIR, 'voice', 'model.tar.gz')) && fs.existsSync(path.join(DATA_DIR, 'voice', 'vosk.js')) });
+  if ((p === '/voice/vosk.js' || p === '/voice/model.tar.gz') && m === 'GET') {
+    const f = path.join(DATA_DIR, 'voice', path.basename(p));
+    if (!fs.existsSync(f)) return send(res, 404, { error: 'Voice isn’t set up yet. Run: bash voice-setup.sh' });
+    res.writeHead(200, { ...SECURITY, 'Content-Type': p.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'application/gzip', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=604800' });
+    return fs.createReadStream(f).pipe(res);
+  }
   if (p === '/api/city' && m === 'POST') {
     const name = H.text((await readBody(req)).city, 60);
     if (!name) return send(res, 400, { error: 'Type a town or city.' });

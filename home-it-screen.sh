@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Opens Home it as a full-screen app on this computer's own screen: no address bar, no tabs, no browser menus.
 # install.sh sets this to run when you log in. To leave the screen: Alt+F4.
+# The microphone is allowed without asking (only Home it runs in this browser profile), so "Oye" voice commands work.
 set -u
 DEST="$(cd "$(dirname "$0")" && pwd)"
 PORT="${PORT:-8100}"
@@ -38,4 +39,5 @@ fi
 
 exec "$BROWSER" --kiosk --app="$START" --user-data-dir="$PROFILE" --no-first-run --noerrdialogs \
   --disable-session-crashed-bubble --disable-infobars --disable-translate --disable-pinch \
-  --overscroll-history-navigation=0 --check-for-update-interval=31536000 --password-store=basic
+  --overscroll-history-navigation=0 --check-for-update-interval=31536000 --password-store=basic \
+  --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required

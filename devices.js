@@ -1,0 +1,183 @@
+// The TV, the PS5 and Away mode. Kept in data/devices.json (the TV's "Allow" token is in there too).
+//
+// Away mode: Home it watches for your phone on the home Wi-Fi. When it hasn't been seen for a while
+// (15 minutes unless you change it), Home it turns off the lights and the TV (the PS5 goes to rest with the TV).
+// When the phone comes back after dark, the lights come back on, warm and soft. You can also press
+// "I'm leaving" on the phone, or say "Oye, I'm leaving", or ask your assistant.
+//
+// How the phone is spotted: every minute Home it sends one tiny packet to each address on the home network,
+// which makes every device there answer the network's "who is at this address?" question, then reads the
+// laptop's own list of neighbours (`ip neigh`). Your phone is known by its Wi-Fi address (MAC). Phones that
+// change their Wi-Fi address per network keep the same one for your home network, so that's fine.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const dgram = require('dgram');
+const { execFile } = require('child_process');
+
+module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, isDark = () => false, tv: TV = require('./samsung'), ps5: PS = require('./ps5'), neighbours: NB }) {
+  const FILE = path.join(DATA_DIR, 'devices.json');
+  let all = {};
+  try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+  const save = () => { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all, null, 1), { mode: 0o600 }); fs.renameSync(tmp, FILE); try { fs.chmodSync(FILE, 0o600); } catch {} };
+  const mine = uid => {
+    const me = all[uid] = all[uid] || {};
+    me.away = Object.assign({ auto: false, after: 15, mac: '', phone: '', welcome: true, state: 'home', since: Date.now(), seen: 0, log: [] }, me.away || {});
+    return me;
+  };
+  const bad = msg => { throw Object.assign(new Error(msg), { status: 400 }); };
+  const keep = (uid, tok) => { const me = mine(uid); if (me.tv && tok && tok !== me.tv.token) { me.tv.token = tok; save(); } };
+
+  // ---------- TV ----------
+  async function tvDo(uid, act, arg) {
+    const me = mine(uid), tv = me.tv; if (!tv) bad('No TV yet. Open Devices and tap Find my TV.');
+    let tok, msg;
+    try {
+      if (act === 'on') { tok = await TV.turnOn(tv); msg = 'TV on'; }
+      else if (act === 'off') { tok = await TV.turnOff(tv); msg = 'TV off'; }
+      else if (act === 'volup' || act === 'voldown') { const n = Math.max(1, Math.min(10, +arg || 3)); tok = await TV.keys(tv, Array(n).fill(act === 'volup' ? 'KEY_VOLUP' : 'KEY_VOLDOWN'), 180); msg = act === 'volup' ? 'Louder' : 'Quieter'; }
+      else if (act === 'mute') { tok = await TV.keys(tv, ['KEY_MUTE']); msg = 'Mute pressed'; }
+      else if (act === 'input') { const k = /^KEY_HDMI[1-4]?$/.test(arg) ? arg : bad('Pick HDMI 1 to 4.'); if (await TV.power(tv.ip) !== 'on') tok = await TV.turnOn(tv); tok = await TV.keys({ ...tv, token: tok || tv.token }, [k]); msg = 'TV on ' + k.replace('KEY_', '').replace('HDMI', 'HDMI '); }
+      else if (act === 'app') { const a = TV.APPS[arg] || bad('Pick an app.'); if (await TV.power(tv.ip) !== 'on') tok = await TV.turnOn(tv); tok = await TV.openApp({ ...tv, token: tok || tv.token }, a[1]); msg = 'Opening ' + a[0]; }
+      else if (act === 'key') { const k = /^KEY_[A-Z0-9_]{2,20}$/.test(arg) ? arg : bad('Unknown key.'); tok = await TV.keys(tv, [k]); msg = ''; }
+      else bad('Unknown TV command.');
+    } catch (e) { if (e.status) throw e; throw Object.assign(new Error(e.message || 'The TV didn’t answer.'), { status: 502 }); }
+    keep(uid, tok); changed(uid);
+    return msg;
+  }
+
+  // ---------- PS5 (through the TV's HDMI link) ----------
+  async function psDo(uid, act) {
+    const me = mine(uid);
+    if (!me.tv) bad('The PS5 is switched on and off through the TV. Find the TV first.');
+    if (act === 'on') { await tvDo(uid, 'input', me.tv.ps5Input || 'KEY_HDMI1'); return 'PS5 waking up through the TV'; }
+    if (act === 'off') { await tvDo(uid, 'off'); return 'TV off. The PS5 rests with it'; }
+    bad('Say on or off.');
+  }
+
+  async function view(uid) {
+    const me = mine(uid), a = me.away;
+    const [tvPower, ps] = await Promise.all([me.tv ? TV.power(me.tv.ip) : null, me.ps5 ? PS.status(me.ps5.ip) : null]);
+    return { tv: me.tv ? { name: me.tv.name, model: me.tv.model, power: tvPower, allowed: !!me.tv.token, ps5Input: me.tv.ps5Input || 'KEY_HDMI1' } : null,
+      ps5: me.ps5 ? { name: me.ps5.name, state: ps.state } : null,
+      away: { auto: a.auto, after: a.after, phone: a.phone, hasPhone: !!a.mac, welcome: a.welcome, state: a.state, since: a.since, seen: a.seen, log: a.log.slice(0, 8) },
+      apps: Object.entries(TV.APPS).map(([k, v]) => ({ id: k, name: v[0] })) };
+  }
+
+  async function findAll(uid) {
+    const me = mine(uid);
+    const [tvs, pss] = await Promise.all([TV.find(), PS.find()]);
+    let n = 0;
+    if (tvs[0]) { const t = tvs[0]; me.tv = { ...(me.tv || {}), ip: t.ip, mac: t.mac || me.tv?.mac || '', name: t.name, model: t.model }; n++; }
+    if (pss[0]) { me.ps5 = { ip: pss[0].ip, name: pss[0].name }; n++; }
+    save();
+    return (tvs[0] ? 'Found ' + me.tv.name : 'No Samsung TV found') + ' · ' + (pss[0] ? 'found ' + me.ps5.name : 'no PS5 found (it shows up when it’s on or resting)');
+  }
+
+  // ---------- Away mode ----------
+  const note = (a, t) => { a.log.unshift({ at: Date.now(), t }); a.log.length = Math.min(a.log.length, 20); };
+  async function goAway(uid, why) {
+    const me = mine(uid), a = me.away, did = [];
+    a.state = 'away'; a.since = Date.now(); a.why = why;
+    if (lights && lights.has(uid)) { try { await lights.apply(uid, 'all', { on: false }); did.push('lights off'); a.lightsWereOff = true; } catch {} }
+    if (me.tv) { try { if (await TV.power(me.tv.ip) === 'on') { keep(uid, await TV.turnOff(me.tv)); did.push('TV off'); } } catch {} }
+    note(a, (why === 'phone' ? 'You left. ' : 'Away. ') + (did.length ? did.join(', ') : 'Nothing was on')); save(); changed(uid);
+    return did.length ? 'Away: ' + did.join(', ') : 'Away. Everything was already off';
+  }
+  async function comeHome(uid, why) {
+    const me = mine(uid), a = me.away; if (a.state === 'home') return 'You’re home';
+    a.state = 'home'; a.since = Date.now(); let lit = false;
+    if (why === 'phone' && a.welcome && a.lightsWereOff && await isDark(uid) && lights && lights.has(uid)) { try { await lights.apply(uid, 'all', { on: true, dimming: 60, temp: 2700 }); lit = true; } catch {} }
+    a.lightsWereOff = false;
+    note(a, 'Home' + (lit ? '. Lights on' : '')); save(); changed(uid);
+    return 'Welcome home' + (lit ? '. Lights on' : '');
+  }
+
+  // Who is on the home network right now: [{ ip, mac, state }]
+  const readNeigh = NB || (() => new Promise(resolve => execFile('ip', ['-j', 'neigh', 'show'], { timeout: 4000 }, (e, out) => {
+    if (e) return resolve(fs.existsSync('/proc/net/arp') ? fs.readFileSync('/proc/net/arp', 'utf8').split('\n').slice(1).map(l => l.trim().split(/\s+/)).filter(x => x.length >= 4)
+      .map(x => ({ ip: x[0], mac: x[3].toLowerCase(), state: x[2] === '0x2' ? 'REACHABLE' : 'FAILED' })) : []);
+    try { resolve(JSON.parse(out).filter(x => x.lladdr).map(x => ({ ip: x.dst, mac: String(x.lladdr).toLowerCase(), state: (x.state || [])[0] || '' }))); } catch { resolve([]); }
+  })));
+  // one tiny packet to every address on each home network (/22 or smaller), so the neighbour list is fresh
+  function knock() {
+    if (NB) return Promise.resolve();
+    return new Promise(resolve => {
+      const s = dgram.createSocket('udp4'); s.on('error', () => {});
+      s.bind(0, () => {
+        const one = Buffer.from([0]);
+        for (const list of Object.values(os.networkInterfaces())) for (const n of list || []) {
+          if (!(n.family === 'IPv4' || n.family === 4) || n.internal || !n.cidr) continue;
+          const bits = +n.cidr.split('/')[1]; if (bits < 22) continue;
+          const ip = n.address.split('.').reduce((a, b) => a * 256 + +b, 0), size = 2 ** (32 - bits), base = ip - ip % size;
+          for (let i = 1; i < size - 1; i++) { const x = base + i; if (x !== ip) s.send(one, 9, [x >>> 24, (x >> 16) & 255, (x >> 8) & 255, x & 255].join('.'), () => {}); }
+        }
+        setTimeout(() => { try { s.close(); } catch {} resolve(); }, 300);
+      });
+    });
+  }
+  const HERE = new Set(['REACHABLE', 'DELAY', 'PROBE', 'PERMANENT']);
+  let watching = false;
+  async function watch() {
+    if (watching) return; watching = true;
+    try {
+      const want = Object.entries(all).filter(([, me]) => me.away && me.away.auto && me.away.mac);
+      if (!want.length) return;
+      await knock(); if (!NB) await new Promise(r => setTimeout(r, +process.env.AWAY_SETTLE_MS || 6000));
+      const nb = await readNeigh();
+      for (const [uid, me] of want) {
+        const a = me.away, here = nb.some(x => x.mac === a.mac && HERE.has(x.state));
+        if (here) { a.seen = Date.now(); if (a.state === 'away') await comeHome(uid, 'phone'); }
+        else if (a.state === 'home' && a.seen && Date.now() - a.seen > a.after * 60e3 && Date.now() - a.since > a.after * 60e3) await goAway(uid, 'phone');
+      }
+      save();
+    } catch {} finally { watching = false; }
+  }
+  const timer = setInterval(watch, +process.env.AWAY_EVERY_MS || 60e3); timer.unref && timer.unref();
+
+  async function handle(req, res, uid, p, m) {
+    if (!/^\/api\/(devices|tv|ps5|away)(\/|$)/.test(p)) return false;
+    const reply = async msg => send(res, 200, { ok: true, msg, ...(await view(uid)) });
+    try {
+      if (p === '/api/devices' && m === 'GET') return send(res, 200, await view(uid)), true;
+      if (m !== 'POST') return false;
+      const b = await readBody(req), me = mine(uid);
+      if (p === '/api/devices/find') return reply(await findAll(uid)), true;
+      if (p === '/api/devices/tv-set') {
+        if (!me.tv) bad('Find the TV first.');
+        if (b.ps5Input != null) me.tv.ps5Input = /^KEY_HDMI[1-4]$/.test(b.ps5Input) ? b.ps5Input : bad('Pick HDMI 1 to 4.');
+        if (b.forget) { delete me.tv; }
+        save(); return reply('Saved'), true;
+      }
+      if (p === '/api/tv') return reply(await tvDo(uid, String(b.act || ''), b.arg)), true;
+      if (p === '/api/ps5') return reply(await psDo(uid, String(b.act || ''))), true;
+      if (p === '/api/away') return reply(b.on ? await goAway(uid, 'button') : await comeHome(uid, 'button')), true;
+      if (p === '/api/away/settings') {
+        const a = me.away;
+        if (b.auto != null) a.auto = !!b.auto;
+        if (b.after != null) { const n = Math.round(+b.after); if (!(n >= 5 && n <= 120)) bad('Pick 5 to 120 minutes.'); a.after = n; }
+        if (b.welcome != null) a.welcome = !!b.welcome;
+        if (b.mac != null) {
+          const mac = String(b.mac).trim().toLowerCase().replace(/-/g, ':');
+          if (mac && !/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) bad('A Wi-Fi address looks like 3a:1f:9c:22:7b:e0.');
+          a.mac = mac; a.phone = mac ? String(b.phone || 'your phone').slice(0, 30) : ''; a.seen = mac ? Date.now() : 0;
+          if (mac && b.auto == null) a.auto = true;
+        }
+        save(); return reply(a.auto && a.mac ? 'Away mode on: watching for ' + a.phone : 'Saved'), true;
+      }
+      // Opened from the phone on the home Wi-Fi: learn this phone's Wi-Fi address from the neighbour list.
+      if (p === '/api/away/this-phone') {
+        const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+        if (req.headers['x-forwarded-for'] || /^127\./.test(ip) || ip === '::1') bad('Open Home it on your phone while it’s on the home Wi-Fi, then tap this again. Or type the phone’s Wi-Fi address.');
+        const hit = (await readNeigh()).find(x => x.ip === ip);
+        if (!hit) bad('Couldn’t see this phone on the network. Type its Wi-Fi address instead.');
+        const a = me.away; a.mac = hit.mac; a.phone = String(b.phone || 'your phone').slice(0, 30); a.seen = Date.now(); a.auto = true;
+        save(); return reply('Away mode on: watching for ' + a.phone), true;
+      }
+    } catch (e) { return send(res, e.status || 502, { error: e.message }), true; }
+    return false;
+  }
+
+  return { handle, view, tvDo, psDo, goAway, comeHome, watch, findAll, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
+};

@@ -33,6 +33,8 @@ fi
 [ -f "$DEST/home-it.env" ] || { cp "$DEST/home-it.env.example" "$DEST/home-it.env"; chmod 600 "$DEST/home-it.env"; }
 echo "App files in $DEST"
 (cd "$DEST" && node --test test/*.test.js >/dev/null 2>&1 && echo "Self-check passed") || echo "Self-check had a problem (cd $DEST && node --test test/*.test.js shows it). Carrying on."
+# Voice commands: the offline speech recogniser and its English model, downloaded once (about 45 MB)
+chmod +x "$DEST/voice-setup.sh"; bash "$DEST/voice-setup.sh" || echo "Voice commands couldn’t be downloaded right now. They will be tried again on the next update."
 
 # 3. Start on boot
 mkdir -p "$HOME/.config/systemd/user"

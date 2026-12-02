@@ -26,6 +26,23 @@ To show a calendar you already keep (Apple, Google, Outlook), share it as a link
 
 Home it asks each app every few minutes, the same way an AI assistant would. The key is kept in `data/users.json` on your computer and never sent to a screen. `unlink-split` and `unlink-budget` undo it. See [CHANGELOG.md](CHANGELOG.md) for what's new.
 
+## Voice commands ("Oye, lights off")
+
+Say the wake word, then what you want: "Oye, lights off", "Oye, bedroom lights 30 percent", "Oye, movie mode", "Oye, lights off in 20 minutes", "Oye, add milk to shopping", "Oye, timer 10 minutes", "Oye, what's the weather", "Oye, TV off", "Oye, open Netflix", "Oye, PS5 on", "Oye, I'm leaving", "Oye, goodnight". "Oye, help" lists more. Starting the car by voice asks you to say "yes" first.
+
+Everything is heard on the laptop itself by [Vosk](https://alphacephei.com/vosk/), a small offline speech recogniser that runs inside the screen's browser. Nothing you say is sent anywhere, and there is no AI or account behind it: simple word rules in `commands.js` turn the words into an action. `install.sh` downloads the recogniser and its English model once (about 45 MB, into `data/voice/`) with `voice-setup.sh`. The wake word can be Oye, Hey home or Computer (Settings, Voice). Answers are spoken when the laptop has a voice installed (`sudo apt install speech-dispatcher espeak-ng` on Ubuntu); otherwise they show on screen.
+
+The bedroom screen listens all the time. Any other screen, and the phone, has a mic button at the top: tap it and say the command without the wake word.
+
+## Lights (WiZ), TV (Samsung), PS5 and Away mode
+
+- **Lights.** Home it finds WiZ bulbs on your Wi-Fi and talks to them directly (UDP port 38899), so the WiZ app and its account aren't needed and both keep working. The Lights page: all on or off, each room and bulb, brightness, white from candle to daylight, colours, WiZ scenes, "turn off in 15/30/60 min", and schedules (on, off, or a wake-up light that brightens slowly like a sunrise). Name bulbs and put them in rooms under "Names and rooms" (Blink shows which is which).
+- **TV.** Samsung smart TVs from 2016 on: on, off, volume, mute, HDMI input and apps (Netflix, YouTube, Prime Video, Disney+, Spotify, Apple TV…). The first time, the TV asks whether to allow Home it: press Allow with the TV remote. To turn the TV on from fully off, switch on "Power on with mobile" in the TV's network settings.
+- **PS5.** Home it sees whether it is on or resting. It wakes and rests through the TV's HDMI link: waking switches the TV to the PS5's HDMI input, and turning the TV off puts the PS5 to rest. On the PS5: Settings, System, HDMI, turn on Enable HDMI Device Link, Power on link and Power off link.
+- **Away mode.** Tell Home it your phone's Wi-Fi address (or tap "Use this phone" on the phone screen while at home). When the phone has been off the home Wi-Fi for 15 minutes (you can pick 10 to 60), Home it turns off the lights and the TV, and the PS5 rests with the TV. When it comes back after dark, the lights come on warm and soft. "I'm leaving" and "I'm home" buttons, the voice command and the assistant do the same by hand. Home it only knows whether the phone is on the home Wi-Fi, never where you are.
+
+Goodnight also turns off the lights and the TV.
+
 ## Start the car (Hyundai Bluelink, Canada)
 
 Swipe to the **Car** page (or tap the Car card on Home, or the Car card on the phone's Today) to warm up or cool down the car before you leave. Home it picks the run time and climate from the weather where you live:
@@ -98,11 +115,11 @@ Set your time zone in `compose.yaml` (`TZ`), so "today" and the night hours matc
 
 ## Pages and news
 
-The big screen is a row of full pages: Home, Today, Week, Weather, Money and News. Swipe left or right, or tap a name at the bottom. The News page reads one news feed (RSS or Atom) every 15 minutes; it starts with CBC top stories, and Settings, under Apps, takes another feed's link. Home it shows the headline and the feed's own summary, nothing else.
+The big screen is a row of full pages: Home, Today, Lights, Lists, Week, Weather, Money, Car, TV & Away and News. Swipe left or right, or tap a name at the bottom. The News page reads one news feed (RSS or Atom) every 15 minutes; it starts with CBC top stories, and Settings, under Apps, takes another feed's link. Home it shows the headline and the feed's own summary, nothing else.
 
 ## Connect an AI assistant (MCP)
 
-Home it has a connector so an assistant such as Claude can answer "what's my day like?" or add a to-do, a shift or an event for you. It can read and change shifts, to-do lists and events. It can't change settings or passwords.
+Home it has a connector so an assistant such as Claude or Meta's Muse can answer "what's my day like?", add a to-do, a shift or an event, or work the house: "turn the bedroom lights purple", "turn off the TV", "I've left, turn everything off". Tools: `home_status`, `set_lights`, `control_tv`, `control_ps5`, `set_away` and `home_command` (any command you could say to the screen), next to the day, to-do, shift, event and news tools. It can't start the car, change settings or passwords.
 
 It needs the laptop to be reachable at an https address (see the phone screen above). Then either:
 

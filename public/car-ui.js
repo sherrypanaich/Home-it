@@ -341,5 +341,5 @@
   }
 
   window.CarUI = { init: function(opts){ o = opts; }, bind: bind, load: load, html: html, heads: heads, holding: function(){ return !!holdT; }, demo: demo, click: click, submit: submit, short: short,
-    busy: function(){ return moving(); }, goodnight: goodnight, nudge: nudge, status: status, reset: function(){ view = 'main'; }, tile: tile, home: home, linked: function(){ return !!(C && C.linked); } };
+    busy: function(){ return moving(); }, act: function(n){ if (n === 'ask'){ view = 'main'; confirmAt = Date.now() + 12000; setTimeout(o.onChange, 12100); o.onChange(); } else if (n === 'go'){ confirmAt = 0; go(); } else if (n === 'lock') send('api/car/lock', { on: true, from: o.from }); else if (n === 'stop') send('api/car/stop'); }, goodnight: goodnight, nudge: nudge, status: status, reset: function(){ view = 'main'; }, tile: tile, home: home, linked: function(){ return !!(C && C.linked); } };
 })();
