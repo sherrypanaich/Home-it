@@ -179,9 +179,15 @@ function endSessions(uid, { keep = null, assistants = false } = {}) {
 function changed(uid) { for (const [res, id] of listeners) if (id === uid) res.write('event: changed\ndata: {}\n\n'); }
 
 // ---------- sending things ----------
+// Split it and Budget it, when they're set (SPLIT_IT_URL, BUDGET_IT_URL): the "Your apps" button (links.js).
+// The bedroom screen shows them inside itself (frame-src), with a Back button. On this computer (localhost)
+// any port may be framed too, because the money cards' links (link-split, link-budget) can name one.
+const links = require('./links')('home');
+const FRAME_SRC = [links.frameSrc, 'http://localhost:*', 'http://127.0.0.1:*'].filter(Boolean).join(' ');
 const SECURITY = {
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://accounts.google.com"
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
+  ...(links.frameAncestors ? {} : { 'X-Frame-Options': 'SAMEORIGIN' }),
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; frame-src " + FRAME_SRC + "; frame-ancestors 'self'" + (links.frameAncestors ? ' ' + links.frameAncestors : '') + "; base-uri 'self'; form-action 'self' https://accounts.google.com"
 };
 function out(res, code, headers, body) {
   const req = res.req, h = { ...SECURITY, ...headers };
@@ -256,6 +262,35 @@ async function moneyFor(uid) {
     } catch (e) { res[kind] = hit ? { ...hit.card, stale: true } : { ok: false }; }
   }));
   return res;
+}
+
+// ---------- your other apps: where they are, and opening one already signed in ----------
+// An app shows up when its address is set (SPLIT_IT_URL, BUDGET_IT_URL in home-it.env), typed in Settings, or linked
+// for the money cards. Opening one asks it for a one-time sign-in address with the linked key (links.js); a key that
+// can't do that (an ordinary assistant key) just opens the app's own sign-in page.
+function appsFor(uid) {
+  const set = stateOf(uid).settings, linked = users.users[uid]?.apps || {}, view = links.view();
+  const list = view.apps.length ? view.apps : [{ id: 'home', name: 'Home it', what: 'Your day', url: '', here: true }];
+  for (const f of links.FAMILY) {
+    if (f.id === 'home' || list.some(a => a.id === f.id)) continue;
+    const url = links.origin(set[f.id + 'Url']) || links.origin(linked[f.id]?.url);
+    if (url) list.push({ id: f.id, name: f.name, what: f.what, url, here: false });
+  }
+  for (const a of list) if (!a.here && links.origin(set[a.id + 'Url'])) a.url = links.origin(set[a.id + 'Url']);   // what you typed in Settings wins
+  return { here: 'home', apps: list.length > 1 ? list : [] };
+}
+async function openApp(uid, a, req) {
+  const link = users.users[uid]?.apps?.[a.id], local = link && links.origin(link.url);
+  // On the bedroom screen (this computer), open the copy on this computer, where the screen's frame can sign in
+  const base = local && links.isLoopback(req.headers.host) && links.isLoopback(new URL(local).host) ? local : a.url;
+  if (!link) return base;
+  try {
+    const r = await fetch(local + '/api/handoff', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + link.key }, body: '{}' });
+    const j = r.ok ? await r.json() : null;
+    if (j && /^\/handoff\?t=[\w-]+$/.test(j.path || '')) return base + j.path;
+  } catch {}
+  return base;
 }
 
 // ---------- news: headlines from one feed (RSS or Atom), asked at most every 15 minutes, the last answer kept ----------
@@ -413,6 +448,14 @@ async function handle(req, res) {
   if (p === '/api/news' && m === 'GET') return send(res, 200, await newsFor(stateOf(uid).settings));
   if (p === '/api/weather' && m === 'GET') return send(res, 200, await weatherFor(stateOf(uid).settings));
   if (p === '/api/money' && m === 'GET') return send(res, 200, await moneyFor(uid));
+  // The "Your apps" button and the money pages' Open buttons (links.js, public/apps.js)
+  if (p === '/apps.js' && m === 'GET') return file(res, 'apps.js', null, 'no-cache');
+  if (p === '/api/apps' && m === 'GET') return send(res, 200, appsFor(uid));
+  if (p === '/api/apps/open' && m === 'POST') {
+    const id = String((await readBody(req)).id || ''), a = appsFor(uid).apps.find(x => x.id === id && !x.here);
+    if (!a) return send(res, 404, { error: 'That app isn’t set up here.' });
+    return send(res, 200, { url: await openApp(uid, a, req) });
+  }
   if (await car(req, res, uid, p, m)) return;   // start the car (car.js)
   if (p === '/api/city' && m === 'POST') {
     const name = H.text((await readBody(req)).city, 60);

@@ -194,7 +194,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><div class="d"><span id="date"></span><small id="wx"></small></div><button class="btn sm" id="morebtn" aria-pressed="false">Settings</button></div>
+  <div class="top"><div class="d"><span id="date"></span><small id="wx"></small></div><span style="display:flex;gap:8px"><button class="btn sm" type="button" data-apps style="display:none" aria-haspopup="menu" aria-expanded="false">Apps</button><button class="btn sm" id="morebtn" aria-pressed="false">Settings</button></span></div>
 
   <section id="p-today" class="pane">
     <div class="card hero" id="hero"></div>
@@ -299,6 +299,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
 <script src="home.js"></script>
 <script src="carplan.js"></script>
 <script src="car-ui.js"></script>
+<script src="apps.js" defer></script>
 <script>
 (function(){
   'use strict';
@@ -403,15 +404,16 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     var hide = S.settings.hide || [], sp = MONEY && MONEY.split && hide.indexOf('split') < 0 ? MONEY.split : null, bu = MONEY && MONEY.budget && hide.indexOf('budget') < 0 ? MONEY.budget : null;
     var away = v.company || (MONEY && MONEY.hidden);
     $('moneycard').hidden = !(sp || bu || (MONEY && MONEY.hidden)); if ($('moneycard').hidden) return;
-    var box = function(m, label, name, url){
+    // data-open-app: apps.js opens the app, signed in when it's linked (the link is the fallback)
+    var box = function(m, label, name, url, id){
       var ok = /^https?:\/\//.test(url || ''), tag = ok ? 'a' : 'div';
-      return '<' + tag + ' class="mstat"' + (ok ? ' href="' + esc(url) + '" target="_blank" rel="noopener" aria-label="Open ' + name + '"' : '') + '><small>' + label + '</small>'
+      return '<' + tag + ' class="mstat" data-open-app="' + id + '"' + (ok ? ' href="' + esc(url) + '" target="_blank" rel="noopener" aria-label="Open ' + name + '"' : '') + '><small>' + label + '</small>'
         + (m.ok ? '<b class="' + (m.owe ? 'bad' : 'good') + '">' + esc(m.big || '–') + '</b><span>' + esc(m.big ? m.sub.replace(/^safe to spend · /, '') : m.sub) + (m.stale ? ' · from a while ago' : '') + '</span>' : '<span>Can’t reach ' + name + ' right now.</span>') + '</' + tag + '>';
     };
     var h = '';
     if (away) h = '<div class="note">Hidden while you have company.</div>';
     else {
-      h = '<div class="mstats">' + (bu ? box(bu, 'Safe to spend', 'Budget it', S.settings.budgetUrl) : '') + (sp ? box(sp, 'Split it', 'Split it', S.settings.splitUrl) : '') + '</div>';
+      h = '<div class="mstats">' + (bu ? box(bu, 'Safe to spend', 'Budget it', S.settings.budgetUrl, 'budget') : '') + (sp ? box(sp, 'Split it', 'Split it', S.settings.splitUrl, 'split') : '') + '</div>';
       if (sp && sp.ok && (sp.rows || []).length) h += '<div class="note">' + sp.rows.map(esc).join(' · ') + '</div>';
       if (bu && bu.ok && bu.more && bu.more.lines.length) h += '<h3 class="h3">' + esc(bu.more.title) + '</h3>' + bu.more.lines.map(budLine).join('');
     }

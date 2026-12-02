@@ -1,0 +1,20 @@
+# Copy to apps.conf (next to the apps script) only if it can't find an app by itself.
+# Each line is optional. Never put keys or passwords here.
+
+# Where each app is: docker:CONTAINER, service:SYSTEMD-USER-SERVICE or folder:/full/path
+# SPLIT_IT=docker:split-it
+# BUDGET_IT=folder:/home/you/budget-it
+# HOME_IT=service:home-it
+# The folder of an app that runs as a service, for its commands and updates (found by itself most of the time)
+# HOME_IT_DIR=/home/you/home-it
+
+# Ports, if you changed them (8080, 8090, 8100 otherwise)
+# SPLIT_IT_PORT=8080
+
+# Where people open each app, shown by ./apps status (http://localhost:PORT otherwise)
+# SPLIT_IT_URL=https://split.example.com
+
+# Where Home it reaches Split it and Budget it for your money cards (http://localhost:PORT otherwise).
+# Set these when the two run somewhere Home it can't reach at localhost, like inside Coolify.
+# SPLIT_IT_LOCAL=https://split.example.com
+# BUDGET_IT_LOCAL=https://budget.example.com

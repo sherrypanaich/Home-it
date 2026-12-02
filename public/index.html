@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-apps-frame>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -878,6 +878,9 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
           <div class="tg" id="tmrun" hidden><button data-add="1">+1 min</button><button data-add="5">+5 min</button><button data-min="0" class="stop">Stop</button></div>
         </div>
       </div>
+      <button class="btn gear" type="button" data-apps style="display:none" aria-label="Your apps" aria-haspopup="menu" aria-expanded="false">
+        <svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>
+      </button>
       <button class="btn gear" id="gear" aria-label="Settings" aria-expanded="false">
         <svg class="ic" viewBox="0 0 24 24"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/></svg>
       </button>
@@ -1046,6 +1049,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 <script src="home.js"></script>
 <script src="carplan.js"></script>
 <script src="car-ui.js"></script>
+<script src="apps.js" defer></script>
 <script>
 (function(){
   'use strict';
@@ -1442,7 +1446,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   }
   // Beside a panel's title: a small word when an older answer is showing, and the button that opens the app itself.
   function openBtn(k){ var url = k === 'split' ? S.settings.splitUrl : S.settings.budgetUrl; var m = MONEY[k], old = m && m.ok && m.stale ? '<small>Can’t reach it right now.<br>Showing ' + (m.at ? 'what it said ' + ago(m.at) : 'its last answer') + '.</small>' : '';
-    return old + (url ? '<a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">Open ' + low(TITLES[k]) + '</a>' : ''); }
+    // data-open-app: apps.js opens it on this screen, signed in, with a Back button (the link is the fallback)
+    return old + (url || m ? '<a class="btn" data-open-app="' + k + '" href="' + esc(url || '#') + '" target="_blank" rel="noopener">Open ' + low(TITLES[k]) + '</a>' : ''); }
   // One panel of the Money page: the headline tiles, <!--cut:rest-->, then the rows.
   function moneyBody(k){
     var m = MONEY[k], split = k === 'split', name = low(TITLES[k]), h = '';

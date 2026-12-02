@@ -1,5 +1,14 @@
 # What's new in Home it
 
+## v1.4.0 (not released yet)
+
+### Your apps, linked
+- One command for all three apps: `all-apps/apps start`, `stop`, `status`, `update`, `logs`. It finds each app by itself, in Docker, as a service or in a folder. `all-apps/compose.yaml` builds and runs all three in Docker on a fresh computer.
+- `apps link YOURNAME` links everything at once: Home it's Split it and Budget it cards, and Budget it's Split it connection. No more copying keys by hand.
+- Open opens signed in: the Money page's Open buttons, and the phone's money boxes, open Split it and Budget it as you, with no sign-in page. On the bedroom screen they open inside Home it, with a big "Back to Home it" button, so you never end up stuck in a full-screen window.
+- "Your apps" button (four squares) next to Settings on the big screen, and Apps on the phone. Split it and Budget it get the same button.
+- New settings SPLIT_IT_URL and BUDGET_IT_URL in home-it.env say where the other apps are. What you type in Settings, under Links to your other apps, still wins.
+
 ## v1.2.0 (not released yet)
 
 ### Simpler Home and a full polish pass

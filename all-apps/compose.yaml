@@ -1,0 +1,74 @@
+# Split it, Budget it and Home it together on this computer, built straight from GitHub.
+#
+#   ./apps install        the first time (the same as: docker compose up -d --build)
+#   ./apps start | stop | status | link YOURNAME | update
+#
+# They share this computer's network ("host"), so each one reaches the others at localhost, the same
+# addresses you open: Split it http://localhost:8080, Budget it :8090, Home it :8100. They only listen on
+# this computer (HOST=127.0.0.1). To reach them from a phone, point a tunnel (Cloudflare, Tailscale) at those ports.
+# On a Mac, host networking needs Docker Desktop 4.34 or newer: Settings, Resources, Network, "Enable host networking".
+#
+# Each app's own settings (email, Google sign-in, Plaid keys, backups) go in split-it.env, budget-it.env and
+# home-it.env next to this file. See each app's .env.example. Never commit those files.
+name: budget-it-apps
+
+x-app: &app
+  restart: unless-stopped
+  network_mode: host
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  split-it:
+    <<: *app
+    build: https://github.com/sherrypanaich/split-it.git#main
+    container_name: split-it
+    env_file:
+      - path: split-it.env
+        required: false
+    environment:
+      HOST: 127.0.0.1
+      PORT: "8080"
+      TZ: ${TZ:-America/Toronto}
+      BUDGET_IT_URL: ${BUDGET_IT_URL:-http://localhost:8090}
+      HOME_IT_URL: ${HOME_IT_URL:-http://localhost:8100}
+    volumes:
+      - split-it-data:/data
+
+  budget-it:
+    <<: *app
+    build: https://github.com/sherrypanaich/Budget-it.git#main
+    container_name: budget-it
+    env_file:
+      - path: budget-it.env
+        required: false
+    environment:
+      HOST: 127.0.0.1
+      PORT: "8090"
+      TZ: ${TZ:-America/Toronto}
+      SPLIT_IT_URL: ${SPLIT_IT_URL:-http://localhost:8080}
+      HOME_IT_URL: ${HOME_IT_URL:-http://localhost:8100}
+    volumes:
+      - budget-it-data:/data
+
+  home-it:
+    <<: *app
+    build: https://github.com/sherrypanaich/Home-it.git#main
+    container_name: home-it
+    env_file:
+      - path: home-it.env
+        required: false
+    environment:
+      HOST: 127.0.0.1
+      PORT: "8100"
+      TZ: ${TZ:-America/Toronto}
+      SPLIT_IT_URL: ${SPLIT_IT_URL:-http://localhost:8080}
+      BUDGET_IT_URL: ${BUDGET_IT_URL:-http://localhost:8090}
+    volumes:
+      - home-it-data:/data
+
+volumes:
+  split-it-data:
+  budget-it-data:
+  home-it-data:
