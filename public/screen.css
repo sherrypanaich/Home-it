@@ -28,11 +28,6 @@
 .room__sub { margin: calc(var(--space-2) * -1) 0 var(--space-4); font: 500 14px/20px var(--font-sans); color: var(--ink-muted); }
 .room__away { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .room__voice { margin-top: auto; }
-/* every scene plus the away switch: tighter, so the voice hint and the set-up button still fit */
-.room__side--full { gap: var(--space-2); }
-.room__side--full .room__sub { margin-bottom: var(--space-2); }
-.room__side--full .room__away { margin-top: 0; }
-.room__voice { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 .room__tiles { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: var(--space-3); min-width: 0; }
 .room__panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .room__card { display: grid; gap: var(--space-3); }
@@ -329,3 +324,24 @@ html[data-mode="phone"] .hi-seg--block .hi-seg__item { font-size: 15px; }
 .mu__ringtitle { font: 600 32px/1.15 var(--font-display, inherit); margin: 0; max-width: 18ch; }
 @keyframes mu-ring { 50% { transform: rotate(-8deg) scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .mu__ring .hi-disc { animation: none; } }
+
+/* v2.3.1: you can always see whether voice is listening */
+.hi-voice__lines { display: flex; flex-direction: column; min-width: 0; padding: 4px 0; }
+.hi-voice__say { color: var(--ink); }
+.hi-voice__state { font: 500 13px/18px var(--font-sans); color: var(--ink-muted); }
+.hi-voice.live .hi-voice__mic { position: relative; background: var(--glow-soft); color: var(--glow-ink); }
+.hi-voice.live .hi-voice__mic::after, .hi-nav__ear.live::after { content: ""; position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 0 2px var(--surface-100); }
+.hi-nav__ear { position: relative; display: grid; justify-items: center; align-content: center; gap: var(--space-1); height: 64px; border: 0; border-radius: var(--radius-lg); background: none; color: var(--ink-muted); font: 600 12px/16px var(--font-sans); letter-spacing: .04em; cursor: pointer; }
+.hi-nav__ear.live { color: var(--glow-ink); }
+.hi-nav__ear.live::after { top: 10px; right: calc(50% - 18px); }
+html.hi-hearing .hi-voice { border-color: var(--glow); color: var(--ink); box-shadow: 0 0 0 3px var(--glow-soft); }
+html.hi-hearing .hi-voice__mic, html.hi-hearing .hi-nav__ear { background: var(--glow); color: var(--surface-000); animation: hi-hear 1s ease-in-out infinite; }
+html.hi-hearing body::after { content: ""; position: fixed; inset: 0; z-index: 95; pointer-events: none; box-shadow: inset 0 0 0 4px var(--glow), inset 0 0 48px var(--glow-soft); animation: hi-hear-edge 1.2s ease-in-out infinite; }
+@keyframes hi-hear { 50% { transform: scale(1.08); } }
+@keyframes hi-hear-edge { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { html.hi-hearing .hi-voice__mic, html.hi-hearing .hi-nav__ear, html.hi-hearing body::after { animation: none; } }
+.room__setup { margin-top: auto; }
+.room__setup .hi-btn { width: 100%; }
+.room__mid { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.room__mid .hi-notice { margin-top: 0; }
+.room__mid .room__tiles { flex: none; }

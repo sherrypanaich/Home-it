@@ -10,16 +10,29 @@
 - **A cold night changes the car warm-up.** The plan used only the temperature right now. It now also looks at the coldest point of the last 10 hours. If the night was at or below 2° and clearly colder than now, the car runs 2 minutes longer with defrost on, and below freezing the wheel and your seat warm too. The reason shows with the plan ("it was -9° overnight"). The car still starts only when you press Start, say it or ask an assistant. Nothing starts it by itself.
 
 ### Improved
-- **A test that looks at every screen.** Before a release, every screen is now opened in a real browser at the bedroom display's size and on a phone, in the day and at night, and the check fails if anything is cut off, overlapping or broken. The six layout fixes below were all invisible to the old tests.
+- **A test that looks at every screen.** Before a release, every screen is now opened in a real browser at the bedroom display's size and on a phone, in the day and at night, and the check fails if anything is cut off, overlapping or broken. The layout fixes below were all invisible to the old tests.
 
 ### Fixed
-- **Room on the bedroom screen.** With every scene and "Off when I leave" showing, the left column ran off the bottom: the switch touched the voice hint and "Set up lights and devices" was cut off. Everything fits now.
 - **Choices that ran into each other on the phone.** "Once, Every week, Every month, Every year" on Add an event overlapped, and "Wake-up light" spilled out of its button. Each choice now gets the room its words need and wraps to two lines before it collides.
 - **Wake-up light and timers on the phone.** The form was wider than its card, so the time box, the stepper and Save were cut off at the right edge.
 - **Week on the phone.** "32 hours this week" was squeezed into a thin column beside its buttons. The buttons sit under the words now.
 - **Budgets in Money details.** Amounts read "$212 of $400," with a stray comma at the end.
 - **Settings list on the bedroom screen.** With the new pages the list had grown past its card and Sign out hung off the bottom.
 - **Voice hint with no lights.** The hint said "lights off" in a home with no lights. It now suggests something that works: a timer on Today, "goodnight" in Room.
+
+## v2.3.1 · December 3, 2026
+
+### New
+- **You can always see whether voice is listening.** The voice pill on Today and Room now says "On · hears you even with the screen dark" (or why it isn't), and a small mic on the side rail shows On or Off on every screen.
+- **The screen glows while it's listening.** After "Jar", the edges of the screen light up and the mic pulses until it has heard you, then the answer shows.
+
+### Changed
+- **Jar is now the wake word on your laptop too.** Homes still set to the old "Oye" move to "Jar" once (you can switch back in Settings, Voice and look).
+- **Room is tidier:** the TV shows once (its card on the right, with power and apps), music and offline lights sit under the tiles, and "Set up lights and devices" moved to the bottom of the right column, so nothing is cut off at the bottom of the screen.
+
+### Fixed
+- The big screen now reloads by itself after Home it updates, even when it was left open the whole time.
+- The new voice parts (whisper and Piper) now install on the next update after `python3-venv` is added, instead of waiting a day.
 
 ## v2.3.0 · December 3, 2026
 
