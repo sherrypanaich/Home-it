@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v1.5.0 (not released yet)
+## v1.5.0 · December 3, 2026
 
 ### New
 - **Voice commands.** Say "Oye", then what you want: lights, to-dos, the timer, the weather, your day, money, the TV, the PS5, Away mode, Goodnight, or a page to open. Heard offline on the laptop (Vosk); nothing leaves the house, no AI, no account. Wake word Oye, Hey home or Computer; spoken answers when the laptop has a voice. A mic button on the big screen and the phone listens once without the wake word. Starting the car by voice asks for "yes" first.
