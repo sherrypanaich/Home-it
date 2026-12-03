@@ -223,6 +223,14 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'hey jarvis what day is it' }); assert.match(r.say, /^It’s \w+day/);   // Vosk hearing it works too
   assert.equal((await heard({ text: 'what day is it', woke: 'yes' })).ignored, true);   // only a real true counts
   assert.equal((await heard({ text: '', woke: true })).ignored, true);
+  // Vosk's hearing (Home it's own words) wins for commands; whisper's is used when Vosk's makes no sense
+  r = await heard({ text: 'Jar candle tonight', woke: true, grammar: 'jar what day is it' }); assert.match(r.say, /^It’s \w+day/);
+  r = await heard({ text: 'What day is it?', woke: true, grammar: 'jar the' }); assert.match(r.say, /^It’s \w+day/);
+  // the car never starts from one hearing alone, and a start always waits for a clear yes
+  r = await heard({ text: 'Start the timer', woke: true, grammar: 'jar start the car' }); assert.doesNotMatch(r.say, /car/i);
+  r = await heard({ text: 'Start the car.', woke: true, grammar: 'jar start the car' }); assert.match(r.say, /Start the car\? Say yes/);
+  r = await heard({ text: 'okay' }); assert.ok(r.ignored || !(r.do && r.do.car), JSON.stringify(r));   // "okay" isn't a yes for the car
+  r = await heard({ text: 'yes' }); assert.equal(r.do.car, 'go');
   const h = await heard({ hearing: true }); assert.equal(h.ok, true); assert.equal(typeof h.screens, 'number');   // whisper taking in a sentence: screens glow
 });
 

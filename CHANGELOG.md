@@ -1,5 +1,14 @@
 # What's new in Home it
 
+## v2.3.2 (not released yet)
+
+### Fixed
+- **The car can't start from a quick double tap.** On the big screen, Start car still needs a second tap, but now only one made on purpose: a second tap within a moment of the first (a sleepy double tap) is ignored.
+- **Voice is much stricter about the car.** "Jar, start the car" only counts when both of Home it's ears heard "car", and it still waits for a clear "yes" (or "start it"). "Okay", "go" or "sure" no longer count, and saying "no" keeps the car off.
+- **No need to speak up.** The laptop's quiet microphone is now turned up automatically (up to 8 times) before Home it listens, so normal talking works from across the room.
+- **Better hearing after "Jar".** Home it hears each sentence twice: with whisper, and with the offline recogniser that knows only Home it's words. It uses whichever makes sense as a command, and whisper's words for song and artist names. A short pause mid-sentence no longer cuts you off, and "hey Jar" or "okay Jar" wakes it too.
+- The voice tip on Today now says "Jar, lights off" instead of suggesting starting the car.
+
 ## v2.3.1 · December 3, 2026
 
 ### New

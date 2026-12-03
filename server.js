@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.3.1';
+const VERSION = '2.3.2';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -538,15 +538,17 @@ const listenerAlive = () => Date.now() - listenerSeen < 90e3;
 const heardWait = new Map();   // uid -> { woke: until, confirm: until }
 function ownerUid() { const e = Object.entries(users.users); const o = e.find(([, u]) => u.owner) || e[0]; return o ? o[0] : null; }
 // woke: openWakeWord already heard the wake word ("Hey Jarvis"), so the whole sentence is the command.
-async function listenerHeard(uid, text, free, woke) {
+async function listenerHeard(uid, text, free, woke, grammar) {
   const set = stateOf(uid).settings, w = heardWait.get(uid) || {}, now = Date.now();
   heardWait.set(uid, w);
   if (!text || set.voice === 'off') return { ok: true, ignored: true };
   if (w.confirm > now) {   // "Start the car?" waits for a yes, no wake word needed
-    const k = CMD.parse(CMD.wake(text, set.wake).rest, voiceCtx(uid)).kind;
-    if (k === 'yes' || k === 'no' || k === 'cancel') {
+    const said = CMD.wake(text, set.wake).rest, k = CMD.parse(said, voiceCtx(uid)).kind;
+    // starting the car needs a clear "yes" (or "start it"), never just "okay" or "go" a noisy room might sound like
+    const sure = k === 'yes' && /\b(yes|start it)\b/.test(said);
+    if (sure || k === 'no' || k === 'cancel') {
       w.confirm = 0;
-      const r = { heard: CMD.norm(text), say: 'Okay', do: k === 'yes' ? { car: 'go' } : {} };
+      const r = { heard: CMD.norm(text), say: sure ? 'Okay, tap Start on the screen' : 'Okay, the car stays off', do: sure ? { car: 'go' } : {} };
       if (k === 'yes' && !screensOf(uid)) r.say = 'Open Home it on a screen to start the car';
       tell(uid, 'voice', r); return { ok: true, ...r, screens: screensOf(uid) };
     }
@@ -560,7 +562,14 @@ async function listenerHeard(uid, text, free, woke) {
   if (!wk.woke && !(w.woke > now)) return { ok: true, ignored: true };
   if (wk.woke && !wk.rest) { w.woke = now + 7000; tell(uid, 'voice', { listening: true }); return { ok: true, listening: true, screens: screensOf(uid) }; }
   w.woke = 0;
-  const words = wk.woke ? wk.rest : CMD.norm(text), r = await runVoice(uid, words, free), out = { heard: words, say: r.say || '', do: r.do || {} };
+  let words = wk.woke ? wk.rest : CMD.norm(text);
+  // After "Jar" the listener sends two hearings of the same sentence: whisper's (any words) and Vosk's (only words Home it
+  // knows). Vosk's is steadier for commands, so it goes first; whisper's is used when Vosk's makes no sense, and for names.
+  if (woke && grammar) { const g = CMD.wake(grammar, set.wake), gw = g.woke ? g.rest : CMD.norm(grammar); if (gw && CMD.parse(gw, voiceCtx(uid)).kind !== 'unknown') { free = free || words; words = gw; } }
+  // The car never starts from a guess: both hearings must say so
+  const pc = CMD.parse(words, voiceCtx(uid));
+  if (woke && grammar && pc.kind === 'car' && pc.act === 'start' && ![text, grammar].every(t => /\b(car|engine|elantra|hyundai)\b/.test(CMD.norm(t)))) words = '';
+  const r = await runVoice(uid, words, free), out = { heard: words, say: r.say || '', do: r.do || {} };
   if (out.do.car === 'confirm') { w.confirm = now + 12000; out.do = {}; }
   if (out.do.car && out.do.car !== 'confirm' && !screensOf(uid)) out.say = 'Open Home it on a screen for the car';
   tell(uid, 'voice', out);
@@ -660,7 +669,7 @@ async function handle(req, res) {
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
     const b = await readBody(req);
     if (b.hearing === true) { tell(uid, 'voice', { listening: true }); return send(res, 200, { ok: true, screens: screensOf(uid) }); }   // whisper is taking in a sentence: screens glow
-    return send(res, 200, await listenerHeard(uid, H.text(b.text, 200), H.text(b.free, 200), b.woke === true));
+    return send(res, 200, await listenerHeard(uid, H.text(b.text, 200), H.text(b.free, 200), b.woke === true, H.text(b.grammar, 200)));
   }
   const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;
   if (fromElsewhere(req, p)) return send(res, 403, { error: 'That came from another website, so it was stopped. Open Home it itself and try again.' });

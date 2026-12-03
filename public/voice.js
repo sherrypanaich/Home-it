@@ -59,8 +59,9 @@
     if (Date.now() < quietUntil) return;
     var C = window.CMD, set = o.settings(), w;
     if (confirm && Date.now() < confirm.until){   // waiting for "yes": no wake word needed
-      var k = C.parse(C.wake(t, set.wake).rest).kind;
-      if (k === 'yes'){ var f = confirm.yes; confirm = null; bubble(t, 'Okay'); speak('Okay'); f(); return; }
+      var said = C.wake(t, set.wake).rest, k = C.parse(said).kind;
+      // a clear yes only for the car: never "okay" or "go"
+      if (k === 'yes' && /\b(yes|start it)\b/.test(said)){ var f = confirm.yes; confirm = null; bubble(t, 'Okay'); speak('Okay'); f(); return; }
       if (k === 'no' || k === 'cancel'){ confirm = null; bubble(t, 'Okay, not doing it'); speak('Okay'); return; }
     }
     if (direct){ var w0 = C.wake(t, set.wake); if (w0.woke && w0.rest) t = w0.rest; }
