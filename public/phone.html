@@ -52,7 +52,7 @@ body{min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent;
 .h2{display:inline-block;align-self:flex-start;background:var(--ink);color:var(--bg);font-family:var(--display);font-weight:400;font-size:.84rem;padding:4px 12px 3px;transform:skewX(-10deg);box-shadow:3px 3px 0 var(--pgc,var(--hl));margin:0;white-space:nowrap}
 /* each part has its own colour, the same ones as the big screen */
 .pane{display:flex;flex-direction:column;gap:14px}
-#p-today,#p-todo{--pgc:#2D5BFF}#p-shifts,#p-events,#comingcard{--pgc:#8B5CF6}#wxcard{--pgc:#22B8E0}#moneycard{--pgc:#16A765}#carcard{--pgc:#F0503C}#p-news{--pgc:#FF9A2E}
+#p-today,#p-todo{--pgc:#2D5BFF}#p-shifts,#p-events,#comingcard{--pgc:#8B5CF6}#wxcard{--pgc:#22B8E0}#moneycard{--pgc:#16A765}#carcard{--pgc:#F0503C}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .top .d{font-weight:800;line-height:1.15;flex:1;min-width:0}
 .top .d small{display:block;color:var(--muted);font-weight:600;font-size:.82rem}
@@ -137,7 +137,10 @@ input::placeholder{color:var(--muted)}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--surface);border-top:3px solid var(--edge);display:flex;padding:6px calc(8px + env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) calc(8px + env(safe-area-inset-left,0px));gap:2px}
 nav button{flex:1;min-width:0;padding:0;border:0;background:transparent;border-radius:12px;font-weight:800;font-size:.82rem;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted)}
 nav button[aria-pressed="true"]{background:var(--hl);color:#14112A;box-shadow:inset 0 0 0 2.5px #14112A,inset 0 -7px 0 var(--tc,#14112A)}
-nav [data-p="today"],nav [data-p="todo"]{--tc:#2D5BFF}nav [data-p="shifts"],nav [data-p="events"]{--tc:#8B5CF6}nav [data-p="news"]{--tc:#FF9A2E}
+nav [data-p="today"],nav [data-p="todo"]{--tc:#2D5BFF}nav [data-p="shifts"],nav [data-p="events"]{--tc:#8B5CF6}
+nav [data-p="inbox"]{--tc:#0E9F96;position:relative}nav .nb{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--bad);color:#fff;font-size:.72rem;line-height:18px;font-style:normal}
+.ibstrip{display:flex;flex-wrap:wrap;gap:8px}.ibstrip button{display:inline-flex;align-items:center;gap:7px;border:2.5px solid var(--edge);border-radius:999px;padding:5px 14px;min-height:44px;font-weight:800;font-size:.95rem;background:var(--surface);color:var(--ink);font-family:inherit}
+.ibstrip button.bill{background:var(--hl);color:#14112A}.ibstrip button.late{background:var(--bad);color:#fff}
 nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--bg);font-weight:800;border-radius:12px;padding:10px 18px;box-shadow:3px 3px 0 var(--hl);max-width:88%;width:max-content;text-align:center}
 /* the car on Today: one line of why, the hold button, the rest folded away */
@@ -184,12 +187,6 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
 .meter{height:10px;border-radius:99px;background:var(--surface2);border:1.5px solid var(--line);margin-top:4px;overflow:hidden}
 .meter i{display:block;height:100%;border-radius:99px;background:var(--good)}
 .meter i.warn{background:var(--hl)}.meter i.hot{background:var(--bad)}
-/* news: headlines to tap */
-.nw{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-top:1.5px solid var(--line);color:inherit;text-decoration:none;min-height:48px}
-.nw:first-of-type{border-top:0;padding-top:2px}
-.nw b{line-height:1.25}
-.nw span{color:var(--muted);font-weight:600;font-size:.92rem;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.nw small{color:var(--muted);font-weight:800;font-size:.82rem}
 </style>
 </head>
 <body>
@@ -198,6 +195,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
 
   <section id="p-today" class="pane">
     <div class="card hero" id="hero"></div>
+    <div class="ibstrip" id="ibhome" hidden></div>
     <div class="card" id="carcard"><div class="chead"><h2 class="h2">CAR</h2><span id="carsum"></span></div><div id="carbody"></div></div>
     <div class="card" id="planscard"><h2 class="h2">PLANS TODAY</h2><ul class="list" id="plist"></ul></div>
     <div class="card"><h2 class="h2">TO-DO TODAY</h2>
@@ -259,19 +257,19 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     <div class="card"><h2 class="h2">COMING UP</h2><div id="ehave" style="display:flex;flex-direction:column;gap:6px"></div></div>
   </section>
 
+  <section id="p-inbox" class="pane" hidden>
+    <div class="card"><h2 class="h2">NEEDS YOU</h2><div id="ibneeds"></div></div>
+    <div class="card"><h2 class="h2">BILLS COMING UP</h2><div id="ibbills"></div></div>
+  </section>
+
   <section id="p-home" class="pane" hidden>
     <div class="card"><div class="chead"><h2 class="h2">LIGHTS</h2><span id="lightsum"></span></div><div id="lightsbody"></div></div>
     <div class="card"><h2 class="h2">TV, PS5 AND AWAY</h2><div id="devbody"></div></div>
   </section>
 
-  <section id="p-news" class="pane" hidden>
-    <div class="card"><h2 class="h2">NEWS</h2><div id="newsbody"></div></div>
-  </section>
-
   <section id="p-more" class="pane" hidden>
     <div class="card">
       <h2 class="h2">SETTINGS</h2>
-      <div class="line">Guide<div class="seg" id="guidepick"><button data-v="luffy">Luffy</button><button data-v="hancock">Hancock</button></div></div>
       <div class="line">Travel time to work<select id="set-travel" style="width:auto"></select></div>
       <form id="rateform" style="flex-direction:row;align-items:flex-end"><label>Hourly pay ($)<input id="set-rate" type="text" inputmode="decimal" maxlength="7" autocomplete="off"></label><button class="btn">Save</button></form>
       <div class="line"><div>Company<small>Hides the money cards on the big screen until tomorrow</small></div><button class="sw" id="company" aria-pressed="false" aria-label="Company mode"></button></div>
@@ -280,17 +278,17 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
       <div class="line"><div>Answer out loud<small>After a voice command (the mic at the top)</small></div><button class="sw" id="talksw" aria-pressed="false" aria-label="Answer out loud"></button></div>
       <div class="note">Cards, colours, night hours, the weather town and the wake word are set on the big screen.</div>
       <div class="line" id="acct"><div><span id="who"></span><small id="ver"></small></div><a class="btn" href="api/logout">Sign out</a></div>
-      <a class="btn" id="fulllink" href="./?full=1">Open the big screen view</a>
+      <a class="btn" id="fulllink" href="classic?full=1">Open the big screen view</a>
     </div>
   </section>
 </div>
 <nav id="nav" aria-label="Sections">
   <button data-p="today"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/></svg>Today</button>
+  <button data-p="inbox"><svg viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg>Inbox</button>
   <button data-p="todo"><svg viewBox="0 0 24 24"><path d="M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7"/></svg>To-do</button>
   <button data-p="shifts"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Shifts</button>
   <button data-p="events"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Events</button>
   <button data-p="home"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Lights</button>
-  <button data-p="news"><svg viewBox="0 0 24 24"><path d="M4 5h12v14H6a2 2 0 0 1-2-2zM16 9h4v8a2 2 0 0 1-2 2h-2M8 9h4M8 13h4"/></svg>News</button>
 </nav>
 <div class="pop" id="pop" hidden>
   <div class="card">
@@ -309,12 +307,13 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
 <script src="apps.js" defer></script>
 <script src="commands.js"></script>
 <script src="home-ui.js"></script>
+<script src="inbox-ui.js"></script>
 <script src="voice.js"></script>
 <script>
 (function(){
   'use strict';
   var DEMO = !!window.HOMEIT_DEMO, H = window.H, $ = function(id){ return document.getElementById(id); };
-  var S = null, ME = { name:'' }, VERSION = '', WX = null, CAL = '', MONEY = null, NEWS = null;
+  var S = null, ME = { name:'' }, VERSION = '', WX = null, CAL = '', MONEY = null;
   var ui = { pane:'today', list:'today', rep:'', weekOff:0, sday:null, srep:false, day:'' };
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function tm(t, short){ return H.fmtTime(t, short); }
@@ -361,10 +360,8 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     else if (v.phase === 'working'){ big = 'At work'; sub = x.place + ' until ' + tm(H.hhmm(v.endM)); chip = H.fmtDur((v.endM - v.nowM + 1440) % 1440) + ' to go'; }
     else if (v.phase === 'done'){ big = 'Shift done'; sub = span(x.start, endOf(x)); chip = shiftLine(v); }
     else { big = 'Day off'; sub = v.events.length ? v.events.length + ' thing' + (v.events.length === 1 ? '' : 's') + ' planned' : 'Nothing on the schedule'; chip = shiftLine(v); }
-    var g = H.guide(S, Object.assign({}, v, { night:false }));   // nobody holding a phone is asleep
     $('hero').className = 'card hero' + (v.phase === 'soon' ? ' soon' : '');
-    $('hero').innerHTML = '<div class="eb">' + (v.phase === 'before' || v.phase === 'soon' ? 'Today’s shift' : 'Today') + '</div><div class="big disp">' + esc(big) + '</div><div>' + esc(sub) + '</div><div class="chip">' + esc(chip) + '</div><div class="say">“' + esc(g.line) + '”</div>'
-      + '<img src="art/' + g.who + '-' + g.mood + '.webp" alt="' + (g.who === 'luffy' ? 'Luffy' : 'Hancock') + ', ' + g.mood + '">';
+    $('hero').innerHTML = '<div class="eb">' + (v.phase === 'before' || v.phase === 'soon' ? 'Today’s shift' : 'Today') + '</div><div class="big disp">' + esc(big) + '</div><div>' + esc(sub) + '</div><div class="chip">' + esc(chip) + '</div>';
     var h = '';
     v.events.slice().sort(function(a, b){ return (a.time || '').localeCompare(b.time || ''); }).forEach(function(e){ h += e.cal ? '<li><span class="it" style="cursor:default"><span class="t">' + esc(e.t) + '</span><span class="tagp">' + (e.time ? tm(e.time) : 'Calendar') + '</span></span></li>'
       : '<li><button class="it" data-ev="' + esc(e.id) + '" aria-pressed="' + !!e.d + '"><span class="box"></span><span class="t">' + esc(e.t) + '</span>' + (e.time ? '<span class="tagp">' + tm(e.time) + '</span>' : '') + '</button></li>'; });
@@ -376,7 +373,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     H.coming(S, v.date, 5).forEach(function(r){ h += '<div><b>' + esc(r.label) + '</b>' + (r.kind === 'shift' ? '<span class="sh">Shift ' + span(r.start, r.end, true) + '</span>' : '<span>' + esc(r.t) + (r.time ? ' · ' + tm(r.time) : '') + '</span>') + '</div>'; });
     $('coming').innerHTML = h || '<div class="note">Nothing booked in the next two weeks.</div>';
   }
-  // ---------- weather, money and news: the same words and bars as the big screen ----------
+  // ---------- weather and money: the same words and bars as the big screen ----------
   function sky(code){
     if (code === 0) return 'Clear'; if (code === 1) return 'Mostly clear'; if (code === 2) return 'Partly cloudy'; if (code === 3) return 'Cloudy';
     if (code === 45 || code === 48) return 'Foggy'; if (code >= 51 && code <= 57) return 'Drizzle';
@@ -430,18 +427,6 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     $('moneybody').innerHTML = h;
   }
   function ago(at){ var m = Math.max(0, Math.round((Date.now() - at) / 60e3)); return m < 60 ? (m < 2 ? 'just now' : m + ' min ago') : m < 1440 ? Math.round(m / 60) + ' h ago' : m < 2880 ? 'yesterday' : H.fmtDate(H.ymd(new Date(at))); }
-  function renderNews(){
-    var h, mine = H.freshPicks(S), row = function(n, fy){
-      var ok = /^https?:\/\//.test(n.url || ''), tag = ok ? 'a' : 'div';
-      return '<' + tag + ' class="nw"' + (ok ? ' href="' + esc(n.url) + '" target="_blank" rel="noopener"' : '') + '><b>' + esc(n.t) + '</b>' + (n.sum ? '<span>' + esc(n.sum) + '</span>' : '')
-        + '<small>' + (fy ? 'For you' + (n.src ? ' · ' + esc(n.src) : '') + (n.at ? ' · ' : '') : '') + (n.at ? ago(n.at) : '') + '</small></' + tag + '>'; };
-    h = mine.map(function(n){ return row(n, true); }).join('');
-    if (!NEWS) h += '<div class="note">Getting the news…</div>';
-    else if (!NEWS.ok || !(NEWS.items || []).length) h += '<div class="note">Can’t reach the news' + (mine.length ? ' site' : '') + ' right now. It will try again in a few minutes.</div>';
-    else h += NEWS.items.slice(0, 12).map(function(n){ return row(n, false); }).join('')
-      + '<div class="note" style="border-top:1.5px solid var(--line);padding-top:8px">' + esc(NEWS.title || 'Headlines') + (NEWS.stale ? ' · from earlier' : '') + '. Tap a headline to read it.</div>';
-    if ($('newsbody').dataset.h !== h){ $('newsbody').dataset.h = h; $('newsbody').innerHTML = h; }
-  }
   // The car on Today: why, the hold button, and everything else folded under one line.
   function drawCar(){
     var a = document.activeElement; if (a && a.closest && a.closest('#carlink,#carcode')) return;
@@ -509,7 +494,6 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
   }
   function renderMore(v){
     var s = S.settings;
-    document.querySelectorAll('#guidepick button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.v === s.guide); });
     $('set-travel').innerHTML = opts([0,5,10,15,20,25,30,35,40,45,50,60,75,90,120].map(function(n){ return [n, n + ' min']; }), s.travel);
     if (document.activeElement !== $('set-rate')) $('set-rate').value = s.rate || '';
     if (document.activeElement !== $('set-calUrl')) $('set-calUrl').value = s.calUrl || '';
@@ -524,10 +508,21 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     ui.day = v.date;
     $('date').textContent = H.fmtDate(v.date, true);
     $('wx').textContent = WX && WX.ok ? WX.temp + '° in ' + String(WX.city).split(',')[0] + ' · high ' + WX.hi + '°' : '';
-    renderToday(v); renderWx(); renderMoney(v); renderItems(); renderShifts(); renderEvents(); renderNews(); renderMore(v); if (ui.pane === 'home') drawHome();
-    ['today','todo','shifts','events','home','news','more'].forEach(function(p){ $('p-' + p).hidden = p !== ui.pane; });
+    renderToday(v); renderWx(); renderMoney(v); renderItems(); renderShifts(); renderEvents(); renderMore(v); renderInbox(v); if (ui.pane === 'home') drawHome();
+    ['today','inbox','todo','shifts','events','home','more'].forEach(function(p){ $('p-' + p).hidden = p !== ui.pane; });
     document.querySelectorAll('#nav button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.p === ui.pane); });
     $('morebtn').setAttribute('aria-pressed', ui.pane === 'more'); $('morebtn').textContent = ui.pane === 'more' ? 'Done' : 'Settings';
+  }
+  // ---------- the Inbox (inbox-ui.js): what needs you, and bills coming up ----------
+  function renderInbox(v){
+    var sm = InboxUI.summary(), h = '';
+    if (sm.open) h += '<button data-goinbox class="' + (sm.late || sm.hi ? 'late' : '') + '">' + sm.open + ' need' + (sm.open === 1 ? 's' : '') + ' you' + (sm.late ? ' · ' + sm.late + ' late' : '') + '</button>';
+    if (sm.bill && !v.company) h += '<button data-goinbox class="bill">' + esc(sm.bill.line) + '</button>';
+    $('ibhome').innerHTML = h; $('ibhome').hidden = !h;
+    var nb = document.querySelector('#nav [data-p="inbox"] .nb'); if (nb) nb.remove();
+    if (sm.open){ var i = document.createElement('i'); i.className = 'nb'; i.textContent = sm.open; document.querySelector('#nav [data-p="inbox"]').appendChild(i); }
+    if (ui.pane !== 'inbox' || InboxUI.typing()) return;
+    $('ibneeds').innerHTML = InboxUI.needs(); $('ibbills').innerHTML = InboxUI.bills();
   }
   function go(p){ if (p === 'home' && ui.pane !== 'home'){ HomeUI.reset(); HomeUI.load(); } ui.pane = p; try { sessionStorage.setItem('homeit.pane', p); } catch(e){} render(); window.scrollTo(0, 0); }
 
@@ -603,31 +598,25 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
       return op('event.del', { id: b.dataset.rmev }, true).then(function(){ if (old) toast('Removed “' + old.t + '”', function(){ op('event.add', { t: old.t, date: old.date, time: old.time || undefined, rep: old.rep || undefined }, true); }); }); }
     var ed = e.target.closest('[data-edev]'); if (ed){ var ev = S.events.filter(function(x){ return x.id === ed.dataset.edev; })[0]; if (ev){ eventForm(ev); renderEvents(); window.scrollTo(0, 0); } }
   });
-  on('guidepick', 'click', function(e){ var b = e.target.closest('button'); if (b) op('settings.set', { key:'guide', value: b.dataset.v }, true); });
   on('set-travel', 'change', function(){ op('settings.set', { key:'travel', value: this.value }); });
   on('rateform', 'submit', function(e){ e.preventDefault(); op('settings.set', { key:'rate', value: $('set-rate').value.replace(/[$,\s]/g, '') || 0 }); });
   on('calform', 'submit', function(e){ e.preventDefault(); op('settings.set', { key:'calUrl', value: $('set-calUrl').value.trim() }); });
   on('company', 'click', function(){ op('company.set', { on: this.getAttribute('aria-pressed') !== 'true' }); });
 
-  // ---------- preview: sample money and news ----------
+  // ---------- preview: sample money ----------
+  function demoBills(){
+    var t = today(), d = function(n){ return H.addDays(t, n); };
+    return [{ name:'Netflix', amount:16.49, due:d(1), sub:true }, { name:'Phone', amount:55, due:d(3) }, { name:'Rent', amount:1200, due:d(8) }, { name:'Internet', amount:70, due:d(12) },
+      { name:'Spotify', amount:11.99, due:d(17), sub:true }, { name:'Car insurance', amount:162.4, due:d(21) }, { name:'Gym', amount:24.99, due:d(26), sub:true }];
+  }
   function demoMoney(){
     return { split: { ok:true, big:'$42.50', sub:'owed to you in total', rows:['Maya owes you $60.00', 'You owe Jordan $17.50'] },
-             budget: { ok:true, big:'$318', sub:'safe to spend · $35 a day until Fri Nov 20', rows:[], more:{ title:'Budgets this month', lines:['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] } } };
+             budget: { ok:true, bills: demoBills(), big:'$318', sub:'safe to spend · $35 a day until Fri Nov 20', rows:[], more:{ title:'Budgets this month', lines:['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] } } };
   }
-  function demoNews(){
-    var n = Date.now(), it = function(m, a, b){ return { t: a, sum: b, at: n - m * 60e3, url: '' }; };
-    return { ok:true, title:'Top stories (sample)', items:[
-      it(12, 'Snow squall watch for the Bay of Quinte tonight', 'Up to 10 cm is possible by morning, with poor visibility on the 401 between Belleville and Kingston.'),
-      it(47, 'City council votes on new transit routes', 'Two routes would run later in the evening on weekdays if the plan passes next week.'),
-      it(95, 'Gas prices expected to drop three cents by Friday', 'Analysts say stations across eastern Ontario should follow by the weekend.'),
-      it(180, 'Local bakery wins provincial butter tart contest', 'The winning recipe uses maple syrup from a farm ten minutes away.'),
-      it(1500, 'Library extends weekend hours for the winter', 'Saturday closing moves from 5 to 8 PM starting next month.') ] };
-  }
-  // weather, money and news come from the laptop; each keeps its last answer if the internet drops
+  // weather and money come from the laptop; each keeps its last answer if the internet drops
   function extras(){
     api('api/weather').then(function(w){ WX = w; render(); }).catch(function(){});
     api('api/money').then(function(m){ MONEY = m; render(); }).catch(function(){});
-    api('api/news').then(function(n){ NEWS = n; render(); }).catch(function(){ if (!NEWS){ NEWS = { ok:false }; render(); } });
   }
   // ---------- lights, TV and away (home-ui.js) ----------
   function drawHome(){
@@ -637,7 +626,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     $('lightsum').textContent = l && l.bulbs.length ? l.bulbs.filter(function(b){ return b.now && b.now.on; }).length + ' of ' + l.bulbs.length + ' on' : '';
   }
   function voiceDo(d){
-    if (d.page){ var m = { lights:'home', devices:'home', today:'today', lists:'todo', week:'shifts', news:'news', car:'today' }[d.page]; if (m) go(m); }
+    if (d.page){ var m = { lights:'home', devices:'home', today:'today', lists:'todo', week:'shifts', inbox:'inbox', car:'today' }[d.page]; if (m) go(m); }
     if (d.car === 'confirm' || d.car === 'page'){ go('today'); CarUI.act('ask'); }
     if (d.car === 'go') CarUI.act('go');
     if (d.car === 'lock' || d.car === 'stop') CarUI.act(d.car);
@@ -648,6 +637,9 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     CarUI.init({ api: api, toast: toast, esc: esc, demo: DEMO, from: 'phone', openPage: function(){ go('today'); $('carcard').scrollIntoView({ behavior:'smooth' }); }, demoWeather: function(){ return WX; }, onChange: drawCar });
     CarUI.bind($('carbody'));
     HomeUI.init({ api: api, toast: toast, esc: esc, demo: DEMO, phone: true, onChange: drawHome });
+    InboxUI.init({ op: op, toast: toast, esc: esc, phone: true, state: function(){ return S; }, money: function(){ return S && S.settings.company === today() ? { hidden: true } : MONEY || {}; }, now: function(){ return new Date(); }, onChange: render });
+    ['ibneeds', 'ibbills'].forEach(function(id){ on(id, 'click', function(e){ InboxUI.click(e); }); on(id, 'submit', function(e){ InboxUI.submit(e); }); });
+    on('ibhome', 'click', function(e){ if (e.target.closest('[data-goinbox]')) go('inbox'); });
     ['lightsbody', 'devbody'].forEach(function(id){ HomeUI.bind($(id)); on(id, 'click', function(e){ HomeUI.click(e); }); on(id, 'submit', function(e){ HomeUI.submit(e); }); });
     Voice.init({ api: api, toast: toast, esc: esc, demo: DEMO, phone: true, settings: function(){ return S ? S.settings : {}; }, run: voiceDo, demoRun: function(t){
       var c = CMD.parse(t, { rooms:['Bedroom','Hallway'], lights:[], lists: H.listKeys(S).map(function(k){ return { key:k, name:H.listName(S, k) }; }) });
@@ -664,7 +656,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     var t = today(); eventForm(null);
     if (DEMO){ S = H.sample(t); ME = { name:'You' }; WX = { ok:true, temp:4, feels:1, code:3, hi:7, lo:-1, rain:10, city:'Belleville, Ontario', sunrise:'06:56', sunset:'16:44',
         days: [[1,4,-2,10],[3,6,0,20],[61,8,3,80],[2,5,-1,30]].map(function(d, i){ return { date: H.addDays(t, i + 1), code: d[0], hi: d[1], lo: d[2], rain: d[3] }; }) };
-      MONEY = demoMoney(); NEWS = demoNews(); }
+      MONEY = demoMoney(); }
     var first = function(){
       var last = S && (S.shifts[S.shifts.length - 1] || S.rules[S.rules.length - 1]) || { start:'14:00', end:'22:00' };
       $('sstart').innerHTML = opts(times(15), last.start); $('send').innerHTML = opts(times(15), last.end); render();

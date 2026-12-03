@@ -108,7 +108,6 @@ svg.ic{width:1.25em;height:1.25em;flex:none;stroke:currentColor;fill:none;stroke
 .tl li.now::after{content:"NEXT";margin-left:auto;font-size:.68rem;font-weight:800;background:var(--hl);color:#14112A;border-radius:6px;padding:1px 6px;align-self:center}
 .tom{margin-top:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:800;width:62%}
 .tom .pill{background:rgba(255,255,255,.16);color:var(--panel-ink);border-color:rgba(255,255,255,.65)}
-/* the guide stands inside the panel */
 .fig{position:absolute;right:14px;bottom:0;width:186px;display:flex;flex-direction:column;align-items:center;gap:0;pointer-events:none}
 .fig button{all:unset;cursor:pointer;pointer-events:auto;display:block;line-height:0;border-radius:12px}
 .fig img{height:218px;width:auto;display:block;filter:drop-shadow(4px 4px 0 rgba(20,17,42,.55))}
@@ -491,6 +490,13 @@ button.wkit:active{transform:translate(1px,1px)}
 .stack .g-two .pc[style*="grid-area:a"] > .dbody{-webkit-mask-image:none;mask-image:none}
 .stack .wkend{padding-bottom:4px}
 .g-money{grid-template:"a b" minmax(0,1fr) / 1fr 1fr}
+.g-inbox{grid-template:"a b" minmax(0,1fr) / 1.3fr 1fr}
+#pgnav .tabs i.nb{font-style:normal;display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--bad,#E23D3D);color:#fff;font-size:.78rem;font-weight:800;vertical-align:1px}
+.ibstrip{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px}
+.ibstrip button{display:inline-flex;align-items:center;gap:7px;border:2.5px solid var(--edge);border-radius:999px;padding:5px 14px;min-height:44px;font-weight:800;font-size:.95rem;background:var(--surface);color:var(--ink);box-shadow:2px 2px 0 var(--pop)}
+.ibstrip button.bill{background:var(--hl);color:var(--hl-ink)}
+.ibstrip button.late{background:var(--bad,#E23D3D);color:#fff}
+.ibstrip svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .g-car{grid-template:"a" minmax(0,1fr) / minmax(0,1fr)}
 .g-car .pc .dbody{max-width:640px;width:100%;margin:0 auto}
 .carback{margin:-4px 0;padding:4px 16px}
@@ -576,10 +582,6 @@ button.wkit:active{transform:translate(1px,1px)}
 .g-money .mshut{grid-area:1/1/-1/-1;align-self:center;justify-self:center;width:min(100%,520px);padding:34px 28px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;border-style:dashed;box-shadow:none;color:var(--muted);font-weight:700}
 .g-money .mshut .ic{width:44px;height:44px}
 .g-money .mshut b{color:var(--ink);font-size:1.25rem;font-weight:800}
-.g-news{grid-template:"a b" minmax(0,1fr) / 1.1fr 1fr}
-.g-news.one{grid-template:"a" minmax(0,1fr) / minmax(0,1fr)}
-.g-news.one .hd{display:none}
-.g-news .pc > .dbody{overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scroll-padding:6px 0 34px;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding-right:0}
 .pc{display:flex;flex-direction:column;gap:8px;padding:12px 16px 14px;min-height:0}
 .pc > .dbody{flex:1;padding-right:4px}
 .pc h3{margin:8px 0 0;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
@@ -603,46 +605,6 @@ button.wkit:active{transform:translate(1px,1px)}
 .pgnav .arr svg{width:18px;height:18px;stroke-width:3}
 .pgnav .arr:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--pop)}
 .pgnav .arr:disabled{opacity:.3;cursor:default;transform:none}
-.lead{display:flex;flex-direction:column;gap:8px;height:100%;min-height:0;overflow:hidden}
-.lead .pic{flex:1 1 0;min-height:80px;margin:0 0 2px;border:2.5px solid var(--edge);border-radius:12px;overflow:hidden;background:var(--surface2)}
-.lead .pic img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
-.lead small{flex:none;color:var(--muted);font-weight:800;font-size:.82rem;text-transform:uppercase;letter-spacing:.05em}
-.lead b{flex:none;font-family:var(--display);font-weight:400;font-size:1.5rem;line-height:1.16;padding-bottom:3px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.lead p{flex:none;margin:0;font-size:1.04rem;line-height:1.42;font-weight:600;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.lead.nopic{gap:12px}
-.lead.nopic b{font-size:2.35rem;line-height:1.12;-webkit-line-clamp:5}
-.lead.nopic.t2 b{font-size:2rem}
-.lead.nopic.t3 b{font-size:1.65rem}
-.lead.nopic p{font-size:1.3rem;line-height:1.45;-webkit-line-clamp:5}
-.lead.nopic.t3 p{font-size:1.15rem}
-/* the guide tells you how fresh the news is */
-.lead .by{flex:none;margin-top:auto;display:flex;align-items:flex-end;gap:16px;min-width:0}
-.lead .by .reader{flex:none;height:76px;width:auto;pointer-events:none;filter:drop-shadow(3px 3px 0 rgba(20,17,42,.45))}
-.lead.nopic .by .reader{height:132px}
-.lead .say{position:relative;align-self:center;min-width:0;border:2.5px solid #14112A;border-radius:14px;padding:7px 12px;background:#fff;color:#14112A;font-weight:800;font-size:.92rem;line-height:1.25;box-shadow:3px 3px 0 #14112A}
-.lead .say::before{content:"";position:absolute;left:-8.5px;top:50%;width:12px;height:12px;margin-top:-6px;background:#fff;border-left:2.5px solid #14112A;border-bottom:2.5px solid #14112A;transform:rotate(45deg)}
-.lead .say.warn{background:var(--hl)}
-.lead .say.warn::before{background:var(--hl)}
-.newsoff{height:100%;display:flex;align-items:center;justify-content:center;gap:28px;text-align:left}
-.newsoff img{height:230px;width:auto;filter:drop-shadow(4px 4px 0 rgba(20,17,42,.45))}
-.newsoff div{display:flex;flex-direction:column;gap:10px;align-items:flex-start;max-width:640px}
-.newsoff b{font-family:var(--display);font-weight:400;font-size:1.9rem;line-height:1.15}
-.newsoff p{margin:0;font-size:1.1rem;font-weight:600;color:var(--muted);line-height:1.4}
-.newsoff .btn{margin-top:6px;min-height:48px;padding:6px 22px}
-.news{display:flex;flex-direction:column;padding:0 6px 30px 0}
-.news button{font:inherit;color:inherit;background:none;border:0;border-top:1.5px solid var(--line);text-align:left;padding:9px 10px 9px 12px;min-height:56px;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:3px;border-radius:0}
-.news button:first-child{border-top:0}
-.news button.on{background:var(--surface2);box-shadow:inset 4px 0 0 var(--pgc,#FF9A2E);border-radius:10px;border-top-color:transparent}
-.news button.on + button{border-top-color:transparent}
-.news b{font-weight:800;font-size:1rem;line-height:1.25}
-.news small{color:var(--muted);font-weight:700;font-size:.82rem}
-.fy{font-style:normal;font-weight:800;font-size:.74rem;letter-spacing:.04em;text-transform:uppercase;color:#14112A;background:var(--pgc,#FF9A2E);border-radius:999px;padding:1px 8px;margin-right:7px}
-.newsnone{padding:14px 12px;color:var(--muted);font-weight:700;font-size:.92rem;border-top:1.5px solid var(--line)}
-.lead .by .btn{margin-left:auto}
-/* a soft fade at the bottom edge says there are more headlines below */
-.news::after{content:"";position:sticky;bottom:0;flex:none;height:26px;margin:-26px 0 -30px;background:linear-gradient(to bottom,transparent,var(--surface));pointer-events:none}
-#set-newsPick{max-width:230px}
-#newscustom.gone,#newsnote.gone{display:none}
 .wx .off{font-weight:600;color:var(--muted);font-size:.86rem}
 .tadd{position:absolute;right:14px;top:10px;display:flex;gap:10px}
 .evbtn{background:#fff;color:#14112A;border-color:#14112A;box-shadow:3px 3px 0 #14112A;font-size:.95rem;padding:4px 12px;white-space:nowrap}
@@ -830,10 +792,10 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .otmr[hidden]{display:none}
 .otmr .ic{width:20px;height:20px}
 /* each page has its own colour */
-.pg[data-pg="today"]{--pgc:#2D5BFF}.pg[data-pg="week"]{--pgc:#8B5CF6}.pg[data-pg="weather"]{--pgc:#22B8E0}.pg[data-pg="money"]{--pgc:#16A765}.pg[data-pg="car"]{--pgc:#F0503C}.pg[data-pg="news"]{--pgc:#FF9A2E}.pg[data-pg="lights"]{--pgc:#FFB800}.pg[data-pg="devices"]{--pgc:#E0458B}
+.pg[data-pg="today"]{--pgc:#2D5BFF}.pg[data-pg="week"]{--pgc:#8B5CF6}.pg[data-pg="weather"]{--pgc:#22B8E0}.pg[data-pg="money"]{--pgc:#16A765}.pg[data-pg="car"]{--pgc:#F0503C}.pg[data-pg="lights"]{--pgc:#FFB800}.pg[data-pg="devices"]{--pgc:#E0458B}.pg[data-pg="inbox"]{--pgc:#0E9F96}
 .pg.full .h2{box-shadow:3px 3px 0 var(--pgc,var(--hl))}
 .pg.full .pghd .h2{box-shadow:4px 4px 0 var(--pgc,var(--hl))}
-.pgnav [data-go="today"]{--pgc:#2D5BFF}.pgnav [data-go="lists"]{--pgc:#EC4899}.pgnav [data-go="week"]{--pgc:#8B5CF6}.pgnav [data-go="weather"]{--pgc:#22B8E0}.pgnav [data-go="money"]{--pgc:#16A765}.pgnav [data-go="car"]{--pgc:#F0503C}.pgnav [data-go="news"]{--pgc:#FF9A2E}
+.pgnav [data-go="today"]{--pgc:#2D5BFF}.pgnav [data-go="lists"]{--pgc:#EC4899}.pgnav [data-go="week"]{--pgc:#8B5CF6}.pgnav [data-go="weather"]{--pgc:#22B8E0}.pgnav [data-go="money"]{--pgc:#16A765}.pgnav [data-go="car"]{--pgc:#F0503C}
 /* budget bars on the Money page */
 .bud{border-top:1.5px solid var(--line);padding-top:7px}
 .dbody h3 + .bud{border-top:0;padding-top:0}
@@ -921,6 +883,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 
     </section>
     <section class="pg full" data-pg="today" aria-label="Today"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
+    <section class="pg full" data-pg="inbox" aria-label="Inbox"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     <section class="pg full" data-pg="lights" aria-label="Lights"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     <section class="pg full lists" data-pg="lists" aria-label="Lists"><div class="pgin"><div class="pghd"><h2 class="h2">LISTS</h2><div class="pgact"><span class="sub">Tap a line to tick it off</span><form class="add lnew" id="lnew" hidden><input class="kb" id="lnewname" type="text" maxlength="24" placeholder="Name the new list" aria-label="Name the new list" autocomplete="off"><button class="btn primary" type="submit">Add list</button><button class="btn" type="button" id="lnewx">Cancel</button></form><button class="btn sm" id="lnewbtn">+ New list</button></div></div>
       <div class="lgrid" id="lgrid"></div>
@@ -930,7 +893,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     <section class="pg full" data-pg="money" aria-label="Money"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     <section class="pg full" data-pg="car" aria-label="Car"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     <section class="pg full" data-pg="devices" aria-label="TV and Away"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
-    <section class="pg full" data-pg="news" aria-label="News"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     </div>
     <nav class="pgnav" id="pgnav" aria-label="Pages"></nav>
 
@@ -947,7 +909,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
       <div class="l" id="iline"></div>
       <div class="otmr" id="itmr" hidden><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6"/></svg><span></span></div>
       <div class="iwx" id="iwx" hidden></div>
-      <img id="iimg" alt="">
     </div>
 
     <div class="backdrop" id="backdrop" hidden data-close aria-label="Back to the home screen"></div>
@@ -957,8 +918,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
       <div class="setg" data-g="main">
         <div class="row"><span class="name">Colours</span>
           <div class="seg" id="lookpick" role="group" aria-label="Colours"><button data-v="auto">Follows the time of day</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
-        <div class="row"><span class="name">Your guide</span>
-          <div class="seg" id="guidepick" role="group" aria-label="Guide"><button data-v="luffy">Luffy</button><button data-v="hancock">Hancock</button></div></div>
         <div class="row"><div><div class="name">Keyboard on the screen</div><div class="st">Shows keys to tap when you touch a typing box</div></div><button class="sw" id="kbsw" aria-pressed="false" aria-label="Keyboard on the screen"></button></div>
         <div class="row"><div><div class="name">Getting to work takes</div><div class="st">Used to tell you when to leave</div></div><select id="set-travel" aria-label="How long it takes to get to work"></select></div>
         <div class="row"><form id="rateform"><label>What you earn an hour ($), to estimate your pay<input class="kb" id="set-rate" type="text" inputmode="decimal" maxlength="7" placeholder="17.50" autocomplete="off"></label><button class="btn">Save</button></form></div>
@@ -987,9 +946,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
           <h3>Links to your other apps</h3>
           <div class="row"><form id="calform"><label>Calendar share link<input class="kb" id="set-calUrl" type="text" inputmode="url" maxlength="400" placeholder="Paste the link here" autocomplete="off"></label><button class="btn">Save</button></form></div>
           <div class="note" id="calnote"></div>
-      <div class="row"><span class="name">News from</span><select id="set-newsPick" aria-label="News from"></select></div>
-      <div class="row gone" id="newscustom"><form id="newsform"><label>The news site’s feed address<input class="kb" id="set-newsUrl" type="text" inputmode="url" maxlength="400" placeholder="https://" autocomplete="off"></label><button class="btn">Save</button></form></div>
-      <div class="note gone" id="newsnote">Most news sites have a feed address. Search for the site’s name and “RSS”, then paste the address here.</div>
           <div class="row"><form id="splitform"><label>Split it web address<input class="kb" id="set-splitUrl" type="text" inputmode="url" maxlength="200" placeholder="https://" autocomplete="off"></label><button class="btn">Save</button></form></div>
           <div class="row"><form id="budgetform"><label>Budget it web address<input class="kb" id="set-budgetUrl" type="text" inputmode="url" maxlength="200" placeholder="https://" autocomplete="off"></label><button class="btn">Save</button></form></div>
         </div>
@@ -1062,6 +1018,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 <script src="apps.js" defer></script>
 <script src="commands.js"></script>
 <script src="home-ui.js"></script>
+<script src="inbox-ui.js"></script>
 <script src="voice.js"></script>
 <script>
 (function(){
@@ -1070,7 +1027,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage'), fit = $('fit'), root = document.documentElement;
   var S = null, ME = { name:'', kiosk:false }, VERSION = '', WX = null, V = null, MONEY = {}, CAL = '';
-  var ui = { page:'home', news:0, list:'later', weekOff:0, rep:'', sheet:null, sday:null, srep:false, good:false, goodNight:false, awake:0, peek:0, touch:Date.now(), forceIdle:false, fake:null, minute:-1, day:'' };
+  var ui = { page:'home', list:'later', weekOff:0, rep:'', sheet:null, sday:null, srep:false, good:false, goodNight:false, awake:0, peek:0, touch:Date.now(), forceIdle:false, fake:null, minute:-1, day:'' };
   var store = { get:function(k){ try { return localStorage.getItem('homeit.' + k); } catch(e){ return null; } }, set:function(k, v){ try { localStorage.setItem('homeit.' + k, v); } catch(e){} } };
 
   var SKY = {
@@ -1132,7 +1089,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   function online(ok){ if (ui.offline === !ok) return; ui.offline = !ok; if (S) renderBar(V); }
   function take(j){
     if (VERSION && j.version !== VERSION) return location.reload();          // the laptop updated itself: load the new screen
-    if (!S && !j.me.kiosk && window.innerWidth < 760 && !/[?&]full=1/.test(location.search)) return location.replace('phone');   // phones get their own screen
+    if (!S && !j.me.kiosk && window.innerWidth < 760 && !/[?&]full=1/.test(location.search)) return location.replace('classic-phone');   // phones get their own screen
     S = j.state; ME = j.me; VERSION = j.version; CAL = j.cal || ''; $('wait').hidden = true; renderAll(); Voice.sync();
   }
   function loadState(){ if (DEMO) return; return api('api/state').then(take); }
@@ -1141,28 +1098,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     api('api/weather').then(function(w){ WX = w; renderTick(true); }).catch(function(){});
     loadMoney(); CarUI.load();
   }
-  var NEWS = null, newsAt = 0, newsSrc = null;
-  // The news sources offered in Settings; '' is the one Home it starts with. Anything else is "another news site".
-  var NEWS_SRC = [['', 'CBC Top stories'], ['https://www.cbc.ca/webfeed/rss/rss-canada', 'CBC Canada'], ['https://www.cbc.ca/webfeed/rss/rss-canada-ottawa', 'CBC Ottawa'], ['https://www.cbc.ca/webfeed/rss/rss-canada-toronto', 'CBC Toronto'],
-    ['https://www.cbc.ca/webfeed/rss/rss-world', 'CBC World'], ['https://feeds.bbci.co.uk/news/world/rss.xml', 'BBC World'], ['https://globalnews.ca/feed/', 'Global News']];
-  function newsPreset(){ var u = S.settings.newsUrl || ''; if (u === 'https://www.cbc.ca/webfeed/rss/rss-topstories') u = ''; for (var i = 0; i < NEWS_SRC.length; i++) if (NEWS_SRC[i][0] === u) return NEWS_SRC[i]; return null; }
-  function newsName(){ var p = newsPreset(); return (p ? p[1] : NEWS && NEWS.title || 'News') + (DEMO ? ' (sample)' : ''); }
-  // What the News page shows: the stories an assistant picked for you first, then the news site's headlines.
-  function newsItems(){ return H.freshPicks(S).map(function(x){ return { t: x.t, sum: x.sum, at: x.at, url: x.url, img: '', mine: true, src: x.src, id: x.id }; }).concat(NEWS && NEWS.ok ? NEWS.items : []); }
-  function loadNews(force){
-    if (!S) return;
-    var src = S.settings.newsUrl || '';
-    if (src !== newsSrc){ newsSrc = src; newsAt = 0; NEWS = null; ui.news = 0; renderPages(); }   // a different source: start fresh
-    if (DEMO){ if (!NEWS){ NEWS = demoNews(); renderPages(); } return; }
-    if (!force && Date.now() - newsAt < 5 * 60e3) return; newsAt = Date.now();
-    api('api/news').then(function(n){
-      if (src !== newsSrc) return;
-      var was = newsItems()[ui.news], at = 0;   // stay on the story being read, if it is still there
-      NEWS = n; if (was) newsItems().forEach(function(x, i){ if (x.t === was.t) at = i; });
-      ui.news = at; renderPages();
-    }).catch(function(){ if (src !== newsSrc) return; if (NEWS && NEWS.ok) NEWS.stale = true; else NEWS = { ok:false }; renderPages(); });
-  }
-  setInterval(function(){ if (ui.page === 'news' && S){ loadNews(); renderPages(); } }, 60e3);   // keeps "5 min ago" honest while the page is open
   function loadMoney(){
     if (DEMO){ MONEY = demoMoney(); return; }
     api('api/money').then(function(m){ MONEY = m; if (S) renderCards(); }).catch(function(){});
@@ -1268,9 +1203,12 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
         + '<div class="where">' + (v.events.length ? v.events.length + ' thing' + (v.events.length === 1 ? '' : 's') + ' planned today' : 'Nothing on the schedule') + '</div>'
         + '<div class="leave">' + shiftLine(v) + '</div>' + tlHtml(rows);
     }
-    var g = H.guide(S, v), name = g.who === 'luffy' ? 'Luffy' : 'Hancock';
-    el.innerHTML = h + '<div class="tadd"><button class="btn sm evbtn" id="tdbtn">+ To-do</button><button class="btn sm evbtn" id="evbtn">+ Event</button></div>'
-      + '<div class="fig"><div class="bubble">' + esc(g.line).replace(/(\d+ to-dos?)/, '<span style="white-space:nowrap">$1</span>') + '</div><button id="figbtn" aria-label="Switch guide"><img src="art/' + g.who + '-' + g.mood + '.webp" alt="' + name + ', ' + g.mood + '"></button></div>';
+    // What needs you and the next bill this week: one tap to the Inbox page
+    var ibs = InboxUI.summary(), strip = '';
+    if (ibs.open) strip += '<button data-goinbox class="' + (ibs.late || ibs.hi ? 'late' : '') + '"><svg viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg>' + ibs.open + ' need' + (ibs.open === 1 ? 's' : '') + ' you' + (ibs.late ? ' · ' + ibs.late + ' late' : '') + '</button>';
+    if (ibs.bill && !V.company) strip += '<button data-goinbox class="bill"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>' + esc(ibs.bill.line) + '</button>';
+    if (strip && v.phase !== 'soon'){ strip = '<div class="ibstrip">' + strip + '</div>'; h = h.indexOf('<ul class="tl">') >= 0 ? h.replace('<ul class="tl">', strip + '<ul class="tl">') : h + strip; }
+    el.innerHTML = h + '<div class="tadd"><button class="btn sm evbtn" id="tdbtn">+ To-do</button><button class="btn sm evbtn" id="evbtn">+ Event</button></div>';
   }
 
   // ---------- to-dos ----------
@@ -1610,26 +1548,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     } else if (k === 'split' || k === 'budget'){
       h = moneyBody(k);
     }
-    if (k === 'news'){
-      var g0 = S.settings.guide === 'hancock' ? 'hancock' : 'luffy';
-      var NI = newsItems(), off = !(NEWS && NEWS.ok);
-      if (!NEWS && !NI.length) h = '<div class="newsoff"><img src="art/' + g0 + '-calm.webp" alt=""><div><b>Getting the news…</b></div></div>';
-      else if (off && !NI.length) h = '<div class="newsoff"><img src="art/' + g0 + '-worried.webp" alt=""><div><b>Can’t reach the news right now</b><p>It will try again by itself in a few minutes.'
-        + (newsPreset() ? '' : ' If it stays like this, pick another news source in Settings.') + '</p><button class="btn primary" data-newsretry>Try again now</button></div></div>';
-      else {
-        var cur = NI[ui.news] || NI[0], ci = NI.indexOf(cur), stale = off ? !!NEWS : NEWS.stale, nat = NEWS && NEWS.at, tl = cur.t.length + (cur.sum ? 0 : -40);
-        h = '<div class="lead ' + (cur.img ? 'pic1' : 'nopic ' + (tl > 110 ? 't3' : tl > 60 ? 't2' : 't1')) + '">'
-          + (cur.img ? '<figure class="pic"><img src="' + esc(cur.img) + '" alt="" decoding="async" referrerpolicy="no-referrer"></figure>' : '')
-          + '<small>' + (cur.mine ? '<i class="fy">For you</i>' + (cur.src ? esc(cur.src) + ' · ' : '') : '') + (cur.at ? ago(cur.at) : '') + '</small><b>' + esc(cur.t) + '</b>' + (cur.sum ? '<p>' + esc(cur.sum) + '</p>' : '')
-          + '<div class="by"><img class="reader" src="art/' + g0 + (stale ? '-worried' : '-calm') + '.webp" alt="">'
-          + (cur.mine ? '<span class="say">Picked for you</span><button class="btn sm" data-pickdel="' + esc(cur.id) + '">Remove</button>'
-            : stale ? '<span class="say warn">Can’t reach the news right now.' + (nat ? ' These are from ' + ago(nat) + '.' : ' These are from earlier.') + '</span>'
-            : '<span class="say">' + (nat ? 'Updated ' + ago(nat) : 'Here’s the latest') + '</span>') + '</div></div><!--cut:list--><div class="news">';
-        NI.forEach(function(n, i){ h += '<button data-news="' + i + '"' + (i === ci ? ' class="on"' : '') + '><b>' + esc(n.t) + '</b><small>' + (n.mine ? '<i class="fy">For you</i>' : '') + (n.at ? ago(n.at) : '') + '</small></button>'; });
-        if (off) h += '<div class="newsnone">' + (NEWS ? 'Can’t reach the news site right now. It will try again by itself.' : 'Getting the headlines…') + '</div>';
-        h += '</div>';
-      }
-    }
     return { t: title, h: h };
   }
   function ago(at){ var m = Math.max(0, Math.round((Date.now() - at) / 60e3)); return m < 60 ? (m < 2 ? 'just now' : m + ' min ago') : m < 1440 ? Math.round(m / 60) + ' h ago' : m < 2880 ? 'yesterday' : H.fmtDate(H.ymd(new Date(at))); }
@@ -1639,8 +1557,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   }
 
   // ---------- pages: Home first, then one full page each, swiped left and right ----------
-  var PAGES = [['home','Home'],['today','Today'],['lights','Lights'],['lists','Lists'],['week','Week'],['weather','Weather'],['money','Money'],['car','Car'],['devices','TV & Away'],['news','News']];
-  var PAGE_OF = { today:'today', coming:'week', pay:'week', forecast:'weather', split:'money', budget:'money', car:'car', news:'news' };
+  var PAGES = [['home','Home'],['today','Today'],['inbox','Inbox'],['lights','Lights'],['lists','Lists'],['week','Week'],['weather','Weather'],['money','Money'],['car','Car'],['devices','TV & Away']];
+  var PAGE_OF = { today:'today', coming:'week', pay:'week', forecast:'weather', split:'money', budget:'money', car:'car' };
   var pager = $('pager');
   function pageEl(name){ return pager.querySelector('[data-pg="' + name + '"]'); }
   // A page body cut into its named pieces (the body marks them with <!--cut:name-->); `head` is what comes first.
@@ -1688,6 +1606,11 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
           : !MONEY.split && !MONEY.budget && !(V.company || MONEY.hidden) ? '<div class="note">Link Split it and Budget it to see your money here. Settings, under Apps, says how.</div>'
           : shut ? '<div class="pgrid g-money"><section class="card mshut">' + LOCK + '<b>Hidden while you have company</b><span>Your money comes back tomorrow, or when you switch Company off on the Home page.</span></section></div>'
           : '<div class="pgrid g-money' + (sp && bu ? '' : ' solo') + '">' + (sp ? panel('a', one('split'), 'Split it', openBtn('split')) : '') + (bu ? panel(sp ? 'b' : 'a', one('budget'), 'Budget it', openBtn('budget')) : '') + '</div>';
+      } else if (name === 'inbox'){
+        if (InboxUI.typing()) return;   // don't redraw under someone typing
+        var ibs = InboxUI.summary(); title = 'INBOX';
+        sub = ibs.open ? ibs.open + ' need' + (ibs.open === 1 ? 's' : '') + ' you' + (ibs.late ? ' · ' + ibs.late + ' late' : '') + ' · tap one for more' : 'Things your assistant sends, and bills coming up';
+        h = '<div class="pgrid g-inbox">' + panel('a', InboxUI.needs(), 'Needs you') + panel('b', InboxUI.bills(), 'Bills coming up', MONEY.budget && MONEY.budget.ok && !(V.company || MONEY.hidden) ? openBtn('budget') : '') + '</div>';
       } else if (name === 'lights' || name === 'devices'){
         if (HomeUI.typing()) return;   // don't redraw under someone typing a name
         var lh = (name === 'lights' ? HomeUI.lights(true) : HomeUI.devices(true)).split('<!--cut:more-->'), lhd = HomeUI.heads(name), ld = HomeUI.data();
@@ -1701,9 +1624,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
         if (CarUI.holding()) return;   // and not while the start button is being held
         var ch = CarUI.html(true).split('<!--cut:more-->'), hd = CarUI.heads();
         h = ch[1] ? '<div class="pgrid g-money">' + panel('a', ch[0], hd.a) + panel('b', ch[1], hd.b, hd.back ? '<button class="btn sm carback" data-car="view" data-v="main">‹ Back</button>' : '') + '</div>' : '<div class="pgrid g-car">' + panel('a', ch[0], hd.a) + '</div>';
-      } else {
-        p = parts('news'); sub = NEWS && NEWS.ok ? newsName() + ' · tap a headline to read it' : newsItems().length ? 'Tap a headline to read it' : '';
-        h = p.list ? '<div class="pgrid g-news">' + panel('a', p.head, (newsItems()[ui.news] || newsItems()[0] || {}).mine ? 'For you' : ui.news > 0 && newsItems()[ui.news] ? 'Story' : 'Top story') + panel('b', p.list, 'Headlines') + '</div>' : '<div class="pgrid g-news one">' + panel('a', p.head, 'News') + '</div>';
       }
       t.textContent = title; if (a.textContent !== sub) a.textContent = sub;
       if (b.dataset.h !== h){
@@ -1714,7 +1634,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     });
     var pi = PAGES.map(function(pg){ return pg[0]; }).indexOf(ui.page);
     $('pgnav').innerHTML = '<button class="arr" data-go="' + PAGES[Math.max(0, pi - 1)][0] + '"' + (pi <= 0 ? ' disabled' : '') + ' aria-label="Page before"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="tabs">'
-      + PAGES.map(function(pg){ return '<button data-go="' + pg[0] + '"' + (pg[0] === ui.page ? ' aria-current="true"' : '') + '>' + pg[1] + '</button>'; }).join('')
+      + PAGES.map(function(pg){ var n = pg[0] === 'inbox' ? InboxUI.summary().open : 0; return '<button data-go="' + pg[0] + '"' + (pg[0] === ui.page ? ' aria-current="true"' : '') + '>' + pg[1] + (n ? '<i class="nb" aria-label="' + n + ' need you">' + n + '</i>' : '') + '</button>'; }).join('')
       + '</div><button class="arr" data-go="' + PAGES[Math.min(PAGES.length - 1, pi + 1)][0] + '"' + (pi >= PAGES.length - 1 ? ' disabled' : '') + ' aria-label="Next page"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>';
   }
   var noMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -1734,7 +1654,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
       pager.scrollTo({ left: pageLeft(el), behavior: smooth ? 'smooth' : 'instant' });
     }
     renderPages();
-    if (name === 'news') loadNews();
     if (name === 'car') openCar();
     if (name === 'lights' || name === 'devices'){ HomeUI.reset(); HomeUI.load(); }
   }
@@ -1748,7 +1667,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
       if (best !== ui.going && Date.now() - ui.goT < 1500){ pgTimer = setTimeout(pageSettle, 120); return; }   // still sliding to the page that was asked for
       ui.going = null;
     }
-    if (best !== ui.page){ ui.page = best; renderPages(); if (best === 'news') loadNews(); if (best === 'car') openCar(); if ((best === 'lights' || best === 'devices') && HomeUI.stale()) HomeUI.load(); }
+    if (best !== ui.page){ ui.page = best; renderPages(); if (best === 'car') openCar(); if ((best === 'lights' || best === 'devices') && HomeUI.stale()) HomeUI.load(); }
     pgMark = ui.page;
   }
   var pgStep = 0, pgMark = 'home';
@@ -1829,15 +1748,11 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     var s = S.settings, h = '';
     settingsTab();
     CARDS.forEach(function(c){ h += '<div class="row"><span class="name">' + c[1] + '</span><button class="sw" data-toggle="' + c[0] + '" aria-pressed="' + (s.hide.indexOf(c[0]) < 0) + '" aria-label="Show ' + c[1] + '"></button></div>'; });
-    $('toggles').innerHTML = h;
-    pick($('guidepick'), s.guide); pick($('lookpick'), s.look);
+    $('toggles').innerHTML = h; pick($('lookpick'), s.look);
     $('set-travel').innerHTML = opts([0,5,10,15,20,25,30,35,40,45,50,60,75,90,120].map(function(n){ return [n, n + ' min']; }), s.travel);
     $('set-nightFrom').innerHTML = opts(times(30), s.nightFrom); $('set-nightTo').innerHTML = opts(times(30), s.nightTo);
     $('set-idle').innerHTML = opts([[0,'Never'],[5,'After 5 min'],[10,'After 10 min'],[20,'After 20 min'],[30,'After 30 min'],[60,'After an hour']], s.idle);
-    [['set-rate', s.rate || ''], ['set-city', s.city], ['set-splitUrl', s.splitUrl], ['set-budgetUrl', s.budgetUrl], ['set-calUrl', s.calUrl], ['set-newsUrl', newsPreset() ? '' : s.newsUrl]].forEach(function(p){ if (document.activeElement !== $(p[0])) $(p[0]).value = p[1]; });
-    var np = newsPreset(), other = !np || ui.newsOther;
-    $('set-newsPick').innerHTML = opts(NEWS_SRC.map(function(o){ return [o[0] || 'cbc', o[1]]; }).concat([['other', 'Another news site…']]), other ? 'other' : np[0] || 'cbc');
-    $('newscustom').classList.toggle('gone', !other); $('newsnote').classList.toggle('gone', !other);
+    [['set-rate', s.rate || ''], ['set-city', s.city], ['set-splitUrl', s.splitUrl], ['set-budgetUrl', s.budgetUrl], ['set-calUrl', s.calUrl]].forEach(function(p){ if (document.activeElement !== $(p[0])) $(p[0]).value = p[1]; });
     $('calnote').textContent = !s.calUrl ? 'Works with Apple, Google and Outlook calendars. Its events show on Today and Coming up. Home it only reads it.' : CAL === 'ok' ? 'Calendar connected. Checked every 15 minutes.' : CAL === 'fail' ? 'That link can’t be read. Check it is the calendar’s public link.' : 'Reading the calendar…';
     $('kiosksw').setAttribute('aria-pressed', !!ME.kiosk); $('kbsw').setAttribute('aria-pressed', kbOn());
     $('vsw').setAttribute('aria-pressed', s.voice !== 'off'); $('talksw').setAttribute('aria-pressed', s.talk !== 'off'); pick($('wakepick'), s.wake || 'oye');
@@ -1954,7 +1869,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
         var k = WX && WX.ok ? sky(WX.code, WX.day) : null;
         $('iwx').hidden = !k;
         if (k) $('iwx').innerHTML = SKY[k[0]] + '<span class="disp">' + WX.temp + '°</span><span>' + k[1] + '<small>feels ' + WX.feels + '° · high ' + WX.hi + '° · low ' + WX.lo + '°</small></span>';
-        var g = H.guide(S, v), src = 'art/' + g.who + '-calm.webp'; if ($('iimg').getAttribute('src') !== src) $('iimg').src = src;
       }
     }
     ui.okey = ok;
@@ -2070,9 +1984,9 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     var td = e.target.closest('[data-td]'); if (td) return op('todo.toggle', { list:'today', id: td.dataset.td }, true);
     if (e.target.closest('#tdbtn')){ goPage('today'); return setTimeout(function(){ var i = $('tdadd'); if (i) i.focus(); }, 380); }
     if (e.target.closest('[data-today]')) return goPage('today');
+    if (e.target.closest('[data-goinbox]')) return goPage('inbox');
     var ev = e.target.closest('[data-ev]'); if (ev) return op('event.toggle', { id: ev.dataset.ev, date: V.date }, true);
     if (e.target.closest('#evbtn')) return show('eventsheet');
-    if (e.target.closest('#figbtn')) op('settings.set', { key:'guide', value: S.settings.guide === 'luffy' ? 'hancock' : 'luffy' }, true);
   });
   on('days', 'click', function(e){ var b = e.target.closest('button'); if (b) openShift(b.dataset.date); });
   on('addshift', 'click', function(){ openShift(ui.weekOff ? H.weekStart(H.addDays(H.ymd(now()), 7 * ui.weekOff)) : null); });
@@ -2128,7 +2042,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   }
   function bodySubmit(e){
     e.preventDefault();
-    if (CarUI.submit(e) || HomeUI.submit(e)) return;
+    if (CarUI.submit(e) || HomeUI.submit(e) || InboxUI.submit(e)) return;
     if (e.target.id === 'tdaddform'){ var a = $('tdadd').value.trim(); if (!a) return; $('tdadd').value = ''; $('tdadd').blur(); return op('todo.add', { list:'today', t: a }, true); }
     if (e.target.id !== 'tdform') return;
     var v = $('tdname').value.trim(); if (!v) return ferr($('tdname'), 'Type what the to-do is first.');
@@ -2152,10 +2066,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     }
   }
   function bodyClick(e){
-    if (CarUI.click(e) || HomeUI.click(e) || weekClick(e)) return;
-    if (e.target.closest('[data-newsretry]')){ NEWS = null; renderPages(); return loadNews(true); }
-    var pd = e.target.closest('[data-pickdel]'); if (pd){ ui.news = 0; return op('pick.del', { id: pd.dataset.pickdel }).then(renderPages); }
-    var nw = e.target.closest('[data-news]'); if (nw){ ui.news = +nw.dataset.news; renderPages(); var on = pager.querySelector('.news .on'); if (on && on.scrollIntoView) on.scrollIntoView({ block:'nearest' }); return; }
+    if (CarUI.click(e) || HomeUI.click(e) || InboxUI.click(e) || weekClick(e)) return;
     var tk = e.target.closest('.tk');
     if (tk && tk.dataset.td) return op('todo.toggle', { list:'today', id: tk.dataset.td }, true);
     if (tk && tk.dataset.ev) return op('event.toggle', { id: tk.dataset.ev, date: V.date }, true);
@@ -2187,7 +2098,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   });
   on('settabs', 'click', function(e){ var b = e.target.closest('button'); if (b){ ui.setg = b.dataset.v; hideKb(); settingsTab(); $('sheet').scrollTop = 0; } });
   on('toggles', 'click', function(e){ var b = e.target.closest('button'); if (b) op('card.toggle', { card: b.dataset.toggle }, true); });
-  on('guidepick', 'click', function(e){ var b = e.target.closest('button'); if (b) op('settings.set', { key:'guide', value: b.dataset.v }, true); });
   on('wakepick', 'click', function(e){ var b = e.target.closest('button'); if (b) op('settings.set', { key:'wake', value: b.dataset.v }, true); });
   on('vsw', 'click', function(){ op('settings.set', { key:'voice', value: S.settings.voice === 'off' ? 'on' : 'off' }); });
   on('talksw', 'click', function(){ op('settings.set', { key:'talk', value: S.settings.talk === 'off' ? 'on' : 'off' }); });
@@ -2201,15 +2111,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     sop($('set-rate'), 'settings.set', { key:'rate', value: v || 0 });
   });
   on('splitform', 'submit', function(e){ e.preventDefault(); if (webAddr($('set-splitUrl'), 'a web address')) sop($('set-splitUrl'), 'settings.set', { key:'splitUrl', value: $('set-splitUrl').value.trim() }); });
-  function setNews(v){ return op('settings.set', { key:'newsUrl', value: v }).then(function(){ if ((S.settings.newsUrl || '') === v) ui.newsOther = false; renderSettings(); if (ui.page === 'news') loadNews(); }); }
-  on('set-newsPick', 'change', function(){ if (this.value === 'other'){ ui.newsOther = true; renderSettings(); $('set-newsUrl').focus(); } else setNews(this.value === 'cbc' ? '' : this.value); });
-  on('newsform', 'submit', function(e){ e.preventDefault(); var v = $('set-newsUrl').value.trim(); if (!v) return toast('Paste the news site’s feed address first.'); setNews(v); });
-  // a story picture that won't load (or is only a dot) just steps aside
-  ['error', 'load'].forEach(function(n){ pager.addEventListener(n, function(e){
-    var t = e.target; if (!t || t.tagName !== 'IMG' || !t.closest('.lead .pic') || !NEWS || !NEWS.items) return;
-    if (n === 'load' && t.naturalWidth >= 120) return;
-    var src = t.getAttribute('src'); NEWS.items.forEach(function(x){ if (x.img === src) x.img = ''; }); renderPages();
-  }, true); });
   on('calform', 'submit', function(e){ e.preventDefault(); if (webAddr($('set-calUrl'), 'a calendar link')) sop($('set-calUrl'), 'settings.set', { key:'calUrl', value: $('set-calUrl').value.trim() }); });
   on('budgetform', 'submit', function(e){ e.preventDefault(); if (webAddr($('set-budgetUrl'), 'a web address')) sop($('set-budgetUrl'), 'settings.set', { key:'budgetUrl', value: $('set-budgetUrl').value.trim() }); });
   on('cityform', 'submit', function(e){
@@ -2249,29 +2150,15 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   window.addEventListener('resize', scale);
 
   // ---------- preview: sample data and a pretend clock ----------
-  function demoNews(){
-    var t = Date.now(), it = function(m, a, b, img){ return { t: a, sum: b, at: t - m * 60e3, url: '', img: img || '' }; };
-    var snow = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" preserveAspectRatio="xMidYMid slice"><rect width="640" height="300" fill="#2B3A67"/><circle cx="520" cy="70" r="34" fill="#FFE9A8"/>'
-      + '<path d="M0 220 L120 120 L210 190 L330 90 L470 200 L560 150 L640 210 V300 H0Z" fill="#5C6FA8"/><path d="M0 250 Q160 200 320 245 T640 235 V300 H0Z" fill="#F4F6FF"/>'
-      + '<g fill="#fff">' + [[60,40],[140,90],[230,30],[300,140],[390,60],[450,130],[600,110],[90,170],[560,30],[200,150],[350,20],[30,110]].map(function(c){ return '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="5"/>'; }).join('') + '</g></svg>');
-    return { ok:true, title:'Top stories', at: t - 4 * 60e3, items:[
-      it(12, 'Snow squall watch for the Bay of Quinte tonight', 'Up to 10 cm is possible by morning, with poor visibility on the 401 between Belleville and Kingston.', snow),
-      it(47, 'City council votes on new transit routes', 'Two routes would run later in the evening on weekdays if the plan passes next week.'),
-      it(95, 'Gas prices expected to drop three cents by Friday', 'Analysts say stations across eastern Ontario should follow by the weekend.'),
-      it(180, 'Local bakery wins provincial butter tart contest', 'The winning recipe uses maple syrup from a farm ten minutes away.', 'https://preview.invalid/no-such-picture.jpg'),
-      it(320, 'Hockey: Senators come back to win in overtime', 'A late power-play goal tied it before the winner 90 seconds into extra time.'),
-      it(410, 'Quinte West opens a new outdoor skating trail', 'The 400-metre loop through the park is free and lit until 10 PM.'),
-      it(560, 'Hospital asks for volunteers to knit hats for newborns', 'The maternity ward gives one to every baby born in December.'),
-      it(700, 'Province to add more GO trains east of Oshawa, in a plan that could one day reach Belleville and Kingston if the money is approved', ''),
-      it(900, 'Farmers’ market moves indoors for the season', 'Saturday mornings at the arena, starting this week.'),
-      it(1100, 'Students build a robot that sorts recycling', 'The high school team heads to the provincial finals in March.'),
-      it(1300, 'Free parking downtown on weekends through December', 'The city hopes it brings more shoppers to local stores.'),
-      it(1500, 'Library extends weekend hours for the winter', 'Saturday closing moves from 5 to 8 PM starting next month.') ] };
+  function demoBills(){
+    var t = H.ymd(now()), d = function(n){ return H.addDays(t, n); };
+    return [{ name:'Netflix', amount:16.49, due:d(1), sub:true }, { name:'Phone', amount:55, due:d(3) }, { name:'Rent', amount:1200, due:d(8) }, { name:'Internet', amount:70, due:d(12) },
+      { name:'Spotify', amount:11.99, due:d(17), sub:true }, { name:'Car insurance', amount:162.4, due:d(21) }, { name:'Gym', amount:24.99, due:d(26), sub:true }, { name:'iCloud', amount:3.99, due:d(-2), paid:true, sub:true }].map(function(b){ if (b.paid) b.due = H.addDays(b.due, 30); return b; });
   }
   function demoMoney(){
     var at = Date.now() - 3 * 60e3;
     return { split: { ok:true, at:at, big:'$42.50', sub:'owed to you in total', rows:['Maya owes you $60.00', 'You owe Jordan $17.50'], more:{ title:'Lately', lines:['2026-11-09: Groceries $84.20, paid by you, your share $28.07 [House]', '2026-11-07: Internet $70.00, paid by Maya, your share $23.33 [House]', '2026-11-05: Jordan paid you $25.00 [House]', '2026-11-02: Hydro $96.40, paid by Jordan, your share $32.13 [House]', '2026-10-30: Pizza night $41.00, paid by you, your share $13.67 [House]'] } },
-             budget: { ok:true, at:at, big:'$318.00', sub:'safe to spend · $35.33 a day until Fri Nov 20', rows:['Phone $55.00 · Mon Nov 16', 'Internet $70.00 · Wed Nov 18'], more:{ title:'Budgets this month', lines:['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] } } };
+             budget: { ok:true, at:at, bills: demoBills(), big:'$318.00', sub:'safe to spend · $35.33 a day until Fri Nov 20', rows:['Phone $55.00 · Mon Nov 16', 'Internet $70.00 · Wed Nov 18'], more:{ title:'Budgets this month', lines:['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] } } };
   }
   function demoWeather(){
     var n = now(), h0 = n.getHours(), hours = [];
@@ -2335,6 +2222,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     HomeUI.init({ api: api, toast: toast, esc: esc, demo: DEMO, tm: function(t){ return tm(t); }, top: function(){ var el = pageEl(ui.page), d = el && el.querySelector('.pc .dbody'); if (d) d.scrollTop = 0; },
       onChange: function(){ if (ui.page === 'lights' || ui.page === 'devices' || ui.page === 'home') renderPages(); } });
     HomeUI.bind(pager);
+    InboxUI.init({ op: op, toast: toast, esc: esc, phone: false, state: function(){ return S; }, money: function(){ return V && V.company ? { hidden: true } : MONEY; }, now: now,
+      onChange: function(){ renderPages(); } });
     Voice.init({ api: api, toast: toast, esc: esc, demo: DEMO, settings: function(){ return S ? S.settings : {}; }, kiosk: function(){ return !!(ME && ME.kiosk); }, run: voiceDo, demoRun: demoVoice });
     Voice.mic($('micbtn'));
     scale();

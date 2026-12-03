@@ -11,7 +11,6 @@ It is one small Node.js app with no dependencies. Your data stays on your own co
 - **To-do lists**: Today, Later and Shopping, with things that repeat daily or weekly.
 - **Weather** for your town (Open-Meteo, no key needed).
 - **Follows the clock**: light by day, dark after sunset, fully dark at night, a big clock when left alone.
-- **Guides**: Luffy or Hancock comment on your day.
 - **Full screen**: opens as an app on the laptop at startup. It can also be opened from a phone if you choose to share it.
 
 The Split it and Budget it cards show live numbers once you link those apps (both are optional):
@@ -117,13 +116,13 @@ Set your time zone in `compose.yaml` (`TZ`), so "today" and the night hours matc
 
 Home it, [Split it](https://github.com/sherrypanaich/split-it) and [Budget it](https://github.com/sherrypanaich/Budget-it) run side by side on one computer. The `all-apps` folder has one command for all three: `all-apps/apps start`, `status`, `update`, and `all-apps/apps link YOURNAME`, which links your money cards and makes the Open buttons open those apps already signed in (inside this screen, with a Back button). See [all-apps/README.md](all-apps/README.md).
 
-## Pages and news
+## Pages and the Inbox
 
-The big screen is a row of full pages: Home, Today, Lights, Lists, Week, Weather, Money, Car, TV & Away and News. Swipe left or right, or tap a name at the bottom. The News page reads one news feed (RSS or Atom) every 15 minutes; it starts with CBC top stories, and Settings, under Apps, takes another feed's link. Home it shows the headline and the feed's own summary, nothing else.
+The big screen is a row of full pages: Home, Today, Inbox, Lights, Lists, Week, Weather, Money, Car and TV & Away. Swipe left or right, or tap a name at the bottom. The Inbox shows what needs you (sent by your assistant, or added by you) next to the bills coming up from Budget it.
 
 ## Connect an AI assistant (MCP)
 
-Home it has a connector so an assistant such as Claude or Meta's Muse can answer "what's my day like?", add a to-do, a shift or an event, or work the house: "turn the bedroom lights purple", "turn off the TV", "I've left, turn everything off". Tools: `home_status`, `set_lights`, `control_tv`, `control_ps5`, `set_away` and `home_command` (any command you could say to the screen), next to the day, to-do, shift, event and news tools. It can't start the car, change settings or passwords.
+Home it has a connector so an assistant such as Claude or Meta's Muse can answer "what's my day like?", add a to-do, a shift or an event, or work the house: "turn the bedroom lights purple", "turn off the TV", "I've left, turn everything off". Tools: `home_status`, `set_lights`, `control_tv`, `control_ps5`, `set_away` and `home_command` (any command you could say to the screen), next to the day, to-do, shift, event and news tools. It can also fill your **Inbox** with things that need you (`add_update`, `list_updates`, `finish_update`, `snooze_update`, `remove_update`) and tell you what's due soon (`whats_due`). Ask it to check your email each morning and send what needs a reply, bills to pay and reminders; you tick them off on the screen. It can't start the car, change settings or passwords.
 
 It needs the laptop to be reachable at an https address (see the phone screen above). Then either:
 
@@ -134,7 +133,7 @@ It needs the laptop to be reachable at an https address (see the phone screen ab
 
 ## Settings
 
-Most things are in the app under Settings: which cards show, the guide, colours, travel time to work, hourly pay, night hours, the idle clock and your town.
+Most things are in the app under Settings: which cards show, colours, travel time to work, hourly pay, night hours, the idle clock and your town.
 
 Optional server settings go in `home-it.env` (copy `home-it.env.example`): the port, your time zone, and the same sign-in extras as Split it (email links through Resend, Google sign-in).
 
@@ -163,4 +162,4 @@ node --test test/*.test.js
 
 ## Licence
 
-MIT. The guide art in `public/art` is included with permission.
+MIT.

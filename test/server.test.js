@@ -10,7 +10,7 @@ const { spawn, execFileSync } = require('child_process');
 const SERVER = path.join(__dirname, '..', 'server.js');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-test-'));
 const PORT = 8911, WX = 8912, BASE = `http://127.0.0.1:${PORT}`;
-const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: '127.0.0.1', WEATHER_URL: `http://127.0.0.1:${WX}/wx`, GEOCODE_URL: `http://127.0.0.1:${WX}/geo`, BACKUP_COPY_DIR: path.join(DATA, 'copy'), NEWS_URL: `http://127.0.0.1:${WX}/news.xml` };
+const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: '127.0.0.1', WEATHER_URL: `http://127.0.0.1:${WX}/wx`, GEOCODE_URL: `http://127.0.0.1:${WX}/geo`, BACKUP_COPY_DIR: path.join(DATA, 'copy') };
 const cli = (args, extra = {}) => execFileSync('node', [SERVER, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
 let proc, fake, cookie = '';
 
@@ -36,7 +36,7 @@ test('nothing is shown without signing in', async () => {
   assert.equal(home.status, 302); assert.equal(home.headers.get('location'), '/login');
   assert.equal((await call('/login', null, { anon: true })).status, 200);
   assert.equal((await call('/home.js', null, { anon: true })).status, 200);
-  assert.equal((await call('/art/luffy-happy.webp', null, { anon: true })).status, 200);
+  assert.equal((await call('/art/luffy-happy.webp', null, { anon: true })).status, 302);   // the old character art is gone
   assert.equal((await call('/../server.js', null, { anon: true })).status, 302);
 });
 
@@ -48,6 +48,19 @@ test('sign in with the right password only', async () => {
   const page = await call('/');
   assert.equal((await call('/phone')).status, 200); assert.equal((await call('/phone', null, { anon: true })).status, 302);
   assert.equal(page.status, 200); assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
+});
+
+test('the new screens are served, and the classic ones stay one tap away', async () => {
+  const big = await call('/'), phone = await call('/phone');
+  assert.match(big.text, /HI_MODE = 'display'/); assert.match(big.text, /ds\/bundle\.css/);
+  assert.match(phone.text, /HI_MODE = 'phone'/);
+  assert.match((await call('/classic')).text, /id="stage"/); assert.equal((await call('/classic-phone')).status, 200);
+  assert.equal((await call('/classic', null, { anon: true })).status, 302);
+  for (const f of ['/screen.js', '/screen.css', '/ds/tokens.css', '/ds/bundle.css', '/ds/bundle.js']) assert.equal((await call(f, null, { anon: true })).status, 200, f);
+  const font = await call('/ds/fonts/DMSans-Variable.woff2', null, { anon: true });
+  assert.equal(font.status, 200); assert.equal(font.headers.get('content-type'), 'font/woff2');
+  assert.equal((await call('/ds/../server.js', null, { anon: true })).status, 302);
+  assert.equal((await call('/ds/fonts/nope.woff2', null, { anon: true })).status, 404);
 });
 
 test('a fresh home is empty, set to Belleville', async () => {
@@ -171,7 +184,7 @@ test('an assistant needs a key, and gets the tools with one', async () => {
   const init = await mcpCall('initialize', { protocolVersion: '2025-06-18' });
   assert.equal(init.json.result.serverInfo.name, 'home-it');
   const names = (await mcpCall('tools/list')).json.result.tools.map(t => t.name);
-  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'list_news', 'add_news', 'remove_news']);
+  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'add_update', 'list_updates', 'finish_update', 'snooze_update', 'remove_update', 'whats_due']);
   assert.equal((await call('/api/assistant')).json.connected, 1);
 });
 
@@ -209,13 +222,22 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match((await tool('list_events')).content[0].text, /Dentist downtown \(done\)/);
   assert.equal((await tool('change_event', { what: 'dent' })).isError, true);
   assert.match((await tool('remove_event', { what: 'dent' })).content[0].text, /Removed “Dentist downtown”/);
-  // stories for the News page
-  assert.match((await tool('list_news', {})).content[0].text, /No picked stories/);
-  assert.match((await tool('add_news', { headline: 'Snow tonight', summary: 'Up to 10 cm by morning.', source: 'CBC', link: 'https://example.com/snow' })).content[0].text, /Sent “Snow tonight”/);
-  assert.equal((await tool('add_news', { headline: 'Bad link', summary: 'x', link: 'javascript:1' })).isError, true);
-  assert.match((await tool('list_news', {})).content[0].text, /Snow tonight \(CBC\) https:\/\/example\.com\/snow/);
-  assert.match((await tool('remove_news', { headline: 'snow' })).content[0].text, /Removed “Snow tonight”/);
-  assert.match((await tool('remove_news', { all: true })).content[0].text, /There were none/);
+  // the Inbox: an assistant sends things that need the person, and ticks them off
+  assert.match((await tool('add_update', { title: 'Reply to Maya', kind: 'reply', person: 'Maya', key: 'mail-1', due: 'nope' })).content[0].text, /due day/);
+  assert.match((await tool('add_update', { title: 'Reply to Maya', kind: 'reply', person: 'Maya', key: 'mail-1' })).content[0].text, /Added to your inbox: “Reply to Maya”/);
+  assert.match((await tool('add_update', { title: 'Reply to Maya about Saturday', kind: 'reply', key: 'mail-1' })).content[0].text, /Updated/);
+  assert.match((await tool('add_update', { title: 'Hydro bill', kind: 'bill', amount: 84.12, due: '2099-01-05' })).content[0].text, /Added/);
+  let lu = (await tool('list_updates')).content[0].text;
+  assert.match(lu, /\[Reply\] Reply to Maya about Saturday \(Maya\).*key mail-1/); assert.match(lu, /\[Bill\] Hydro bill \$84\.12 · due 2099-01-05/);
+  assert.match((await tool('snooze_update', { id: 'mail-1', until: 'tomorrow' })).content[0].text, /Back tomorrow at 8 AM/);
+  assert.match((await tool('list_updates')).content[0].text, /Snoozed \(1\)/);
+  assert.match((await tool('finish_update', { title: 'maya' })).content[0].text, /Done: “Reply to Maya about Saturday”/);
+  assert.match((await tool('finish_update', { id: 'mail-1' })).content[0].text, /already done/);
+  assert.match((await tool('list_updates', { show: 'all' })).content[0].text, /Finished this week \(1\)/);
+  assert.match((await tool('whats_due', { days: 3 })).content[0].text, /Shifts:|Events:|Nothing due|Bills/);
+  assert.match((await tool('remove_update', { title: 'hydro' })).content[0].text, /Removed “Hydro bill”/);
+  assert.match((await tool('remove_update', { finished: true })).content[0].text, /Cleared 1/);
+  assert.equal((await tool('finish_update', { id: 'nope' })).isError, true);
   assert.equal((await tool('add_shift', { date: 'someday', start: '9:00', end: '17:00' })).isError, true);
   const s = (await call('/api/state')).json.state;
   assert.equal(s.lists.shop.at(-1).t, 'Oat milk x2'); assert.equal(s.lists.today[0].d, true); assert.equal(s.rules.length, 1); assert.equal(s.events.length, 0);
@@ -261,25 +283,39 @@ test('the app says it is up, and the day’s backup also lands in the second fol
   assert.deepEqual(fs.readdirSync(path.join(DATA, 'copy')), fs.readdirSync(path.join(DATA, 'backups')));
 });
 
-test('news headlines come from the feed: newest first, tags and unsafe links dropped', async () => {
-  const n = (await call('/api/news')).json;
-  assert.equal(n.ok, true); assert.equal(n.title, 'Test & News');
-  assert.deepEqual(n.items.map(i => i.t), ['Snow on the way – 10 cm', 'Older story']);
-  assert.equal(n.items[0].sum, 'Bundle up.'); assert.equal(n.items[0].url, ''); assert.match(n.items[1].sum, /^First line ?\.$/);
-  assert.equal(n.items[1].url, 'https://news.example/a');
-  const bad = await call('/api/op', { op: 'settings.set', args: { key: 'newsUrl', value: 'not a link' } });
+test('another website can’t make a signed-in browser change things', async () => {
+  const post = (origin, extra = {}) => fetch(BASE + '/api/op', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin, ...extra }, body: JSON.stringify({ op: 'todo.add', args: { t: 'From elsewhere' } }) });
+  assert.equal((await post('https://evil.example')).status, 403);
+  assert.equal((await post('https://split.budgetit.ca')).status, 403);   // a sibling address on the same domain too
+  assert.equal((await post('null')).status, 403);
+  assert.equal((await post(BASE)).status, 200);                          // Home it's own page
+  assert.equal((await post('https://home.example', { 'X-Forwarded-Host': 'home.example', 'X-Forwarded-For': '203.0.113.5' })).status, 200);   // through the tunnel
+});
+
+test('only the screen on the Home it computer can become the bedroom screen', async () => {
+  const r = await fetch(BASE + '/api/kiosk', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-Forwarded-For': '203.0.113.5' }, body: JSON.stringify({ on: true }) });
+  assert.equal(r.status, 403);
+  assert.equal((await call('/api/state')).json.me.kiosk, false);
+});
+
+test('one address can’t fill the list of assistants', async () => {
+  const reg = () => fetch(BASE + '/oauth/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.7' }, body: JSON.stringify({ client_name: 'Flood', redirect_uris: ['https://assistant.example/cb'] }) });
+  for (let i = 0; i < 20; i++) assert.equal((await reg()).status, 201);
+  assert.equal((await reg()).status, 429);
+  const other = await fetch(BASE + '/oauth/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.8' }, body: JSON.stringify({ client_name: 'Fine', redirect_uris: ['https://assistant.example/cb'] }) });
+  assert.equal(other.status, 201);
+  const bad = await fetch(BASE + '/oauth/authorize?client_id=__proto__&redirect_uri=x', { redirect: 'manual' });
   assert.equal(bad.status, 400);
 });
 
-test('news says when it was read, gives https pictures only, and says plainly when a feed cannot be reached', async () => {
-  const before = Date.now(), r = await call('/api/news'), n = r.json;
-  assert.ok(n.at > before - 60e3 && n.at <= Date.now());
-  assert.equal(n.items[1].img, 'https://img.example/big.jpg?a=1&b=2');   // the widest picture the feed offers
-  assert.equal(n.items[0].img, '');                                      // "x.jpg" is not an https address
-  assert.match(r.headers.get('content-security-policy'), /img-src 'self' data: blob: https:;/);
-  const set = v => call('/api/op', { op: 'settings.set', args: { key: 'newsUrl', value: v } });
-  assert.equal((await set(`http://127.0.0.1:${WX}/news.xml?down=1`)).status, 200);
-  assert.deepEqual((await call('/api/news')).json, { ok: false });
-  assert.equal((await set('')).status, 200);
-  assert.equal((await call('/api/news')).json.ok, true);
+test('the bedroom screen needs your phone home to start or unlock the car', async () => {
+  assert.equal((await call('/api/kiosk', { on: true })).json.me.kiosk, true);   // straight from this computer
+  const start = await call('/api/car/start', {});
+  assert.equal(start.status, 403); assert.match(start.json.error, /Save your phone/);
+  const unlock = await call('/api/car/lock', { on: false });
+  assert.equal(unlock.status, 403);
+  const lock = await call('/api/car/lock', { on: true });
+  assert.notEqual(lock.status, 403, 'locking always works');
+  assert.equal((await call('/api/kiosk', { on: false })).json.me.kiosk, false);
+  assert.notEqual((await call('/api/car/start', {})).status, 403, 'other screens aren’t asked');
 });

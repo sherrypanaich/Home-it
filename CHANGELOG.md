@@ -1,5 +1,61 @@
 # What's new in Home it
 
+## v2.0.0 · December 3, 2026
+
+**A whole new look.** Home it is rebuilt on the new Home iT design system: a calm screen that reads like a house at night, warm amber for whatever is on, and big type you can read from the bed. Features move over to it one at a time, after each one is tested; until they all have, the classic screen is one tap away.
+
+### New
+- **Bedside display, three screens** on a rail down the left side:
+  - **Today**: the clock, a greeting, daylight left on a sun arc, the weather, today's shifts and plans with the next one marked, what needs you, your to-dos (tick them, or add one), when to leave for your shift with a Start car button (tap twice to start), and what's still on with a Heading out button.
+  - **Room**: every light, the TV and the PS5 as tiles (tap to switch), brightness sliders for the lights that are on, the TV's power, volume and mute, Goodnight, Lights on, Relax and Heading out, and Off when I leave.
+  - **Money**: safe to spend from Budget it, who owes what from Split it, your budgets, and the bills coming up in the next 30 days. Hide amounts turns every figure into dots.
+- **Sleep clock.** During the night hours, and after Goodnight until the morning, the display shows only a big dim amber clock (no blue light), tomorrow's shift, and buttons for a low lamp or to show the screen.
+- **Three looks**: Night (warm charcoal), Day (linen, from sunrise) and Sleep (black and dim amber). Auto follows the sun.
+- **Phone**: Today, Room, Money and More, with tabs at the bottom.
+- **Pages for everything else**, opened from Today's links or More: **Lists** (all your lists side by side, repeat a to-do every day or week, edit, move, add your own lists), **Week** (shifts and events by day, add or change a shift, usual shifts, copy last week), **Pay** (hours and pay by week), **Add an event**, the full **Inbox** with bills, **Weather** (the next 12 hours, the next days, and what to wear), **Car** (fuel, locks, doors and tires, lock, start, change this start, history, and signing in to Bluelink) and **Money details** (budget meters, who owes who, and what happened lately in Split it).
+- **Settings** in one place: lights (rename, rooms, blink, wake-up lights and timers), TV, PS5 and away (which phone is yours, away after, welcome home light), home screen and night (which cards show on Today, dark and wake times, the big clock when idle, the bedroom laptop, the on-screen keyboard), car, voice and look, and general (city, pay rate, travel time, calendar link, app addresses).
+- **Kitchen timer** with quick times and a name; it rings on the screen and shows on Today and the sleep clock.
+- **Apps menu** for Split it and Budget it, a **big clock** after the screen sits untouched, and an **on-screen keyboard** for the laptop's touch screen.
+- **Jarvis** can be the wake word instead of Oye (Voice and look). Oye stays the default.
+- **More**: quick links to every page, hide amounts, Company, Settings, and a link to the classic screen.
+- Kinder loading and offline notices, and every remove asks for a second tap.
+
+### Removed
+- **The Luffy and Hancock guides** and their art, everywhere: the classic screens, the phone, and the sign-in and join pages.
+
+### Security
+- Other websites can't make a signed-in browser change anything in Home it.
+- One address can't fill the list of connected assistants.
+- Only the screen on the Home it laptop can become the bedroom screen, and from the bedroom screen the car starts or unlocks, and the money apps open signed in, only while your phone is home. Locking and stopping the car always work.
+
+### Fixed
+- Adding your car shows the code step again (from v1.5.2).
+
+### Still on the classic screen for now
+- Light colours, TV apps and inputs. Open them under More, or at `/classic` (`/classic-phone` on a phone).
+- Alarms, the night check, sleep sounds and the server page from the design system aren't built yet; they need new parts on the laptop first.
+
+## v1.6.0 (never shipped on its own; part of v2.0.0)
+
+**Your life admin in one place.** A new Inbox page for things that need you, which your assistant (Muse, Claude) fills in, and your bills and subscriptions from Budget it.
+
+### New
+- **Inbox page**, right after Today: what needs you, like "Reply to Maya about Saturday", "Pay the Hydro bill" or "Renew your licence". Each one says what kind it is (reply, to do, reminder, bill, heads-up), who it's about, a short note, and when it's due; late ones turn red and urgent ones go to the top. Tick it when it's handled, or tap it to snooze it (an hour, this evening, tomorrow, next week), make it a to-do, or remove it. Snoozed ones come back by themselves; finished ones stay a week, with an Undo. Add your own with the box on top.
+- **Bills coming up**, next to it: the bills and subscriptions Budget it found, plus bills your assistant sent, for the next five weeks. What's due in the next 7 days, what your subscriptions cost a month and a year, and which are already paid. Hidden while Company is on.
+- **Home shows it too**: "3 need you" and the next bill this week ("Rent $1,200 due Friday") sit above the Today list; one tap opens the Inbox. The Inbox tab shows how many need you.
+- **Phone**: a new Inbox tab with the same list and bills, and the same two buttons on Today.
+- **Assistant connector**: new tools `add_update`, `list_updates`, `finish_update`, `snooze_update`, `remove_update` and `whats_due` (bills, due Inbox items, events and shifts in one list). An assistant gives each item its own key, so sending it again updates it instead of adding a second one. Home it still has no AI inside: the assistant decides what to send, you decide what to do with it.
+
+### Removed
+- **The News page**, on the big screen and the phone, its news-site setting, and the assistant's add_news, list_news and remove_news tools. The Inbox takes its place: an assistant that sent you stories can send them as heads-ups ("FYI") with add_update. Saying "Oye, news" now opens the Inbox.
+
+### Improved
+- Budget it's bills come in as numbers (Budget it v1.3.0), with a fallback that reads older Budget it answers.
+## v1.5.2 (never shipped on its own; part of v2.0.0)
+
+### Fixed
+- **Adding your car: the code step shows up.** After you typed your Bluelink sign-in, the big screen stayed on the form and never showed where Hyundai should send the code, or the box to type it in. It now moves to the next step by itself.
+
 ## v1.5.1 · December 3, 2026
 
 ### Fixed

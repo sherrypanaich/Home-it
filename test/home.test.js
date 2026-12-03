@@ -73,27 +73,6 @@ test('next shift and tomorrow', () => {
   assert.equal(v.next.date, '2026-11-12'); assert.equal(v.tomorrow.shifts.length, 0);
 });
 
-test('the guide picks a mood and a line with the real times in it', () => {
-  const s = withShift();
-  let g = H.guide(s, H.dayView(s, at('2026-11-10', '10:20')));
-  assert.equal(g.who, 'luffy'); assert.equal(g.mood, 'happy'); assert.doesNotMatch(g.line, /1:35 PM|\{/);   // the card already says when to leave
-  H.apply(s, 'todo.add', { t: 'Pack lunch' }, ctx());
-  g = H.guide(s, H.dayView(s, at('2026-11-10', '10:20')));
-  assert.match(g.line, /1 to-do .*“Pack lunch”/); assert.equal(g.mood, 'happy');
-  g = H.guide(s, H.dayView(s, at('2026-11-10', '15:00')));
-  assert.match(g.line, /1 to-do/); assert.doesNotMatch(g.line, /\{/);
-  H.apply(s, 'event.add', { date: '2026-11-10', time: '11:30', t: 'Call the dentist' }, ctx());
-  g = H.guide(s, H.dayView(s, at('2026-11-10', '10:20')));
-  assert.match(g.line, /Call the dentist at 11:30 AM/);
-  s.lists.today = [];
-  g = H.guide(s, H.dayView(s, at('2026-11-10', '13:10')));
-  assert.equal(g.mood, 'worried'); assert.doesNotMatch(g.line, /\{/);
-  H.apply(s, 'todo.add', { t: 'Laundry' }, ctx()); H.apply(s, 'todo.toggle', { list: 'today', id: s.lists.today[0].id }, ctx());
-  H.apply(s, 'settings.set', { key: 'guide', value: 'hancock' }, ctx());
-  g = H.guide(s, H.dayView(s, at('2026-11-10', '10:20')));
-  assert.equal(g.who, 'hancock'); assert.equal(g.mood, 'celebrate');
-});
-
 test('to-dos: add, tick, move, clear, and the checks on what is typed', () => {
   const s = H.blank(), c = ctx();
   H.apply(s, 'todo.add', { t: '  Laundry  ' }, c); H.apply(s, 'todo.add', { t: 'Rice', list: 'shop' }, c); H.apply(s, 'todo.add', { t: 'Lunch', rep: 'daily' }, c);
@@ -142,8 +121,8 @@ test('copy last week, events, cards, company and settings', () => {
 
 test('sample data always has a shift today, and fix fills in missing parts', () => {
   for (const d of ['2026-11-09', '2026-11-11', '2026-11-15']) assert.ok(H.shiftsOn(H.sample(d), d).length);
-  const s = H.fix({ lists: { today: [] }, settings: { guide: 'hancock' } });
-  assert.equal(s.settings.travel, 25); assert.equal(s.settings.guide, 'hancock'); assert.deepEqual(s.lists.shop, []); assert.deepEqual(s.rules, []);
+  const s = H.fix({ lists: { today: [] }, settings: { travel: 40 } });
+  assert.equal(s.settings.travel, 40); assert.equal(s.settings.rate, 0); assert.deepEqual(s.lists.shop, []); assert.deepEqual(s.rules, []);
 });
 
 test('coming up lists the next days in order, shifts and events together', () => {
