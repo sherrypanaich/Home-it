@@ -1106,6 +1106,11 @@
     ui.carArm = 0;
     return busy('car', function(){ return api('api/car/start', { from: MODE === 'phone' ? 'phone' : 'big screen' }).then(function(j){ toast(j.msg); loadCar(); }); });
   }
+  // A finger on the screen hides the mouse arrow; moving a real mouse or trackpad brings it back.
+  // (A tap also sends made-up mouse moves just after it, so those don't count.)
+  var touchedAt = 0;
+  document.addEventListener('pointerdown', function(e){ if (e.pointerType === 'touch' || e.pointerType === 'pen'){ touchedAt = Date.now(); document.documentElement.classList.add('is-touch'); } }, true);
+  document.addEventListener('pointermove', function(e){ if (e.pointerType === 'mouse' && Date.now() - touchedAt > 1000) document.documentElement.classList.remove('is-touch'); }, true);
   document.addEventListener('pointerdown', function(e){
     if (e.target.closest('[data-key]')) e.preventDefault();   // keep the typing box focused while a key is pressed
     var wasIdle = idleNow(); ui.idleAt = Date.now(); if (wasIdle){ e.preventDefault(); ui.swallow = Date.now(); render(); }

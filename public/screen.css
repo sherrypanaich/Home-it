@@ -284,3 +284,6 @@ button.hi-agenda { width: 100%; border: 0; background: none; color: inherit; fon
 .pg__lsheet { max-height: 92vh; overflow-y: auto; }
 [data-scroll="ib"] > .pg__add { margin-bottom: var(--space-4); }
 .pg__lsheet .hi-sheet__keys { position: sticky; bottom: 0; background: inherit; padding-top: var(--space-3); }
+
+/* Used by touch: no mouse arrow until a mouse moves */
+html.is-touch, html.is-touch * { cursor: none !important; }
