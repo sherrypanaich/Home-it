@@ -1,5 +1,39 @@
 # What's new in Home it
 
+## v2.5.0 · December 3, 2026
+
+**Voice understands far more, and what's waiting in Split it and Budget it shows on your Inbox.** Jar hears you right more often and ignores the TV, and one Inbox now shows what needs you in all three apps.
+
+### New
+- **Hundreds of new ways to say commands.** Voice now reads sentences the way Home Assistant's Assist does: a list of sentence patterns for every command (over 370 of them), all offline and with no AI. Alarms, timers, reminders, lights, scenes, the TV, the PS5, music, weather, the time, bills and the Inbox all have many phrasings. When a sentence could mean two things, the most specific one wins: "turn off all alarms" cancels alarms and never touches the lights.
+- **More than one thing at once.** "Turn off the TV and the PS5", "turn off the lights and the TV", "pause the music and turn on the lights".
+- **Alarms you can manage by voice.** "What alarms do I have", "cancel my 7 am alarm", "cancel tomorrow's alarm", "cancel all alarms". With several alarms and no time said, Jar lists them and asks which one, or all of them.
+- **Reminders and the Inbox by voice.** "What reminders do I have", "cancel the reminder about the oven", "cancel all reminders", "what's in my inbox".
+- **"Turn it off" works.** It means what you just used (the lights, the TV, the PS5, the music or the timer). If nothing was used in the last 10 minutes, Jar asks what to turn off. A ringing alarm is stopped first.
+- **Jar ignores the TV.** Like Alexa, Jar now checks twice: after it thinks it heard "Jar", whisper must also hear "Jar" at the very start of the sentence, or nothing happens. "Yeah" or "okay" from a show no longer wakes it.
+- **The TV turns down while you talk.** When the TV is on, Jar lowers its volume the moment it hears "Jar" and puts it back after answering, so it hears you over the show. Turn this off in Settings, Voice. With the TV on, only clear, whole commands count, and Jar doesn't guess or ask "did you mean" about TV talk.
+- **Only my voice (optional).** Say "Jar, learn my voice" and then four short sentences. Jar keeps a voice print (only numbers, never a recording, on the laptop only) and from then on answers only voices that sound like yours. "Jar, listen to everyone" deletes it. It's a filter to cut out the TV and visitors, not a lock: a similar voice can still get through.
+- **Questions when unsure.** If a sentence matches two different things equally well, Jar asks "Did you mean the alarms or the lights?" and you answer without the wake word.
+- **Waiting in your other apps.** When Split it and Budget it are linked, the Inbox has a new section with what they say needs you: money a housemate says they sent that you haven't confirmed, a bill whose amount needs typing in, a chore that's your turn, charges you moved over from Budget it that are waiting to be split (once Split it has its To split list), new bank charges to check, a budget that's gone over, and Budget it's alerts. Each has an Open button that takes you to the app, already signed in. Nothing to tick: an item leaves by itself once it's done in the app.
+- **Counted in "needs you".** They're part of the number on the Inbox tab and on Today, and when there's room on Today they show under Needs you with an arrow instead of a tick.
+- **One money answer for your assistant.** A new `money_today` tool gives Muse or Claude your safe-to-spend, who owes whom, bills due in the next two weeks and what's waiting in both apps, in one answer. `whats_due` lists what's waiting too. Both only read; changing anything is still done through Split it's or Budget it's own connector.
+
+### Improved
+- **Your own choice of speech model.** WHISPER_MODEL in home-it.env picks the whisper model. base stays the default: on this laptop small took 2.6 times as long and wasn't more accurate.
+- **Voice log.** Each sentence after the wake word is logged with both hearings and what ran, to make problems easy to find.
+- **Private when you want it.** Company mode hides all of this along with the rest of your money, and Hide amounts turns the figures in these lines into dots.
+- **Works with the Split it you have now.** The current Split it answers in sentences, and Home it reads those. A newer Split it sends the same list as numbers, which Home it uses when it's there.
+
+### Fixed
+- **The wrong hearing won.** After "Jar", Home it hears each sentence twice. The word-list hearing was preferred, and it was the wrong one almost every time on December 3 ("Turn off PS5" became "turn up ye bright", so the lights got brighter). Whisper's hearing now comes first, and the word-list hearing is used only when whisper's makes no sense.
+- **Jar heard itself.** Its own question ("What time should I set the alarm for?") was picked up by the microphone and mixed into your answer. The sound recorded while Jar talks is now thrown away, and anything that repeats what Jar just said is ignored.
+- **Made-up sentences.** On quiet moments whisper sometimes "heard" its hint sentences ("Play music on the TV. What time is it?") and turned the TV on. The hints are gone, and if they ever show up they're ignored.
+- **The wake word heard as another word.** "Jure, turn on light" or "Yeah" right after the wake word now count as Jar.
+- **Times like "5.40 pm".** Alarms said with a time now set straight away, morning or evening as said, without asking "What time?" again.
+- **A new command while Jar waits for an answer.** Saying something else, like "start the car", now does that instead of "Sorry, how long?".
+- **"Remind me tomorrow at 9 to pay rent"** reminded you to "morrow to pay rent".
+- **A long Inbox scrolls.** With more than about six things on the Inbox, the rows on the bedroom screen were squeezed into the card and ran into each other. The list scrolls now.
+
 ## v2.4.1 · December 3, 2026
 
 **A security and bug-fix update.** Every part of Home it was read through and every screen opened. The car and voice do what they say, Home and Away hold, and what Home it keeps on the laptop is locked better. The bedroom screen still has no PIN; it checks for your phone before the things that matter.

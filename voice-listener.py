@@ -221,6 +221,7 @@ def main():
         mic = subprocess.Popen(['arecord', '-q', '-t', 'raw', '-f', 'S16_LE', '-r', str(RATE), '-c', '1'], stdout=subprocess.PIPE)
         log('Listening for “%s”%s (%d words).' % (info.get('wake', 'jar'), ' (whisper hears the rest)' if use_whisper else '', len(words)))
         refresh = time.time() + 300   # new lights, rooms or lists: pick up their names every 5 minutes
+        via = ''
         floor, sentence, recent, gain = 200.0, None, [], Gain(float(os.environ.get('VOICE_LEVEL') or 4000))
         try:
             while time.time() < refresh or sentence:
@@ -243,12 +244,13 @@ def main():
                             continue
                         if re.sub(r'[^a-z ]', '', text.lower()).strip() in wakes:
                             hearing()   # just "Jar", then a pause: listen a few seconds more for what comes next
-                            sentence = Sentence(floor)
+                            sentence, via = Sentence(floor), 'after-wake'
                             said = Ear(KaldiRecognizer(model, RATE, grammar))
                         elif text:
-                            r = send(text, text, woke=True, grammar=gtext)
+                            r = send(text, text, woke=True, grammar=gtext, via=via, vp=voice_print(pcm))
+                            drain(mic)
                             if r.get('listen') and use_whisper:   # it asked a question ("What time?"): hear the answer, no wake word
-                                sentence, said = Sentence(floor, wait=6000), Ear(KaldiRecognizer(model, RATE, grammar))
+                                sentence, said, via = Sentence(floor, wait=6000), Ear(KaldiRecognizer(model, RATE, grammar)), 'answer'
                     continue
                 floor = floor * 0.98 + loudness(chunk) * 0.02   # the room's normal noise
                 recent = (recent + [chunk])[-15:]                # the last 1.2 seconds, so whisper gets the words said with "Jar"
@@ -256,7 +258,7 @@ def main():
                     np, wake = oww
                     if max(wake.predict(np.frombuffer(chunk, dtype=np.int16)).values()) > 0.5:
                         hearing()
-                        sentence = Sentence(floor)
+                        sentence, via = Sentence(floor), 'oww'
                         said = Ear(KaldiRecognizer(model, RATE, grammar))
                         continue
                 free.AcceptWaveform(chunk)
@@ -265,7 +267,7 @@ def main():
                     # Vosk shows what it's hearing as it goes: the moment it starts with "Jar", whisper takes over.
                     heard = (json.loads(rec.Result() if final else rec.PartialResult()).get('text' if final else 'partial') or '').replace('[unk]', '').strip()
                     if starts_with_wake(heard, wakes):
-                        sentence = Sentence(floor, b''.join(recent))
+                        sentence, via = Sentence(floor, b''.join(recent)), 'vosk'
                         said = Ear(KaldiRecognizer(model, RATE, grammar))
                         said.AcceptWaveform(b''.join(recent))
                         hearing()
@@ -273,8 +275,10 @@ def main():
                         continue
                     if final and heard:
                         r = send(heard, (json.loads(free.FinalResult()).get('text') or '').strip())   # "yes" to start the car needs no wake word
+                        if r.get('say'):
+                            drain(mic)
                         if r.get('listen'):
-                            sentence, said = Sentence(floor, wait=6000), Ear(KaldiRecognizer(model, RATE, grammar))
+                            sentence, said, via = Sentence(floor, wait=6000), Ear(KaldiRecognizer(model, RATE, grammar)), 'answer'
                     continue
                 if not final:
                     continue
@@ -287,6 +291,42 @@ def main():
             time.sleep(3)
         finally:
             mic.kill()
+
+
+SPEAKER = None
+
+
+def voice_print(pcm):
+    """The sentence's voice print (speaker.py), or None when the model isn't installed."""
+    global SPEAKER
+    try:
+        if SPEAKER is None:
+            sys.path.insert(0, HERE)
+            import speaker
+            SPEAKER = (speaker, speaker.load(os.path.join(VOICE, 'speaker.onnx')))
+        mod, model = SPEAKER
+        return mod.embed(pcm, model) if model is not None else None
+    except Exception as e:
+        log('No voice print:', e)
+        SPEAKER = (None, None)
+        return None
+
+
+def drain(mic):
+    """Throw away the sound that piled up while Home it was answering out loud, so the next sentence doesn't
+    start with its own voice ("What time should I set the alarm for?") heard back through the speaker."""
+    time.sleep(0.3)
+    fd = mic.stdout.fileno()
+    try:
+        os.set_blocking(fd, False)
+        while True:
+            try:
+                if not os.read(fd, 65536):
+                    break
+            except BlockingIOError:
+                break
+    finally:
+        os.set_blocking(fd, True)
 
 
 def hearing():
@@ -308,13 +348,18 @@ def starts_with_wake(heard, wakes):
     return False
 
 
-def send(text, loose, woke=False, grammar=''):
+def send(text, loose, woke=False, grammar='', via='', vp=None):
     try:
-        r = call('/api/local/voice', {'text': text, 'free': loose, 'woke': woke, 'grammar': grammar})
+        body = {'text': text, 'free': loose, 'woke': woke, 'grammar': grammar, 'via': via}
+        if vp:
+            body['print'] = vp   # the voice print of this sentence, for "only my voice" (numbers only, no sound)
+        r = call('/api/local/voice', body)
     except Exception as e:
         log('Home it didn’t answer:', e)
         return {}
     if r.get('ignored'):
+        if r.get('why'):
+            log('Ignored (%s):' % {'wake': 'no “Jar” at the start', 'tv': 'TV on, not a clear command', 'voice': 'not your voice'}.get(r['why'], r['why']), text)
         return r
     log('Heard:', text, ('(Vosk: %s)' % grammar) if grammar else '', '->', r.get('say') or r.get('do') or ('listening' if r.get('listening') else ''))
     if r.get('listening') and not r.get('screens'):

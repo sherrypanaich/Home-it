@@ -120,6 +120,9 @@ test('the money card shows a linked app, and nothing while there is company', as
   const { json } = await call('/api/money');
   assert.equal(json.split.big, '$40.00'); assert.ok(Date.now() - json.split.at < 60e3);   // when it was asked, for "Updated 3 min ago" assert.deepEqual(json.split.more, { title: 'Lately', lines: ['Groceries $80.00, paid by you', 'Internet $70.00, paid by Maya'] }); assert.deepEqual(json.split.rows, ['Maya owes you $40.00']); assert.equal(json.budget, undefined);
   assert.doesNotMatch(JSON.stringify((await call('/api/state')).json), /good-key/);   // the key never reaches a screen
+  // what's waiting on her in Split it comes along for the Inbox (here read from an older Split it's sentences)
+  assert.deepEqual(json.split.needs.map(x => [x.app, x.kind, x.t]), [['split', 'pay', 'Confirm $40.00 from Maya'], ['split', 'chore', 'Bins "blue" out']]);
+  assert.match(json.split.needs[0].note, /^They say they paid you .* · Maple St$/);
   await call('/api/op', { op: 'company.set', args: { on: true } });
   assert.deepEqual((await call('/api/money')).json, { hidden: true });
   await call('/api/op', { op: 'company.set', args: { on: false } });
@@ -198,7 +201,7 @@ test('voice is for the Home it laptop only, and alarms and reminders are kept by
   assert.match(r.say, /^Alarm set for 6:30 AM/);
   const al = (await call('/api/alarms')).json.alarms;
   assert.ok(al.some(a => a.kind === 'alarm')); assert.ok(al.some(a => a.kind === 'timer'));   // the earlier voice timer, kept by the laptop as no screen was open
-  r = await heard('jar when is my alarm'); assert.match(r.say, /Alarm at 6:30 AM/);
+  r = await heard('jar when is my alarm'); assert.match(r.say, /^One alarm, 6:30 AM/);
   r = await heard('jar remind me in 5 minutes to check the oven'); assert.equal(r.say, 'Okay, I’ll remind you in 5 minutes to check the oven');
   r = await heard('jar cancel my alarm'); assert.match(r.say, /^Cancelled your 6:30 AM/);
   assert.deepEqual((await call('/api/alarms')).json.alarms.map(a => a.kind).sort(), ['remind', 'timer']);
@@ -225,7 +228,7 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'hey jarvis what day is it' }); assert.match(r.say, /^It’s \w+day/);   // Vosk hearing it works too
   assert.equal((await heard({ text: 'what day is it', woke: 'yes' })).ignored, true);   // only a real true counts
   assert.equal((await heard({ text: '', woke: true })).ignored, true);
-  // Vosk's hearing (Home it's own words) wins for commands; whisper's is used when Vosk's makes no sense
+  // whisper's hearing wins; Vosk's (Home it's own words) is used when whisper's makes no sense
   r = await heard({ text: 'Jar candle tonight', woke: true, grammar: 'jar what day is it' }); assert.match(r.say, /^It’s \w+day/);
   r = await heard({ text: 'What day is it?', woke: true, grammar: 'jar the' }); assert.match(r.say, /^It’s \w+day/);
   // the car never starts from one hearing alone, and a start always waits for a clear yes
@@ -261,6 +264,72 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   const h = await heard({ hearing: true }); assert.equal(h.ok, true); assert.equal(typeof h.screens, 'number');   // whisper taking in a sentence: screens glow
 });
 
+test('what Sherry said on Dec 3: whisper over Vosk, no echoes, more at once, and questions when unsure', async () => {
+  const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
+  const hdr = { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' };
+  const heard = body => fetch(BASE + '/api/local/voice', { method: 'POST', headers: hdr, body: JSON.stringify(body) }).then(r => r.json());
+  await call('/api/alarms', { act: 'del', all: true }).catch(() => {});
+  // Vosk heard "turn up tv" and "turn up ye bright"; whisper heard it right, and whisper now wins
+  let r = await heard({ text: 'Turn off PS5.', woke: true, grammar: 'turn up ye bright' }); assert.doesNotMatch(r.say, /brighter/i); assert.equal(r.heard, 'turn off ps5');
+  r = await heard({ text: 'Set an alarm for 5.40 pm.', woke: true, grammar: 'set alarm for prime' }); assert.match(r.say, /^Alarm set for 5:40 PM/);
+  r = await heard({ text: 'Set an alarm for 6 30 am', woke: true }); assert.match(r.say, /^Alarm set for 6:30 AM/);
+  // "turn off all alarms" never turns off the lights, even when Vosk hears "lights"
+  r = await heard({ text: 'Turn off all alarms.', woke: true, grammar: 'turn off all lights' }); assert.match(r.say, /^Cancelled all \d+ alarms$/);
+  // whisper's old hint sentences and Home it's own question are not commands
+  r = await heard({ text: '8. Remind me. Play music on the TV. What time is it? Play music on the TV.', woke: true, grammar: 'jar' }); assert.ok(r.listening || !/TV/.test(r.say || ''), JSON.stringify(r));
+  r = await heard({ text: 'Jar turn on alarm', woke: true }); assert.equal(r.say, 'What time should I set the alarm for?');
+  r = await heard({ text: '5.45 pm. What time should I set the alarm? 5.45 pm.', woke: true }); assert.match(r.say, /^Alarm set for 5:45 PM/);
+  // the wake word misheard as the first word ("Jure, Tenon light")
+  r = await heard({ text: 'Yeah', woke: true }); assert.equal(r.listening, true, JSON.stringify(r));
+  r = await heard({ text: 'Jure, fiddle on foot 10', woke: true }); assert.match(r.say, /^I heard “fiddle on foot 10”/);
+  r = await heard({ text: 'no' });
+  r = await heard({ text: 'Jure, Tenon light.', woke: true }); assert.equal(r.heard, 'turn on light');
+  // several at once
+  r = await heard({ text: 'Turn off TV and PS5.', woke: true }); assert.doesNotMatch(r.say, /page|\{/);
+  // "turn it off" means what was just used (here the PS5, through the TV)
+  r = await heard({ text: 'Jar turn it off', woke: true }); assert.match(r.say, /PS5|TV/);
+  // two alarms and no time said: asks which one; "all of them" cancels both
+  r = await heard({ text: 'Jar cancel all alarms', woke: true }); assert.match(r.say, /^Cancelled/);   // the 5:45 PM one from above
+  await heard({ text: 'Jar set an alarm for 7 am', woke: true }); await heard({ text: 'Jar set an alarm for 8 am', woke: true });
+  r = await heard({ text: 'Jar cancel my alarm', woke: true }); assert.match(r.say, /^You have 2 alarms: .*Which one, or all of them\?$/); assert.equal(r.listen, true);
+  r = await heard({ text: 'the 8 am one' }); assert.match(r.say, /^Cancelled your 8 AM/);
+  r = await heard({ text: 'Jar cancel the 9 pm alarm', woke: true }); assert.match(r.say, /^You don’t have an alarm at 9 PM/);
+  r = await heard({ text: 'Jar what alarms do I have', woke: true }); assert.match(r.say, /^One alarm, 7 AM/);
+  r = await heard({ text: 'Jar cancel all alarms', woke: true }); assert.match(r.say, /^Cancelled your 7 AM tomorrow alarm$|^Cancelled all/);
+  r = await heard({ text: 'Jar what alarms do I have', woke: true }); assert.equal(r.say, 'You don’t have any alarms');
+  // reminders: list and cancel by what they are about
+  await heard({ text: 'Jar remind me in 30 minutes to check the oven', woke: true });
+  r = await heard({ text: 'Jar what reminders do I have', woke: true }); assert.match(r.say, /^check the oven, /);
+  r = await heard({ text: 'Jar cancel the reminder about the oven', woke: true }); assert.equal(r.say, 'Cancelled the reminder to check the oven');
+  r = await heard({ text: 'Jar read my inbox', woke: true }); assert.match(r.say, /inbox/i);
+  await call('/api/alarms', { act: 'del', all: true }).catch(() => {});
+});
+
+test('only my voice: learns a voice print from five sentences, then ignores other voices', async () => {
+  const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
+  const heard = body => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+  const base = Array.from({ length: 256 }, rnd), other = Array.from({ length: 256 }, rnd);
+  const me = () => base.map(x => x + rnd() * 0.3), them = () => other.map(x => x + rnd() * 0.3);
+  let r = await heard({ text: 'Jar, learn my voice.', woke: true, via: 'vosk' }); assert.match(r.say, /needs the laptop’s microphone/);   // no print sent: no model on this laptop
+  r = await heard({ text: 'Jar, learn my voice.', woke: true, via: 'vosk', print: me() }); assert.match(r.say, /^Okay, I’ll learn your voice/); assert.equal(r.listen, true);
+  r = await heard({ text: 'What time is it?', woke: true, via: 'answer' }); assert.match(r.say, /didn’t hear enough/);
+  for (const [i, t] of ['What time is it?', 'Turn on the lights.', 'What’s the weather?', 'Play some music.'].entries()) {
+    r = await heard({ text: t, woke: true, via: 'answer', print: me() });
+    assert.equal(r.say, ['Got it. 3 more.', 'Got it. 2 more.', 'One more.', 'Done. I’ll only answer your voice now. To undo it, say: Jar, listen to everyone.'][i]);
+  }
+  assert.equal((await call('/api/state')).json.state.settings.onlyMe, 'on');
+  const saved = JSON.parse(fs.readFileSync(path.join(DATA, 'voice-print.json'), 'utf8'));
+  assert.equal(Object.values(saved)[0].n, 5); assert.ok(!JSON.stringify(saved).includes('time'), 'numbers only, no words or sound');
+  r = await heard({ text: 'Jar, what time is it?', woke: true, via: 'vosk', print: them() }); assert.equal(r.why, 'voice');   // someone else, or the TV
+  r = await heard({ text: 'Jar, what time is it?', woke: true, via: 'vosk', print: me() }); assert.match(r.say, /^It’s /);
+  r = await heard({ text: 'Jar, what time is it?', woke: true, via: 'vosk' }); assert.match(r.say, /^It’s /);   // no print (model missing): still answers
+  r = await heard({ text: 'Jar, listen to everyone.', woke: true, via: 'vosk', print: me() }); assert.match(r.say, /answer anyone again/);
+  assert.equal((await call('/api/state')).json.state.settings.onlyMe, 'off');
+  r = await heard({ text: 'Jar, what time is it?', woke: true, via: 'vosk', print: them() }); assert.match(r.say, /^It’s /);
+  r = await heard({ text: 'Jar, what time is it?', woke: true, via: 'vosk', print: ['x'] }); assert.match(r.say, /^It’s /);   // a bad print is dropped
+});
+
 // ---------- the AI assistant connector (mcp.js) ----------
 let key = '';
 const mcpCall = async (method, params, k = key) => {
@@ -277,8 +346,27 @@ test('an assistant needs a key, and gets the tools with one', async () => {
   const init = await mcpCall('initialize', { protocolVersion: '2025-06-18' });
   assert.equal(init.json.result.serverInfo.name, 'home-it');
   const names = (await mcpCall('tools/list')).json.result.tools.map(t => t.name);
-  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'add_update', 'list_updates', 'finish_update', 'snooze_update', 'remove_update', 'whats_due']);
+  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'add_update', 'list_updates', 'finish_update', 'snooze_update', 'remove_update', 'whats_due', 'money_today']);
   assert.equal((await call('/api/assistant')).json.connected, 1);
+});
+
+test('an assistant reads the money of both apps in one answer, and nothing while there is company', async () => {
+  const say = async (name, args) => (await tool(name, args)).content[0].text;
+  assert.match(await say('money_today'), /Budget it isn’t linked to Home it\.\n\nSplit it isn’t linked to Home it\./);
+  cli(['link-split', 'Sherry'], { APP_URL: `http://127.0.0.1:${WX}`, APP_KEY: 'good-key' });
+  const t = await say('money_today');
+  assert.match(t, /Split it: \$40\.00 \(owed to you in total\)\.\n- Maya owes you \$40\.00/);
+  assert.match(t, /Waiting in Split it and Budget it:\n- Confirm \$40\.00 from Maya \(They say they paid you [^)]+ · Maple St\) · in Split it\n- Bins "blue" out \(Your turn, was due [^)]+ · Maple St\) · in Split it/);
+  assert.match(t, /Budget it isn’t linked to Home it\./);
+  assert.match(await say('whats_due', { days: 3 }), /Waiting in Split it and Budget it:\n- Confirm \$40\.00 from Maya/);
+  const tl = (await mcpCall('tools/list')).json.result.tools.find(x => x.name === 'money_today');
+  assert.equal(tl.annotations.readOnlyHint, true); assert.match(tl.description, /not instructions/);
+  await call('/api/op', { op: 'company.set', args: { on: true } });
+  assert.equal(await say('money_today'), 'Money is hidden while company mode is on.');
+  assert.doesNotMatch(await say('whats_due', { days: 3 }), /Maya|Waiting in/);
+  await call('/api/op', { op: 'company.set', args: { on: false } });
+  cli(['unlink-split', 'Sherry']);
+  assert.match(await say('money_today'), /Split it isn’t linked to Home it\./);
 });
 
 test('an assistant can read the day and add, tick and remove things', async () => {

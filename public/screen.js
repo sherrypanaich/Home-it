@@ -160,8 +160,15 @@
     return '<button class="hi-check' + (x.d ? ' is-done' : '') + '" aria-pressed="' + !!x.d + '" data-todo="' + esc(x.id) + '" data-list="' + list + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
       + (x.due ? '<span class="hi-check__meta">' + esc(H.fmtTime(x.due)) + '</span>' : '') + '</button>';
   }
-  function needsYou(){ if (!S.inbox) return []; return H.inboxView(S, Date.now(), V.date).open; }
+  // What Split it and Budget it say is waiting on you (a payment to confirm, a bill amount, your chore, new charges).
+  // It comes with the money cards, so company mode hides it, and "Hide amounts" turns its figures into dots.
+  function appNeeds(){ if (company() || !MONEY) return []; return ((MONEY.split && MONEY.split.needs) || []).concat((MONEY.budget && MONEY.budget.needs) || []); }
+  function dots(t){ return ui.priv ? String(t || '').replace(/\$[\d,]+(?:\.\d+)?/g, '••••') : t; }
+  function needsYou(){ return (S.inbox ? H.inboxView(S, Date.now(), V.date).open : []).concat(appNeeds()); }
   function inboxRow(x){
+    // one from another app can't be ticked here: a tap opens that app, where it's done
+    if (x.app) return '<button class="hi-check hi-check--go" type="button" data-app="' + esc(x.app) + '" aria-label="' + esc(dots(x.t) + ', open ' + H.APP_NAMES[x.app]) + '"><span class="hi-check__box">' + ico('arrow-square-out', '', 'hi-ico--sm') + '</span><span class="hi-check__text">' + esc(dots(x.t)) + '</span>'
+      + '<span class="hi-check__meta">' + esc(H.APP_NAMES[x.app]) + '</span></button>';
     var due = x.due ? H.dueLabel(x.due, V.date) : '';
     return '<button class="hi-check' + (due === 'late' ? ' is-late' : '') + '" aria-pressed="false" data-inbox="' + esc(x.id) + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
       + (due ? '<span class="hi-check__meta">' + esc(due === 'late' ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + '</span>' : '') + '</button>';
@@ -570,12 +577,19 @@
         + '<span class="pg__nkeys">' + (x.url ? '<a class="hi-btn hi-btn--quiet hi-btn--sm" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open</a>' : '') + iconBtn('pencil-simple', 'More for ' + x.t, 'data-act="sheet" data-v="ib" data-k="' + esc(x.id) + '"', true) + btn('quiet', 'Later', 'data-act="snooze" data-v="' + esc(x.id) + '"', '', true) + btn('secondary', x.kind === 'bill' ? 'Paid' : 'Done', 'data-inbox="' + esc(x.id) + '"', 'check', true) + '</span></div>';
     }).join('');
     var addf = '<form class="pg__add" data-act-form="ibadd"><label class="hi-field"><input class="hi-field__input" data-f="ibt" value="' + esc(fv('ibt', '')) + '" placeholder="Add something that needs you" aria-label="Add to the Inbox" maxlength="80" autocomplete="off"></label><button class="hi-btn hi-btn--secondary hi-btn--icon" aria-label="Add">' + ico('plus', 'bold') + '</button></form>';
+    // what's waiting in Split it and Budget it: nothing to tick here, Open goes to the app and it clears itself once done there
+    var an = appNeeds(), apps = an.map(function(x){
+      return '<div class="hi-notice"><span class="hi-disc' + (x.kind === 'over' || x.kind === 'alert' ? ' hi-disc--alert' : '') + '">' + ico({ pay: 'arrow-clockwise', bill: 'receipt', chore: 'broom', charges: 'credit-card', over: 'chart-bar', alert: 'warning' }[x.kind] || 'wallet') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(dots(x.t)) + '</p>'
+        + (x.note ? '<p class="hi-notice__note">' + esc(dots(x.note)) + '</p>' : '') + '</div><span class="pg__nkeys">' + btn('secondary', 'Open ' + H.APP_NAMES[x.app], 'data-app="' + esc(x.app) + '"', 'arrow-square-out', true) + '</span></div>';
+    }).join('');
     var left = '<div class="hi-page__col pg__scroll" data-scroll="ib">' + addf + '<p class="hi-caption">From Muse and you</p>' + (items || empty('check-circle', 'cool', 'Nothing needs you', 'When Muse sends something in, it shows here until you tick it.'))
-      + (iv.snoozed.length ? '<p class="pg__quiet">' + iv.snoozed.length + ' put off until later.</p>' : '') + '</div>';
+      + (iv.snoozed.length ? '<p class="pg__quiet">' + iv.snoozed.length + ' put off until later.</p>' : '')
+      + (apps ? '<p class="hi-caption pg__appcap">Waiting in your other apps</p>' + apps : '') + '</div>';
     var right = card('Bills coming up', cap('Next 30 days'), (bl.length ? bl.slice(0, 7).map(billRow).join('') : '<p class="pg__quiet">Budget it hasn’t found bills due in the next 30 days.</p>')
       + (MONEY.budget ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'All bills in Budget it', 'data-app="budget"') + '</div>' : ''), ui.priv ? 'is-private' : '', 'ibb');
     var keys = iv.done.length ? btn('quiet', 'Clear done', 'data-act="iclear"', 'broom') : '';
-    return pageFrame('Inbox', open.length ? open.length + (open.length === 1 ? ' thing needs you' : ' things need you') : 'All clear', keys, cols('1.25fr 1fr', left + right));
+    var all = open.length + an.length;
+    return pageFrame('Inbox', all ? all + (all === 1 ? ' thing needs you' : ' things need you') : 'All clear', keys, cols('1.25fr 1fr', left + right));
   }
 
   // Weather: now, what to wear, the next 12 hours and the next days
@@ -771,7 +785,9 @@
     var look = S.settings.look, wake = S.settings.wake || 'jar';
     var c1 = card('Voice', '', (DEMO || ME.laptop ? '' : '<p class="pg__quiet">Voice works only on the Home it laptop. These settings are for it.</p>') + setting('Voice commands', 'Listens for the wake word, then does what you say', swHtml(S.settings.voice !== 'off', 'Voice commands', 'data-act="voice"'))
       + '<div class="hi-field"><span class="hi-field__label">Wake word</span>' + segHtml('wake', [['jar', 'Jar'], ['jarvis', 'Jarvis'], ['oye', 'Oye'], ['computer', 'Computer']], wake, 'Wake word') + '</div>'
-      + setting('Speak replies', 'Answers out loud after a command', swHtml(S.settings.talk !== 'off', 'Speak replies', 'data-talk')));
+      + setting('Speak replies', 'Answers out loud after a command', swHtml(S.settings.talk !== 'off', 'Speak replies', 'data-talk'))
+      + setting('Turn the TV down', 'While you talk to Jar, then back up', swHtml(S.settings.tvDuck !== 'off', 'Turn the TV down', 'data-tvduck'))
+      + setting('Only my voice', S.settings.onlyMe === 'on' ? 'Jar answers only the voice it learned. Say “Jar, listen to everyone” to undo' : 'Say “Jar, learn my voice” to set it up', swHtml(S.settings.onlyMe === 'on', 'Only my voice', 'data-onlyme')));
     var c2 = card('Look', '', '<div class="hi-field"><span class="hi-field__label">Colours</span><div class="hi-seg hi-seg--block" role="group" aria-label="Colours">' + [['auto', 'Auto'], ['dark', 'Night'], ['light', 'Day']].map(function(o){ return '<button class="hi-seg__item" type="button" data-look="' + o[0] + '" aria-pressed="' + (look === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div><span class="hi-field__hint">Auto is Day from sunrise and Night from sunset</span></div>'
       + setting('Hide amounts', 'Money shows as dots until you turn it off', swHtml(ui.priv, 'Hide amounts', 'data-private'))
       + setting('Company', 'Hides money and pay until tomorrow', swHtml(company(), 'Company', 'data-company')));
@@ -1243,7 +1259,7 @@
   document.addEventListener('click', function(e){
     if (Date.now() - (ui.swallow || 0) < 800) { ui.swallow = 0; return; }   // the touch that woke the screen from the big clock
     var k = e.target.closest('[data-key]'); if (k){ oskKey(k.dataset.key); return; }
-    var t = e.target.closest('[data-act],[data-page],[data-back],[data-go],[data-sheet],[data-close],[data-todo],[data-inbox],[data-light],[data-tv],[data-tvkey],[data-ps5],[data-scene],[data-car],[data-private],[data-company],[data-talk],[data-look],[data-awayauto],[data-find],[data-app],[data-wake],.hi-seg__item');
+    var t = e.target.closest('[data-act],[data-page],[data-back],[data-go],[data-sheet],[data-close],[data-todo],[data-inbox],[data-light],[data-tv],[data-tvkey],[data-ps5],[data-scene],[data-car],[data-private],[data-company],[data-talk],[data-tvduck],[data-onlyme],[data-look],[data-awayauto],[data-find],[data-app],[data-wake],.hi-seg__item');
     if (!t){ if (MODE === 'display' && sleeping()) { ui.peek = Date.now() + 60e3; render(); } return; }
     if (t.disabled) return;
     var d = t.dataset;
@@ -1265,6 +1281,8 @@
     if (d.private != null){ ui.priv = !ui.priv; store.set('private', ui.priv ? '1' : '0'); return render(); }
     if (d.company != null) return op('company.set', { on: !company() }).then(function(){ loadMoney(); });
     if (d.talk != null) return op('settings.set', { key: 'talk', value: S.settings.talk === 'off' ? 'on' : 'off' });
+    if (d.tvduck != null) return op('settings.set', { key: 'tvDuck', value: S.settings.tvDuck === 'off' ? 'on' : 'off' });
+    if (d.onlyme != null) return op('settings.set', { key: 'onlyMe', value: S.settings.onlyMe === 'on' ? 'off' : 'on' });
     if (d.look) return op('settings.set', { key: 'look', value: d.look });
     if (d.awayauto != null) return busy('away', function(){ return api('api/away/settings', { auto: !(DEV.away && DEV.away.auto) }).then(function(j){ toast(j.msg); loadDevices(); }); });
     if (d.find != null){ LIGHTS = null; render(); return busy('find', function(){ return api('api/lights/find', {}).then(function(j){ toast(j.msg); }).catch(function(){}).then(function(){ loadLights(); api('api/devices/find', {}).catch(function(){}).then(loadDevices); }); }); }
