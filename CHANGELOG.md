@@ -1,8 +1,23 @@
 # What's new in Home it
 
+## v2.1.0 (not released yet)
+
+**Only the new look.** The old screens are gone; everything they did now lives in the new design.
+
+### New
+- **Colour and timer** for the lights, from Room: pick all lights, a room or one light, then a white (Candle to Day), a colour or a WiZ scene, and turn them off in 15, 30 or 60 minutes. The off time shows on Room with a Cancel button.
+- **TV apps and inputs**: when the TV is on, Apps opens Netflix, YouTube and the rest, and switches HDMI inputs.
+- **PS5 is plugged into** (Settings, TV, PS5 and away): waking the PS5 switches the TV to that input.
+- **Inbox**: add your own item with the box on top, and the pencil on each item makes it a to-do or removes it.
+- **Sign-in and join pages** in the new design, light by day and dark when your device is.
+
+### Removed
+- **The classic screens** (big screen and phone) and their files. Old `/classic` and `/classic-phone` bookmarks open the new screens.
+- Ticking off an event as done. Events stay on the agenda until their day is over.
+
 ## v2.0.0 · December 3, 2026
 
-**A whole new look.** Home it is rebuilt on the new Home iT design system: a calm screen that reads like a house at night, warm amber for whatever is on, and big type you can read from the bed. Features move over to it one at a time, after each one is tested; until they all have, the classic screen is one tap away.
+**A whole new look.** Home it is rebuilt on the new Home iT design system: a calm screen that reads like a house at night, warm amber for whatever is on, and big type you can read from the bed.
 
 ### New
 - **Bedside display, three screens** on a rail down the left side:

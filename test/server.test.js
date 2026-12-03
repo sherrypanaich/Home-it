@@ -50,12 +50,13 @@ test('sign in with the right password only', async () => {
   assert.equal(page.status, 200); assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
 });
 
-test('the new screens are served, and the classic ones stay one tap away', async () => {
+test('the new screens are served, and old classic bookmarks land on them', async () => {
   const big = await call('/'), phone = await call('/phone');
   assert.match(big.text, /HI_MODE = 'display'/); assert.match(big.text, /ds\/bundle\.css/);
   assert.match(phone.text, /HI_MODE = 'phone'/);
-  assert.match((await call('/classic')).text, /id="stage"/); assert.equal((await call('/classic-phone')).status, 200);
-  assert.equal((await call('/classic', null, { anon: true })).status, 302);
+  const old = await call('/classic'); assert.equal(old.status, 302); assert.equal(old.headers.get('location'), '/');
+  assert.equal((await call('/classic-phone')).headers.get('location'), '/phone');
+  for (const f of ['/home-ui.js', '/inbox-ui.js', '/car-ui.js']) assert.notEqual((await call(f, null, { anon: true })).status, 200, f);
   for (const f of ['/screen.js', '/screen.css', '/ds/tokens.css', '/ds/bundle.css', '/ds/bundle.js']) assert.equal((await call(f, null, { anon: true })).status, 200, f);
   const font = await call('/ds/fonts/DMSans-Variable.woff2', null, { anon: true });
   assert.equal(font.status, 200); assert.equal(font.headers.get('content-type'), 'font/woff2');
