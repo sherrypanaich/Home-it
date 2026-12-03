@@ -1,5 +1,22 @@
 # What's new in Home it
 
+## v2.4.1 · December 3, 2026
+
+**A security update.** Nothing looks different. What Home it keeps on the laptop is locked better, and the bedroom screen checks for your phone before the things that matter.
+
+### Security
+- **The car sign-in is locked on disk.** Your MyHyundai email, password and PIN were saved as readable text in `data/car.json`. They are now locked with a key that only this computer has (`data/secret.key`), so a copy of the file by itself gives nothing away. The keys to Split it and Budget it in `users.json` are locked the same way. Files from before are changed over the first time this version starts; you don't have to add the car or link the apps again.
+- **Sign-ins are kept as fingerprints.** `users.json` held every sign-in cookie as it was, so a copy of that file could sign someone in. It now keeps only a fingerprint (sha256) of each, like Split it and Budget it do. Nobody is signed out by the change.
+- **The bedroom screen asks for your phone before more things.** It still has no PIN. Besides starting and unlocking the car, it now also needs your phone on the home Wi-Fi to change the car's sign-in, change which phone counts as yours, make an invite link, or change your password, email or sign-in code. Lights, lists, locking the car and everything else work as before.
+- **The bedroom screen link only works on the laptop.** The one-time link from `kiosk-link` keeps a screen signed in for ten years, and it could be opened from anywhere. It now works only on the Home it computer itself.
+- **Changing your email needs your password.** An email can reset a password, so adding or changing it now asks for the current password (or a sign-in code), the same as Split it and Budget it.
+- **A calendar link can't point at your home network.** A link typed under Settings, Apps is read from the laptop, which sits next to your router and other apps. Links to this computer or the home network are no longer read (set `CAL_PRIVATE=yes` if your calendar really lives there), and the link is checked again at every redirect.
+- **"Open signed in" only goes to your own apps.** The one-time sign-in address for Split it or Budget it is now added only to the linked address or the one in `home-it.env`, never to an address typed in Settings.
+- **Connecting an assistant shows where the key goes.** The sign-in page for a new assistant now shows the website that will receive the key, and says what the assistant can do: your lists, shifts, events and inbox, and your lights, TV, PS5 and Away mode (never the car). A request that isn't right gets an error page instead of being passed on to another website.
+- **Unused assistant keys stop working after 90 days**, and the file that lists them (`oauth.json`) is readable by your user only.
+- **Updates come only from the main branch.** The updater installed the newest version tag wherever it was. It now takes the newest tag that is on the main branch and skips any other.
+- **Less said to the internet.** `/api/health` tells the outside world only that Home it is up; the version and backup details are for the laptop. Over https, browsers are told to stay on https.
+
 ## v2.4.0 · December 3, 2026
 
 **Know what's answering, save your own scenes, and a warmer car after a cold night.** Plus the small things that were off on the bedroom screen and the phone.

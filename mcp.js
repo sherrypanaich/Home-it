@@ -16,6 +16,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ACCESS_DAYS = 30, REFRESH_DAYS = 365;
+const IDLE_DAYS = 90;              // a key or assistant sign-in nobody used for this long stops working
 // Assistants register themselves (/oauth/register). So nobody can fill the list and keep new ones out: apps that never got as
 // far as someone signing in go after a day, the oldest unused ones make room when it's full, and one address gets 20 an hour.
 const MAX_CLIENTS = 500, REG_PER_HOUR = 20, UNUSED_CLIENT_HOURS = 24;
@@ -33,12 +34,19 @@ module.exports = function makeMcp(h) {
     if (m !== loadedAt) { try { store = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { store = {}; } loadedAt = m; }
     store.clients = store.clients || {}; store.codes = store.codes || {}; store.tokens = store.tokens || {};
   };
-  const saveStore = () => { const t = FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(store)); fs.renameSync(t, FILE); try { loadedAt = fs.statSync(FILE).mtimeMs; } catch {} };
+  // The file holds who each key belongs to, so only this computer's user may read it.
+  const saveStore = () => { const t = FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(store), { mode: 0o600 }); fs.renameSync(t, FILE); try { fs.chmodSync(FILE, 0o600); loadedAt = fs.statSync(FILE).mtimeMs; } catch {} };
   fresh();
+  // When each key, or each assistant's sign-in (its access and refresh tokens together), was last used.
+  // One nobody has used for IDLE_DAYS stops working; an assistant that keeps asking, or keeps refreshing, stays connected.
+  const lastUse = () => { const m = new Map();
+    for (const t of Object.values(store.tokens)) { const k = t.kind === 'key' ? t : t.uid + '|' + t.client; m.set(k, Math.max(m.get(k) || 0, t.used || 0, t.at || 0)); }
+    return t => m.get(t.kind === 'key' ? t : t.uid + '|' + t.client) || 0; };
+  const idle = (t, last) => Date.now() - last(t) > IDLE_DAYS * 864e5;
   const tidy = () => {
-    const now = Date.now();
+    const now = Date.now(), last = lastUse();
     for (const [k, c] of Object.entries(store.codes)) if (c.exp < now) delete store.codes[k];
-    for (const [k, t] of Object.entries(store.tokens)) if (t.exp && t.exp < now) delete store.tokens[k];
+    for (const [k, t] of Object.entries(store.tokens)) if ((t.exp && t.exp < now) || idle(t, last)) delete store.tokens[k];
     const live = inUse();
     for (const [id, c] of Object.entries(store.clients)) if (!live.has(id) && now - (c.used || c.at || 0) > UNUSED_CLIENT_HOURS * 3600e3) delete store.clients[id];
   };
@@ -84,10 +92,12 @@ module.exports = function makeMcp(h) {
     const t = m ? m[1] : url.searchParams.get('key');
     const rec = t && store.tokens[sha(t)];
     if (!rec || rec.kind === 'refresh' || (rec.exp && rec.exp < Date.now()) || !h.users().users[rec.uid]) return null;
+    if (idle(rec, lastUse())) { tidy(); try { saveStore(); } catch {} return null; }
+    if (Date.now() - (rec.used || 0) > 3600e3) { rec.used = Date.now(); try { saveStore(); } catch {} }   // "last used", written at most once an hour
     return rec.uid;
   }
   // How many assistants act as this person, and a way to sign them all out (used by the owner's admin page).
-  const connected = uid => { fresh(); return Object.values(store.tokens).filter(t => t.uid === uid && t.kind !== 'refresh').length; };
+  const connected = uid => { fresh(); const last = lastUse(); return Object.values(store.tokens).filter(t => t.uid === uid && t.kind !== 'refresh' && !(t.exp && t.exp < Date.now()) && !idle(t, last)).length; };
   const revoke = uid => { fresh(); let n = 0; for (const [k, t] of Object.entries(store.tokens)) if (t.uid === uid) { delete store.tokens[k]; n++; } if (n) saveStore(); return n; };
   function cli(cmd, name) {
     if (cmd !== 'mcp-key' && cmd !== 'mcp-revoke') return false;
@@ -116,14 +126,25 @@ form,.box{width:100%;max-width:380px;background:var(--surface);border:2.5px soli
 h1{margin:0 0 6px;font-size:1.5rem}p{margin:0 0 14px;color:var(--muted)}label{display:block;font-weight:600;font-size:.88rem;color:var(--muted);margin:12px 0 6px}
 input{width:100%;font:inherit;font-size:1rem;padding:12px 14px;border:2.5px solid var(--ink);border-radius:12px;background:var(--surface);color:var(--ink)}
 button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;padding:13px;border:2.5px solid var(--ink);border-radius:12px;background:var(--hl);color:#14112A;box-shadow:3px 3px 0 var(--ink);cursor:pointer}
-.err{color:var(--owe);margin:12px 0 0}</style></head><body>${body}</body></html>`); };
+.err{color:var(--owe);margin:12px 0 0}.small{font-size:.85rem}
+.dest{border:2.5px dashed var(--ink);border-radius:12px;padding:10px 12px;margin:0 0 10px;overflow-wrap:anywhere}.dest span{display:block;font-size:.85rem;color:var(--muted)}.dest strong{font-size:1.15rem}</style></head><body>${body}</body></html>`); };
 
+  // Where the key goes, in words a person can check: the website's address, or "an app on this computer".
+  function destination(uri) {
+    let x; try { x = new URL(uri); } catch { return { where: String(uri), note: '' }; }
+    if (x.protocol === 'https:') return { where: x.host, note: 'the website' };
+    if (x.protocol === 'http:') return { where: x.host, note: 'an app on this computer at' };
+    return { where: x.protocol + '//' + (x.host || x.pathname.split('/')[0]), note: 'an app on this device:' };
+  }
   function authorizeForm(res, q, clientName, err) {
+    const d = destination(q.redirect_uri);
     const hidden = ['client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'scope', 'resource']
       .map(k => `<input type="hidden" name="${k}" value="${esc(q[k])}">`).join('');
     page(res, err ? 401 : 200, `<form method="post" action="/oauth/authorize">${hidden}
   <h1>Connect ${esc(clientName || 'an assistant')}</h1>
-  <p>Sign in to let it see your day, shifts, to-do lists and events in Home it, and add, tick or remove them. It can’t change your settings or password.</p>
+  <p>Sign in to let it see your day, shifts, lists, events and inbox in Home it and change them, and switch your lights, TV, PS5 and Away mode. It can’t start or unlock the car, and it can’t change your password.</p>
+  <div class="dest"><span>Your key will be sent to ${esc(d.note)}</span><strong>${esc(d.where)}</strong></div>
+  <p class="small">Only allow this if you started connecting from there just now. The name above is what the app calls itself; the address is where the key really goes.</p>
   <label for="n">Name</label><input id="n" name="name" autocomplete="username" required>
   <label for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="current-password" required>
   <label for="cd">Sign-in code <span style="font-weight:400">(only if you turned one on)</span></label><input id="cd" name="code" inputmode="numeric" autocomplete="one-time-code">
@@ -165,8 +186,10 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       if (!c) return page(res, 400, `<div class="box"><h1>Unknown app</h1><p>Try connecting Home it from your assistant again.</p></div>`);
       if (!c.redirect_uris.includes(q.redirect_uri)) return page(res, 400, `<div class="box"><h1>That link doesn’t match</h1><p>Try connecting again from your assistant.</p></div>`);
       const back = params => { const u = new URL(q.redirect_uri); for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v); res.writeHead(302, { Location: u.toString(), 'Cache-Control': 'no-store' }); res.end(); };
-      if (req.method === 'GET' && q.response_type !== 'code') return back({ error: 'unsupported_response_type', state: q.state });
-      if (!q.code_challenge || (q.code_challenge_method || 'plain') !== 'S256') return back({ error: 'invalid_request', error_description: 'PKCE S256 required', state: q.state });
+      // Nobody has signed in yet, so a request that isn't right gets a page here, never a trip to the address the app gave
+      // (anyone can register an app with any address, and a link to Home it must not pass people on to it).
+      const wrong = (req.method === 'GET' && q.response_type !== 'code') || !q.code_challenge || (q.code_challenge_method || 'plain') !== 'S256';
+      if (wrong) return page(res, 400, `<div class="box"><h1>That didn’t work</h1><p>The assistant asked in a way Home it doesn’t accept. Try connecting again from your assistant.</p></div>`);
       if (req.method !== 'POST') return authorizeForm(res, q, c.name);
       const wait = h.tooManyTries(req);
       if (wait) return authorizeForm(res, q, c.name, wait);
@@ -200,7 +223,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         uid = rec.uid;
       } else if (m.grant_type === 'refresh_token') {
         const k = sha(m.refresh_token || ''), rec = store.tokens[k];
-        if (!rec || rec.kind !== 'refresh' || rec.client !== m.client_id || rec.exp < Date.now()) return json(res, 400, { error: 'invalid_grant' });
+        if (!rec || rec.kind !== 'refresh' || rec.client !== m.client_id || rec.exp < Date.now() || idle(rec, lastUse())) return json(res, 400, { error: 'invalid_grant' });
         delete store.tokens[k];
         uid = rec.uid;
       } else return json(res, 400, { error: 'unsupported_grant_type' });

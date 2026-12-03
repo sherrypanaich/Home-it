@@ -126,6 +126,11 @@ test('adding the car: email, password, PIN, then the code Hyundai sends', async 
   assert.doesNotMatch(JSON.stringify(r.json), /car pw|1234|acc-1|ref-1/, 'no password, PIN or token goes to the screen');
   const file = path.join(DATA, 'car.json');
   assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'only this user can read the saved sign-in');
+  // and what is in it is locked with this computer's key: the password, PIN and tokens can't be read off the disk
+  const saved = fs.readFileSync(file, 'utf8');
+  assert.deepEqual(Object.keys(JSON.parse(saved)), ['sealed']); assert.match(JSON.parse(saved).sealed, /^v1:/);
+  assert.doesNotMatch(saved, /car pw|acc-1|ref-1|My Kona/);
+  assert.equal(fs.statSync(path.join(DATA, 'secret.key')).mode & 0o777, 0o600);
 });
 
 test('starting the car sends the weather plan, then follows it until it runs', async () => {
@@ -241,4 +246,23 @@ test('a cold night makes the warm-up longer, but nothing starts the car by itsel
   // the plan is only a plan: car.js has no clock, schedule or timer that could start the car
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'car.js'), 'utf8');
   assert.ok(!/setInterval|schedule/i.test(src.replace(/\/\/.*$/gm, '')), 'car.js has nothing that runs on a schedule');
+});
+
+test('a car sign-in saved by an older version is locked the first time it loads, and still reads', async () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'car-old-')), file = path.join(dir, 'car.json');
+  fs.writeFileSync(file, JSON.stringify({ u1: { email: 'me@example.com', password: 'plain car pw', pin: '4321', car: { id: 'v', name: 'Kona' }, prefs: {} } }));
+  const make = () => { let got; const handle = require('../car')({ DATA_DIR: dir, readBody: async () => ({}), send: (res, code, body) => { got = body; }, changed: () => {}, weatherFor: async () => ({ ok: false }), settingsOf: () => ({}) });
+    return async () => { await handle({ method: 'GET' }, {}, 'u1', '/api/car', 'GET'); return got; }; };
+  try {
+    const first = await make()();
+    assert.equal(first.linked, true); assert.equal(first.car.name, 'Kona');
+    const saved = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(saved, /plain car pw|4321|me@example\.com|Kona/, 'nothing readable is left in the file');
+    assert.match(JSON.parse(saved).sealed, /^v1:/);
+    const again = await make()();   // a restart reads the locked file back
+    assert.equal(again.linked, true); assert.equal(again.car.name, 'Kona');
+    // with the key gone, the sign-in can't be opened: the car just has to be added again, nothing crashes
+    fs.rmSync(path.join(dir, 'secret.key'));
+    assert.equal((await make()()).linked, false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

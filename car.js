@@ -1,16 +1,26 @@
 // The car: start Sherry's Hyundai from the screen, with run time and heat picked from the weather (carplan.js).
-// Bluelink sign-in, PIN and tokens live only in data/car.json on this computer (readable by this user only).
+// Bluelink sign-in, PIN and tokens live only in data/car.json on this computer, locked with this computer's key
+// (vault.js) and readable by this user only.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const BL = require('./bluelink');
 const CP = require('./carplan');
 
-module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, settingsOf, macNear = async () => false }) {
+module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, settingsOf, macNear = async () => false, vault = require('./vault')(DATA_DIR) }) {
   const FILE = path.join(DATA_DIR, 'car.json');
-  let all = {};
-  try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
-  const save = () => { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all, null, 1), { mode: 0o600 }); fs.renameSync(tmp, FILE); try { fs.chmodSync(FILE, 0o600); } catch {} };
+  // The file is locked with this computer's key (vault.js): { sealed: "v1:..." }. A file from before that
+  // (plain) is read as it is and locked the first time it loads.
+  let all = {}, plain = false;
+  try {
+    const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    if (raw && vault.isSealed(raw.sealed)) all = JSON.parse(vault.open(raw.sealed));
+    else if (raw && typeof raw === 'object') { all = raw; plain = Object.keys(raw).length > 0; }
+  } catch (e) { if (e.code !== 'ENOENT') console.error('The saved car sign-in couldn’t be opened (' + e.message + '). Add the car again on the Car page.'); }
+  const save = () => { const tmp = FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(Object.keys(all).length ? { sealed: vault.seal(JSON.stringify(all)) } : {}), { mode: 0o600 });
+    fs.renameSync(tmp, FILE); try { fs.chmodSync(FILE, 0o600); } catch {} };
+  if (plain) { try { save(); } catch (e) { console.error('Couldn’t lock car.json:', e.message); } }
   const pending = new Map();   // uid -> { acct, otp, cars } while adding the car (never saved)
   const stats = new Map();     // uid -> { at, data, busy } what the car last told Hyundai
   const locks = new Map();     // uid -> { on, at, state: 'sending' | 'done' | 'failed', msg }
