@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.3.1 (not released yet)
+## v2.3.1 · December 3, 2026
 
 ### New
 - **You can always see whether voice is listening.** The voice pill on Today and Room now says "On · hears you even with the screen dark" (or why it isn't), and a small mic on the side rail shows On or Off on every screen.
