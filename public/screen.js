@@ -287,7 +287,7 @@
       + '<section class="door__now"><p class="hi-caption">' + esc(dayCaption()) + '</p><p class="door__clock">' + c[0] + '<small>' + c[1] + '</small></p><h1 class="door__hello">' + esc(hello()) + '</h1>'
       + (pills.length ? '<div class="door__pills">' + pills.join('') + '</div>' : '') + (showWx ? dayArc() : '')
       + (w && showWx ? '<div class="door__weather pg__tap" role="button" tabindex="0" data-page="weather" aria-label="Weather, tap for more">' + reading('Outside', deg(w.temp), s[1] + ', feels ' + deg(w.feels)) + reading('Today', deg(w.hi) + '<span class="hi-reading__unit">/ ' + deg(w.lo) + '</span>', w.rain != null ? w.rain + '% chance of rain' : '') + '</div>' : '<div class="door__weather"></div>')
-      + '<div class="door__voice">' + voiceHint(CAR && CAR.linked ? 'start the car' : 'lights off') + '</div></section>'
+      + '<div class="door__voice">' + voiceHint(CAR && CAR.linked ? 'start the car' : lights().length ? 'lights off' : 'set a timer for ten minutes') + '</div></section>'
       + '<section class="hi-card door__day">' + (showAg ? '<div class="door__head"><p class="hi-caption">Today</p>' + headLink('week', rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked', 'Week') + '</div>'
       + '<div class="door__list">' + (rows.length ? shownRows.map(agendaRow).join('') + (more > 0 ? '<p class="door__more">' + more + ' more later</p>' : '') : '<p class="door__quiet">No shift and no plans today.</p>') + '</div>' : '')
       + (need.length ? '<div class="door__head"><p class="hi-caption">Needs you</p>' + headLink('inbox', need.length > needShown.length ? needShown.length + ' of ' + need.length : String(need.length), 'Inbox') + '</div><div class="door__list">' + needShown.map(inboxRow).join('') + '</div>' : '')
@@ -308,12 +308,12 @@
     var gone = bulbs().filter(function(x){ return x.gone; });
     var auto = DEV && DEV.away;
     return '<div class="room">' + nav(true)
-      + '<section class="room__side"><p class="hi-caption">' + esc(dayCaption(true)) + '</p><h1 class="room__title">Room</h1><p class="room__sub">' + esc(sub) + '</p>'
+      + '<section class="room__side' + (hasHome() && b.length && auto && auto.hasPhone ? ' room__side--full' : '') + '"><p class="hi-caption">' + esc(dayCaption(true)) + '</p><h1 class="room__title">Room</h1><p class="room__sub">' + esc(sub) + '</p>'
       + '<p class="hi-caption">Scenes</p>' + scene('goodnight', 'moon-stars', 'Goodnight', hasHome() ? 'Everything off, screen dims' : 'The screen dims to the clock')
       + (hasHome() ? (b.length ? scene('bright', 'sun', 'Lights on', 'Every light at full') + scene('relax', 'lamp', 'Relax', 'Warm and low, 30%') : '')
         + (away() ? scene('home', 'house-line', 'I’m home', 'Away since ' + (auto.since ? H.fmtTime(H.hhmm(new Date(auto.since).getHours() * 60 + new Date(auto.since).getMinutes())) : 'earlier'), true) : scene('out', 'person-simple-walk', 'Heading out', 'Lights and TV off'))
-        + (auto && auto.hasPhone ? '<div class="hi-setting room__away"><span>Off when I leave<span class="hi-setting__note">Everything turns off once ' + esc(auto.phone || 'your phone') + ' is out of the house</span></span><button class="hi-switch" role="switch" aria-checked="' + !!auto.auto + '" aria-label="Turn everything off when I leave" data-awayauto></button></div>' : '') : '')
-      + '<div class="room__voice">' + voiceHint('lights off') + btn('quiet', 'Set up lights and devices', 'data-act="set" data-v="lights"', 'sliders-horizontal', true) + '</div></section>'
+        + (auto && auto.hasPhone ? '<div class="hi-setting room__away"><span>Off when I leave<span class="hi-setting__note">When ' + esc(auto.phone || 'your phone') + ' leaves the house</span></span><button class="hi-switch" role="switch" aria-checked="' + !!auto.auto + '" aria-label="Turn everything off when I leave" data-awayauto></button></div>' : '') : '')
+      + '<div class="room__voice">' + voiceHint(b.length ? 'lights off' : 'goodnight') + btn('quiet', 'Set up lights and devices', 'data-act="set" data-v="lights"', 'sliders-horizontal', true) + '</div></section>'
       + (hasHome() ? '<section class="room__tiles' + (b.length > 4 ? ' room__tiles--many' : '') + '">' + tiles + '</section>'
         + '<section class="room__panel">' + (on.length || (LIGHTS && LIGHTS.sleep) ? '<div class="hi-card room__card"><div class="room__cardhead"><p class="hi-caption">Brightness</p>' + btn('quiet', 'Colour and timer', 'data-act="sheet" data-v="lightc"', 'lightbulb', true) + '</div>' + on.slice(0, 3).map(function(x){ return slider(x); }).join('') + sleepLine() + '</div>' : '')
         + tvCard('room')
@@ -656,7 +656,7 @@
     if (company()) return pageFrame('Money details', '', '', '<section class="hi-card">' + empty('eye-slash', '', 'Hidden while you have company', 'Money comes back tomorrow.') + '</section>');
     var br = budgetRows(), over = 0;
     var meters = br.map(function(r){
-      var m = /\$(\d[\d,]*(?:\.\d+)?) of \$(\d[\d,]*(?:\.\d+)?)/.exec(r.note), used = m ? +m[1].replace(/,/g, '') : 0, of = m ? +m[2].replace(/,/g, '') : 0, isOver = /OVER/i.test(r.note) || (of && used > of);
+      var m = /\$(\d+(?:,\d{3})*(?:\.\d+)?) of \$(\d+(?:,\d{3})*(?:\.\d+)?)/.exec(r.note), used = m ? +m[1].replace(/,/g, '') : 0, of = m ? +m[2].replace(/,/g, '') : 0, isOver = /OVER/i.test(r.note) || (of && used > of);
       if (isOver) over++;
       var amt = m ? (isOver ? 'Over by ' + H.money(used - of) + ' · ' : '') + '$' + m[1] + ' of $' + m[2] : r.note;
       return meter(r.name, money(amt), of ? used / of * 100 : 0, isOver ? 'alert' : /nearly/i.test(r.note) ? 'glow' : '');

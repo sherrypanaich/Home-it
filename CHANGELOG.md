@@ -1,5 +1,17 @@
 # What's new in Home it
 
+## v2.1.3 · Draft, not released yet
+
+**Small things that were off, tidied.** Found by going through every screen on the bedroom display and on the phone.
+
+### Fixed
+- **Room on the bedroom screen.** With every scene and "Off when I leave" showing, the left column ran off the bottom: the switch touched the voice hint and "Set up lights and devices" was cut off. Everything fits now.
+- **Choices that ran into each other on the phone.** "Once, Every week, Every month, Every year" on Add an event overlapped, and "Wake-up light" spilled out of its button. Each choice now gets the room its words need and wraps to two lines before it collides.
+- **Wake-up light and timers on the phone.** The form was wider than its card, so the time box, the stepper and Save were cut off at the right edge.
+- **Week on the phone.** "32 hours this week" was squeezed into a thin column beside its buttons. The buttons sit under the words now.
+- **Budgets in Money details.** Amounts read "$212 of $400," with a stray comma at the end.
+- **Voice hint with no lights.** The hint said "lights off" in a home with no lights. It now suggests something that works: a timer on Today, "goodnight" in Room.
+
 ## v2.1.2 · December 3, 2026
 
 ### New
