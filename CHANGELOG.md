@@ -1,5 +1,10 @@
 # What's new in Home it
 
+## v2.1.2 · December 3, 2026
+
+### New
+- **Passenger seat, only when they're home.** Starting the car has always warmed the driver's seat only. In Settings, Car you can now add a passenger's phone: when that phone is on the home Wi-Fi as you press Start, their seat warms (or cools) like yours. When it isn't, only your seat does. The back seats are never switched on.
+
 ## v2.1.1 · December 3, 2026
 
 ### Improved

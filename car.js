@@ -6,7 +6,7 @@ const path = require('path');
 const BL = require('./bluelink');
 const CP = require('./carplan');
 
-module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, settingsOf }) {
+module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, settingsOf, macNear = async () => false }) {
   const FILE = path.join(DATA_DIR, 'car.json');
   let all = {};
   try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
@@ -29,7 +29,7 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
     const run = runs.get(uid);
     if (run && run.state === 'on' && run.until < Date.now()) { run.state = 'off'; run.msg = 'The car has turned itself off.'; }
     return { linked: !!(a && a.car && a.pin), car: a?.car ? { name: a.car.name, model: a.car.model, year: a.car.year, fuel: a.car.fuel } : null,
-      email: a ? mask(a.email) : '', log: (a?.log || []).slice(0, 10), needPin: !!(a && a.car && !a.pin), prefs, plan: CP.plan(wx, prefs),
+      email: a ? mask(a.email) : '', passenger: a?.passenger?.mac ? { name: a.passenger.name, mac: a.passenger.mac } : null, log: (a?.log || []).slice(0, 10), needPin: !!(a && a.car && !a.pin), prefs, plan: CP.plan(wx, prefs),
       weather: wx && wx.ok ? { temp: wx.temp, feels: wx.feels, code: wx.code, stale: !!wx.stale } : null,
       run: run ? { state: run.state, at: run.at, until: run.until, msg: run.msg, plan: run.plan } : null,
       status: stats.get(uid)?.data ? { ...stats.get(uid).data, at: stats.get(uid).at } : null, lock: locks.get(uid) || null,
@@ -130,6 +130,18 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
         return reply(res, uid, 'Saved'), true;
       }
 
+      // The passenger's phone: when it is on the home Wi-Fi at start time, their seat is warmed (or cooled) like the driver's.
+      // Without one, or when it isn't home, only the driver's seat is. The back seats are never touched.
+      if (p === '/api/car/passenger') {
+        if (!all[uid]) return fail(res, new Error('Add the car first.')), true;
+        const mac = String(b.mac || '').trim().toLowerCase().replace(/-/g, ':');
+        if (mac && !/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) return fail(res, new Error('A Wi-Fi address looks like 3a:1f:9c:22:7b:e0.')), true;
+        const name = String(b.name || '').trim().slice(0, 30) || 'Passenger';
+        if (mac) all[uid].passenger = { mac, name }; else delete all[uid].passenger;
+        save(); changed(uid);
+        return reply(res, uid, mac ? 'Saved. ' + name + '’s seat warms when their phone is home.' : 'Passenger removed. Only your seat warms.'), true;
+      }
+
       const acct = all[uid];
       if (!acct?.car) return fail(res, new Error('Add the car first.')), true;
       if (!acct.pin) return fail(res, new Error('Add the car again with the right PIN.')), true;
@@ -141,10 +153,13 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
         if (hour >= PER_HOUR) return fail(res, new Error('That’s ' + PER_HOUR + ' starts in the last hour, the most Home it allows. Bluelink allows only a few a day.'), 429), true;
         const base = CP.plan(await weatherFor(settingsOf(uid)), acct.prefs);
         const plan = CP.tidy(b, base);
+        const seatCode = CP.SEAT[plan.seats] || 0;
+        plan.passenger = !!(seatCode && acct.passenger?.mac && await macNear(acct.passenger.mac));
+        if (plan.passenger) plan.passengerName = acct.passenger.name;
         const next = { state: 'sending', at: Date.now(), plan, msg: 'Asking the car to start…' };
         runs.set(uid, next); changed(uid);
         try {
-          const tx = await BL.start(acct, { ...plan, seatCode: CP.SEAT[plan.seats] || 0 });
+          const tx = await BL.start(acct, { ...plan, seatCode, passengerCode: plan.passenger ? seatCode : 0 });
           save();
           acct.log = [{ at: Date.now(), minutes: plan.minutes, temp: plan.temp, from: b.from === 'phone' ? 'phone' : 'big screen' }, ...(acct.log || [])].slice(0, 30);
           save();

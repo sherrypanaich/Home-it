@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.1.1';
+const VERSION = '2.1.2';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -318,7 +318,7 @@ async function openApp(uid, a, req, { signedOut = false } = {}) {
 }
 
 // ---------- the car (car.js): Bluelink sign-in stays in data/car.json ----------
-const car = require('./car')({ DATA_DIR, readBody, send, changed, weatherFor: set => weatherFor(set), settingsOf: uid => stateOf(uid).settings });
+const car = require('./car')({ DATA_DIR, readBody, send, changed, weatherFor: set => weatherFor(set), settingsOf: uid => stateOf(uid).settings, macNear: mac => devices.macNear(mac) });
 
 // ---------- lights, TV, PS5 and Away mode (lights.js, devices.js) ----------
 const lights = require('./lights')({ DATA_DIR, readBody, send, changed });

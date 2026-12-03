@@ -59,12 +59,12 @@
       wheel: o.wheel == null ? base.wheel : !!o.wheel, seats, cool: !!base.cool };
   }
 
-  // one line a person can read: "6 min · 26° · defrost · heated wheel · seats medium"
+  // one line a person can read: "6 min · 26° · defrost · heated wheel · your seat medium"
   function words(r) {
     const a = [r.minutes + ' min', r.temp + '°'];
     if (r.defrost) a.push('defrost');
     if (r.wheel) a.push('heated wheel');
-    if (r.seats !== 'off') a.push('seats ' + r.seats);
+    if (r.seats !== 'off') a.push((r.passenger ? 'both front seats ' : 'your seat ') + r.seats);
     return a.join(' · ');
   }
 

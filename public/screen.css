@@ -287,3 +287,8 @@ button.hi-agenda { width: 100%; border: 0; background: none; color: inherit; fon
 
 /* Used by touch: no mouse arrow until a mouse moves */
 html.is-touch, html.is-touch * { cursor: none !important; }
+
+.set__col { display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; overflow-y: auto; }
+.set__col > * { flex: none; }
+.set__form { display: grid; gap: var(--space-2); }
+.set__form .hi-btn { justify-self: start; }

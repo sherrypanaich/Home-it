@@ -732,9 +732,13 @@
     var c1 = card('What your car has', '', setting('Heated seats', '', swHtml(p.seats, 'The car has heated seats', 'data-act="cpref" data-k="seats"')) + setting('Heated wheel', '', swHtml(p.wheel, 'The car has a heated wheel', 'data-act="cpref" data-k="wheel"')) + setting('Cooled seats', '', swHtml(p.vented, 'The car has cooled seats', 'data-act="cpref" data-k="vented"'))
       + '<div class="hi-field"><span class="hi-field__label">Warmth, compared with what the weather picks</span>' + segHtml('cwarm', [['-2', 'Cooler'], ['0', 'Normal'], ['2', 'Warmer']], String(p.warmer || 0), 'Warmth') + '</div>'
       + '<div class="hi-field"><span class="hi-field__label">Run time, compared with what the weather picks</span>' + segHtml('cextra', [['-1', 'Shorter'], ['0', 'Normal'], ['1', 'Longer']], String(p.extra || 0), 'Run time') + '</div>');
+    var ps = CAR.passenger;
+    var c3 = card('Passenger seat', '', '<p class="pg__quiet">' + esc(ps ? 'When ' + ps.name + '’s phone is on the home Wi-Fi, their seat warms with yours. Otherwise only your seat does. The back seats stay off.' : 'Only your seat warms. Add someone’s phone and their seat warms too, but only when that phone is on the home Wi-Fi. The back seats stay off.') + '</p>'
+      + '<form class="set__form" data-act-form="cpass">' + input('cpname', 'Name', fv('cpname', ps ? ps.name : ''), 'maxlength="30"') + input('cpmac', 'Phone’s Wi-Fi address', fv('cpmac', ps ? ps.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
+      + (ps ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'Remove ' + ps.name, 'data-act="cpassoff"', 'trash') + '</div>' : ''));
     var c2 = card('Account', '', ready(true, [c.year, c.name, c.model].filter(Boolean).join(' '), 'Signed in to Bluelink as ' + (CAR.email || 'you') + '. The sign-in stays on this laptop.')
       + '<div class="hi-card__foot">' + btn(armed('cforget') ? 'danger hi-btn--block' : 'quiet hi-btn--block', armed('cforget') ? 'Tap again to remove the car' : 'Remove the car', 'data-act="cforget"', 'trash') + '</div>');
-    return cols('1fr 1fr', c1 + c2);
+    return cols('1fr 1fr', c1 + '<div class="set__col">' + c3 + c2 + '</div>');
   }
   function setVoice(){
     var look = S.settings.look, wake = S.settings.wake || 'oye';
@@ -908,7 +912,7 @@
         + setting('Front defrost', '', swHtml(v('defrost'), 'Front defrost', 'data-act="f" data-k="c_defrost" data-v="' + !v('defrost') + '"'))
         + setting('Rear window', '', swHtml(v('rear'), 'Rear window', 'data-act="f" data-k="c_rear" data-v="' + !v('rear') + '"'))
         + (p.wheel ? setting('Heated wheel', '', swHtml(v('wheel'), 'Heated wheel', 'data-act="f" data-k="c_wheel" data-v="' + !v('wheel') + '"')) : '') + '</div>'
-        + (p.seats || p.vented ? '<div class="hi-field"><span class="hi-field__label">Seats</span>' + chipsHtml('c_seats', [['off', 'Off']].concat(p.seats ? [['low', 'Warm'], ['high', 'Hot']] : []).concat(p.vented ? [['medium cool', 'Cool']] : []), v('seats') || 'off', 'Seats') + '</div>' : ''),
+        + (p.seats || p.vented ? '<div class="hi-field"><span class="hi-field__label">' + (CAR.passenger ? 'Front seats (' + esc(CAR.passenger.name) + '’s only when their phone is home)' : 'Your seat') + '</span>' + chipsHtml('c_seats', [['off', 'Off']].concat(p.seats ? [['low', 'Warm'], ['high', 'Hot']] : []).concat(p.vented ? [['medium cool', 'Cool']] : []), v('seats') || 'off', 'Seats') + '</div>' : ''),
         btn('secondary', 'Cancel', 'data-close') + btn('primary', 'Start car', 'data-act="cstart"', 'car-profile'));
     }
     if (sh === 'lightc'){
@@ -1042,6 +1046,7 @@
       busy('car', function(){ return post('api/car/start', b).then(refreshCar); });
     },
     cpref: function(t, d){ var p = CAR && CAR.prefs || {}, b = {}; b[d.k] = !p[d.k]; post('api/car/prefs', b).then(refreshCar, oops); },
+    cpassoff: function(){ ui.f.cpname = undefined; ui.f.cpmac = undefined; post('api/car/passenger', { mac: '' }).then(refreshCar, oops); },
     cforget: function(){ if (!armed('cforget')) return arm('cforget'); ui.arm = ''; post('api/car/forget', {}).then(refreshCar, oops); },
     // lights
     stog: function(t, d){ post('api/lights/schedule-toggle', { id: d.v }).then(loadLights, oops); },
@@ -1177,6 +1182,7 @@
     }
     if (f.dataset.actForm === 'city'){ var c = String(fv('city', '')).trim(); if (!c) return; return post('api/city', { city: c }).then(function(j){ if (j && j.state) take(j); WX = null; loadWeather(); }, oops); }
     if (f.dataset.actForm === 'ibadd'){ var it = String(fv('ibt', '')).trim(); if (!it) return; ui.f.ibt = ''; return op('inbox.add', { t: it, kind: 'todo', from: '' }); }
+    if (f.dataset.actForm === 'cpass') return post('api/car/passenger', { name: fv('cpname', CAR && CAR.passenger ? CAR.passenger.name : ''), mac: fv('cpmac', CAR && CAR.passenger ? CAR.passenger.mac : '') }).then(function(j){ ui.f.cpname = undefined; ui.f.cpmac = undefined; if (j && j.msg) toast(j.msg); refreshCar(); }, oops);
     if (f.dataset.actForm === 'mac') return post('api/away/settings', { mac: fv('mac', ''), phone: 'your phone' }).then(function(){ ui.f.mac = ''; loadDevices(); }, oops);
     if (f.dataset.form === 'todo'){
       var tt = String(fv('t', '')).trim(); if (!tt) return;
