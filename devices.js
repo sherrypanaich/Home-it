@@ -136,6 +136,20 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
   }
   const timer = setInterval(watch, +process.env.AWAY_EVERY_MS || 60e3); timer.unref && timer.unref();
 
+  // Is the person's phone on the home Wi-Fi right now? The bedroom screen asks before it unlocks or starts the car,
+  // or opens a money app signed in, so a screen left on can't be used while you're out.
+  // Seen by the Away mode watcher in the last 3 minutes counts; otherwise one fresh look (a few seconds).
+  // No phone saved yet counts as not nearby: set it once in Away mode ("This is my phone").
+  async function phoneNear(uid) {
+    const a = mine(uid).away;
+    if (!a.mac) return { near: false, why: 'Save your phone in Away mode first (open Home it on your phone and tap This is my phone).' };
+    if (a.auto && a.seen && Date.now() - a.seen < 3 * 60e3) return { near: true };
+    await knock(); if (!NB) await new Promise(r => setTimeout(r, +process.env.NEAR_SETTLE_MS || 3000));
+    const here = (await readNeigh()).some(x => x.mac === a.mac && HERE.has(x.state));
+    if (here) { a.seen = Date.now(); save(); return { near: true }; }
+    return { near: false, why: `Your phone (${a.phone || 'phone'}) isn’t on the home Wi-Fi right now. Wake it up and try again.` };
+  }
+
   async function handle(req, res, uid, p, m) {
     if (!/^\/api\/(devices|tv|ps5|away)(\/|$)/.test(p)) return false;
     const reply = async msg => send(res, 200, { ok: true, msg, ...(await view(uid)) });
@@ -179,5 +193,5 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
     return false;
   }
 
-  return { handle, view, tvDo, psDo, goAway, comeHome, watch, findAll, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
+  return { handle, view, tvDo, psDo, goAway, comeHome, watch, findAll, phoneNear, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
 };

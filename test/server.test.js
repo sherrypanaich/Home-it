@@ -283,3 +283,39 @@ test('the app says it is up, and the day’s backup also lands in the second fol
   assert.deepEqual(fs.readdirSync(path.join(DATA, 'copy')), fs.readdirSync(path.join(DATA, 'backups')));
 });
 
+test('another website can’t make a signed-in browser change things', async () => {
+  const post = (origin, extra = {}) => fetch(BASE + '/api/op', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin, ...extra }, body: JSON.stringify({ op: 'todo.add', args: { t: 'From elsewhere' } }) });
+  assert.equal((await post('https://evil.example')).status, 403);
+  assert.equal((await post('https://split.budgetit.ca')).status, 403);   // a sibling address on the same domain too
+  assert.equal((await post('null')).status, 403);
+  assert.equal((await post(BASE)).status, 200);                          // Home it's own page
+  assert.equal((await post('https://home.example', { 'X-Forwarded-Host': 'home.example', 'X-Forwarded-For': '203.0.113.5' })).status, 200);   // through the tunnel
+});
+
+test('only the screen on the Home it computer can become the bedroom screen', async () => {
+  const r = await fetch(BASE + '/api/kiosk', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-Forwarded-For': '203.0.113.5' }, body: JSON.stringify({ on: true }) });
+  assert.equal(r.status, 403);
+  assert.equal((await call('/api/state')).json.me.kiosk, false);
+});
+
+test('one address can’t fill the list of assistants', async () => {
+  const reg = () => fetch(BASE + '/oauth/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.7' }, body: JSON.stringify({ client_name: 'Flood', redirect_uris: ['https://assistant.example/cb'] }) });
+  for (let i = 0; i < 20; i++) assert.equal((await reg()).status, 201);
+  assert.equal((await reg()).status, 429);
+  const other = await fetch(BASE + '/oauth/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.8' }, body: JSON.stringify({ client_name: 'Fine', redirect_uris: ['https://assistant.example/cb'] }) });
+  assert.equal(other.status, 201);
+  const bad = await fetch(BASE + '/oauth/authorize?client_id=__proto__&redirect_uri=x', { redirect: 'manual' });
+  assert.equal(bad.status, 400);
+});
+
+test('the bedroom screen needs your phone home to start or unlock the car', async () => {
+  assert.equal((await call('/api/kiosk', { on: true })).json.me.kiosk, true);   // straight from this computer
+  const start = await call('/api/car/start', {});
+  assert.equal(start.status, 403); assert.match(start.json.error, /Save your phone/);
+  const unlock = await call('/api/car/lock', { on: false });
+  assert.equal(unlock.status, 403);
+  const lock = await call('/api/car/lock', { on: true });
+  assert.notEqual(lock.status, 403, 'locking always works');
+  assert.equal((await call('/api/kiosk', { on: false })).json.me.kiosk, false);
+  assert.notEqual((await call('/api/car/start', {})).status, 403, 'other screens aren’t asked');
+});

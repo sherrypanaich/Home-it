@@ -16,6 +16,9 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ACCESS_DAYS = 30, REFRESH_DAYS = 365;
+// Assistants register themselves (/oauth/register). So nobody can fill the list and keep new ones out: apps that never got as
+// far as someone signing in go after a day, the oldest unused ones make room when it's full, and one address gets 20 an hour.
+const MAX_CLIENTS = 500, REG_PER_HOUR = 20, UNUSED_CLIENT_HOURS = 24;
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const rand = (n = 32) => crypto.randomBytes(n).toString('base64url');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -36,7 +39,19 @@ module.exports = function makeMcp(h) {
     const now = Date.now();
     for (const [k, c] of Object.entries(store.codes)) if (c.exp < now) delete store.codes[k];
     for (const [k, t] of Object.entries(store.tokens)) if (t.exp && t.exp < now) delete store.tokens[k];
+    const live = inUse();
+    for (const [id, c] of Object.entries(store.clients)) if (!live.has(id) && now - (c.used || c.at || 0) > UNUSED_CLIENT_HOURS * 3600e3) delete store.clients[id];
   };
+  const inUse = () => new Set([...Object.values(store.tokens), ...Object.values(store.codes)].map(t => t.client).filter(Boolean));
+  // The list of apps is full: make room by dropping the oldest ones nobody is connected through.
+  const makeRoom = () => {
+    const live = inUse();
+    const spare = Object.entries(store.clients).filter(([id]) => !live.has(id)).sort((a, b) => (a[1].used || a[1].at || 0) - (b[1].used || b[1].at || 0));
+    while (Object.keys(store.clients).length >= MAX_CLIENTS && spare.length) delete store.clients[spare.shift()[0]];
+    return Object.keys(store.clients).length < MAX_CLIENTS;
+  };
+  const clientOf = id => typeof id === 'string' && Object.hasOwn(store.clients, id) ? store.clients[id] : null;
+  const regHits = new Map();   // address -> times it registered an app in the last hour
 
   // This app's public address, e.g. https://old-laptop.tail1234.ts.net. Set PUBLIC_URL if it comes out wrong.
   const base = req => {
@@ -130,7 +145,13 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       const m = await readForm(req);
       const uris = Array.isArray(m.redirect_uris) ? m.redirect_uris.map(String) : [];
       if (!uris.length || uris.length > 10 || !uris.every(okRedirect)) return json(res, 400, { error: 'invalid_redirect_uri' });
-      if (Object.keys(store.clients).length > 500) return json(res, 400, { error: 'invalid_client_metadata', error_description: 'too many clients' });
+      const ip = h.clientIp ? h.clientIp(req) : req.socket.remoteAddress, hour = Date.now() - 3600e3;
+      const hits = (regHits.get(ip) || []).filter(t => t > hour);
+      if (hits.length >= REG_PER_HOUR) return json(res, 429, { error: 'slow_down', error_description: 'too many registrations from this address, try again in an hour' }, { 'Retry-After': '3600' });
+      hits.push(Date.now()); regHits.set(ip, hits);
+      if (regHits.size > 5000) for (const [k, v] of regHits) if (!v.some(t => t > hour)) regHits.delete(k);
+      tidy();
+      if (!makeRoom()) return json(res, 503, { error: 'temporarily_unavailable', error_description: 'too many connected apps' });
       const id = 'c_' + rand(12), method = ['client_secret_post', 'client_secret_basic'].includes(m.token_endpoint_auth_method) ? m.token_endpoint_auth_method : 'none';
       const secret = method === 'none' ? null : rand();
       store.clients[id] = { name: String(m.client_name || '').slice(0, 60), redirect_uris: uris, secret: secret && sha(secret), at: Date.now() };
@@ -140,7 +161,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
     }
     if (p === '/oauth/authorize') {
       const q = req.method === 'POST' ? await readForm(req) : Object.fromEntries(url.searchParams);
-      const c = store.clients[q.client_id];
+      const c = clientOf(q.client_id);
       if (!c) return page(res, 400, `<div class="box"><h1>Unknown app</h1><p>Try connecting Home it from your assistant again.</p></div>`);
       if (!c.redirect_uris.includes(q.redirect_uri)) return page(res, 400, `<div class="box"><h1>That link doesn’t match</h1><p>Try connecting again from your assistant.</p></div>`);
       const back = params => { const u = new URL(q.redirect_uri); for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v); res.writeHead(302, { Location: u.toString(), 'Cache-Control': 'no-store' }); res.end(); };
@@ -155,6 +176,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         const wait2 = h.tooManyTries(req, uid); if (wait2) return authorizeForm(res, q, c.name, wait2);
         if (!h.checkCode(uid, q.code)) { h.noteMiss(req, uid); return authorizeForm(res, q, c.name, 'Enter the 6-digit code from your authenticator app.'); }
       }
+      c.used = Date.now();   // someone signed in through it, so the tidy-up below keeps it
       tidy();
       const code = rand();
       store.codes[sha(code)] = { uid, client: q.client_id, redirect_uri: q.redirect_uri, challenge: q.code_challenge, exp: Date.now() + 10 * 60e3 };
@@ -165,7 +187,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       const m = await readForm(req);
       const basic = /^Basic\s+(\S+)/i.exec(req.headers.authorization || '');
       if (basic) { const [i, s] = Buffer.from(basic[1], 'base64').toString().split(':').map(decodeURIComponent); m.client_id = m.client_id || i; m.client_secret = m.client_secret || s; }
-      const c = store.clients[m.client_id];
+      const c = clientOf(m.client_id);
       if (!c || (c.secret && sha(m.client_secret || '') !== c.secret)) return json(res, 401, { error: 'invalid_client' });
       let uid;
       if (m.grant_type === 'authorization_code') {

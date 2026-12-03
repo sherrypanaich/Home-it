@@ -20,6 +20,14 @@
 - **More**: quick links to every page, hide amounts, Company, Settings, and a link to the classic screen.
 - Kinder loading and offline notices, and every remove asks for a second tap.
 
+### Security
+- Other websites can't make a signed-in browser change anything in Home it.
+- One address can't fill the list of connected assistants.
+- Only the screen on the Home it laptop can become the bedroom screen, and from the bedroom screen the car starts or unlocks, and the money apps open signed in, only while your phone is home. Locking and stopping the car always work.
+
+### Fixed
+- Adding your car shows the code step again (from v1.5.2).
+
 ### Still on the classic screen for now
 - Light colours, TV apps and inputs. Open them under More, or at `/classic` (`/classic-phone` on a phone).
 - Alarms, the night check, sleep sounds and the server page from the design system aren't built yet; they need new parts on the laptop first.
