@@ -104,6 +104,26 @@ test('everything else', () => {
   assert.equal(say('oye show me the inbox').page, 'inbox');
   assert.equal(say('oye yes').kind, 'yes');
   assert.equal(say('oye blah blah').kind, 'unknown');
+  // times and amounts are heard whole
+  assert.equal(say('oye timer one hour thirty minutes').min, 90);
+  assert.equal(say('oye set a timer for an hour and a half').min, 90);
+  assert.equal(say('oye lights off in one hour and fifteen minutes').minutes, 75);
+  assert.deepEqual([say('oye set an alarm for 630').at.h, say('oye set an alarm for 630').at.m], [6, 30]);
+  let rm = say('oye remind me tomorrow at 9 to call the bank'); assert.deepEqual([rm.t, rm.at.h, rm.tomorrow], ['call the bank', 9, true]);
+  rm = say('oye remind me in one hour and thirty minutes to check the oven'); assert.deepEqual([rm.t, rm.inMin], ['check the oven', 90]);
+  // lights: a number said last is the brightness, "close" is off, and a mode that isn't a scene isn't "everything on"
+  assert.deepEqual(say('oye lights 30').want, { dimming: 30 });
+  assert.deepEqual(say('oye bedroom lights 50'), { heard: 'bedroom lights 50', kind: 'lights', target: 'room:Bedroom', want: { dimming: 50 } });
+  assert.deepEqual(C.parse('turn on light 2', { lights: [{ mac: 'x2', name: 'Light 2' }] }).want, { on: true }, 'the 2 is the light’s name');
+  assert.deepEqual(say('oye close the lights').want, { on: false });
+  assert.deepEqual(say('oye tv time').want, { scene: 18 });
+  assert.equal(say('oye sleep mode').kind, 'unknown');
+  assert.equal(say('oye show the lights').page, 'lights');
+  // questions about work that start with "what time"
+  assert.equal(say('oye what time do i work').what, 'nextshift');
+  assert.equal(say('oye what time do i have to leave').what, 'leave');
+  assert.equal(say('oye what time is it').what, 'time');
+  assert.equal(say('oye whats on my list').list, 'today');
   assert.ok(C.vocab(ctx).includes('groceries') && C.vocab(ctx).includes('desk'));
 });
 
@@ -170,6 +190,25 @@ test('schedules run at their minute, once', async () => {
   b1.st.state = false; L2.runSchedules(); await new Promise(r => setTimeout(r, 200));
   assert.equal(b1.st.state, false, 'runs once a minute');
   L.stop(); L2.stop();
+});
+
+test('turning the lights off ends a wake-up light, so they don’t come back on', async () => {
+  process.env.FADE_STEP_MS = '40';
+  const L = require('../lights')({ DATA_DIR: DATA, readBody: null, send: null, changed: () => {} });
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  try {
+    await L.find('u1', true);
+    L.fade('u1', 'all', 15); await wait(60);
+    assert.equal(b1.st.state, true, 'the wake-up light is coming on');
+    await L.apply('u1', 'all', { on: false }); await wait(160);
+    assert.equal(b1.st.state, false, 'off stays off (the wake-up used to turn them back on)');
+    // another light is none of the wake-up's business: it carries on
+    L.fade('u1', 'mac:a8bb50000001', 15); await wait(60);
+    await L.apply('u1', 'mac:a8bb50000002', { on: false }); b1.st.state = false; await wait(160);
+    assert.equal(b1.st.state, true, 'still waking');
+    await L.apply('u1', 'mac:a8bb50000001', L.want({ on: true, dimming: 40 })); b1.st.state = false; await wait(160);
+    assert.equal(b1.st.state, false, 'setting that light yourself ends it too');
+  } finally { delete process.env.FADE_STEP_MS; L.stop(); }
 });
 
 test('TV: Allow token kept, on from standby, off, volume, apps, PS5 through HDMI, away mode', async () => {
@@ -273,6 +312,55 @@ test('phone nearby: none saved, gone, back, seen recently by Away mode', async (
   nb = [{ ip: '192.168.1.30', mac: 'aa:bb:cc:dd:ee:ff', state: 'REACHABLE' }];
   assert.equal((await D2.phoneNear('u9')).near, true);
   D.stop(); D2.stop(); fs.rmSync(DIR, { recursive: true, force: true });
+});
+
+test('phone nearby: only a real answer counts, not an address the laptop is still asking', async () => {
+  const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-near2-')), mac = 'aa:bb:cc:dd:ee:ff';
+  const make = auto => {
+    fs.writeFileSync(path.join(DIR, 'devices.json'), JSON.stringify({ u9: { away: { auto, after: 15, mac, phone: 'Pixel', state: 'home', since: 0, seen: 0, log: [] } } }));
+    const o = { seq: [], i: 0 };   // what the network says, look after look
+    o.D = require('../devices')({ DATA_DIR: DIR, readBody: null, send: null, changed: () => {}, lights: null, neighbours: async () => { const st = o.seq[Math.min(o.i++, o.seq.length - 1)]; return st ? [{ ip: '192.168.1.30', mac, state: st }] : []; } });
+    o.near = async seq => { o.seq = seq; o.i = 0; return (await o.D.phoneNear('u9')).near; };
+    return o;
+  };
+  const a = make(false);
+  assert.equal(await a.near(['DELAY', 'PROBE', 'REACHABLE']), true, 'asked, and it answered');
+  assert.equal(await a.near(['DELAY', 'PROBE', 'FAILED']), false, 'asked, and nothing answered: the phone left a while ago');
+  assert.equal(await a.near(['DELAY']), false, 'still being asked when the wait ran out');
+  a.seq = ['PROBE', 'PROBE', null]; a.i = 0;
+  assert.equal(await a.D.macNear(mac), false, 'the passenger’s phone gets the same check');
+  a.D.stop();
+  // Away mode's own look is gentler (a sleeping phone can be slow), but what it saw only counts for the car when the phone really answered
+  const b = make(true);
+  b.seq = ['PROBE']; b.i = 0; await b.D.watch();
+  assert.ok((await b.D.view('u9')).away.seen > 0, 'Away mode gives it the benefit of the doubt');
+  assert.equal(await b.near(['STALE']), false, 'the car check doesn’t');
+  b.seq = ['REACHABLE']; b.i = 0; await b.D.watch();
+  assert.equal(await b.near(['STALE']), true, 'it answered a moment ago');
+  b.D.stop(); fs.rmSync(DIR, { recursive: true, force: true });
+});
+
+test('“Heading out” stays away while the phone is still here, and welcomes you back after it has left', async () => {
+  const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-hold-')), mac = '3a:1f:9c:22:7b:e0', here = [{ ip: '192.168.1.20', mac, state: 'REACHABLE' }];
+  fs.writeFileSync(path.join(DIR, 'devices.json'), JSON.stringify({ u1: { away: { auto: true, after: 15, mac, phone: 'iPhone', welcome: true, state: 'home', since: Date.now() - 3600e3, seen: Date.now(), log: [] } } }));
+  process.env.AWAY_GONE_MS = '0';
+  let nb = here;
+  const D = require('../devices')({ DATA_DIR: DIR, readBody: null, send: null, changed: () => {}, lights: null, neighbours: async () => nb });
+  const state = async () => (await D.view('u1')).away.state, wait = ms => new Promise(r => setTimeout(r, ms));
+  try {
+    assert.match(await D.goAway('u1', 'button'), /^Away/);
+    await D.watch(); await D.watch();
+    assert.equal(await state(), 'away', 'the phone in your pocket doesn’t undo it (it used to, within a minute)');
+    nb = []; await wait(5); await D.watch();
+    assert.equal(await state(), 'away');
+    nb = here; await D.watch();
+    assert.equal(await state(), 'home', 'the phone left and came back: welcome home');
+    // changed your mind without leaving: saying or pressing "I'm home" still works
+    await D.goAway('u1', 'voice'); await D.watch();
+    assert.equal(await state(), 'away');
+    assert.match(await D.comeHome('u1', 'voice'), /Welcome home/);
+    assert.equal(await state(), 'home');
+  } finally { delete process.env.AWAY_GONE_MS; D.stop(); fs.rmSync(DIR, { recursive: true, force: true }); }
 });
 
 test('lights: every address on the home network is asked by itself too', () => {

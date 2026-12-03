@@ -1,5 +1,43 @@
 # What's new in Home it
 
+## v2.4.1 · December 3, 2026
+
+**A bug-fix release.** Every part of Home it was read through and every screen opened, looking for things that were quietly wrong: the car, the voice, Away mode, the lights and the bedroom screen. Nothing new to learn; things now do what they say.
+
+### Fixed
+**The car**
+- **"Jar, lock the car" and "Jar, turn the car off" really do it.** Since the new design, Home it answered "Locking the car" or "Turning the car off" and then nothing reached the car: it stayed unlocked, or kept running. Both are now sent to the car the moment they are said, and show in the car's history as "by voice".
+- **"Don't start the car" no longer asks to start it.** Neither do "cancel the car start" or "never mind the car". A question such as "is the car on?" or "how much gas is in the car?" opens the Car page instead of asking "Start the car?".
+- **Starting by voice always ends with your finger.** "Jar, start the car" brings up the Start button (waking the night clock if it has to), a clear "yes" gets it ready, and your tap starts the car. When the always-on listener wasn't running, a spoken "yes" at the right moment could start the car by itself; now it never can. With no screen open, Home it says so straight away instead of asking a question nobody can finish.
+- **"Unlock the car" tells the truth.** It answered "Unlock it on the Car page", which has no Unlock button. It now says Home it doesn't unlock the car by voice: use your key or the MyHyundai app.
+- **The car isn't asked to start twice.** A second Start while it is already running is refused, instead of using up one of the hour's three starts. And when the Wi-Fi blinks while Home it waits for the car, it keeps asking instead of showing "The car didn't start" for a car that is running (which also hid the Turn car off button).
+- The lock row no longer shows "Locked" with a tick when the car hasn't reported its locks.
+- The car's history reads "Yesterday, 2:48 PM" again, not "2:48 PM Wednesday".
+
+**Home and Away**
+- **"Heading out" stays out.** With "Off when I leave" on, pressing Heading out (or saying "I'm leaving") was undone within a minute because your phone was still in the house, and after dark the lights came back on behind you. Home it now waits until the phone has really left, then welcomes you back when it returns. "I'm home" still works any time.
+- **Lights turned off during a wake-up light stay off.** Turning them off, Goodnight or leaving while the wake-up light was brightening lasted half a minute, then they came back on.
+- **A light found again at a new address shows up by itself,** without reopening the page.
+- **A sheet left open no longer keeps the bedroom screen bright all night.** Two minutes after the last touch it closes and the night clock comes up. A ringing alarm or a running timer still stays.
+
+**Voice**
+- **To-dos that mention the car, the TV or an alarm are to-dos.** "Add car wash to the shopping list" opened the Car page, "put car wash on my list" asked to start the car, "remind me to wash the car" opened the Car page, and "add an alarm clock to the shopping list" asked what time to set the alarm.
+- **Times are heard whole.** "Timer one hour thirty minutes" and "an hour and a half" set 60 minutes; they set 90 now. "Set an alarm for 630" works.
+- **"Remind me tomorrow at 9 to call the bank"** was saved as "morrow to call the bank", for today. It is now "call the bank", tomorrow.
+- **"What time do I work?"** and "what time do I have to leave?" answer with your shift, not with the clock. "What's on my list?" reads the Today list.
+- **Lights:** "lights 30" sets 30% (it only turned them on), "close the lights" turns them off (it turned them on), "TV time" is the light scene again, and a mode Home it doesn't know ("sleep mode") no longer turns every light on. "Show the lights" opens the page.
+- Small wording: "in 1 hour and 1 minute", and "Good morning" after a finished shift says work is done instead of "No work today".
+
+**Screens**
+- **Inbox:** items with a long note were squeezed until the last line was cut off. Each item now keeps its height and the list scrolls.
+- **Weather:** the chance-of-rain line under the next 12 hours was cut off.
+- **Colour and timer:** what scrolled behind the Done button showed through underneath it. Done now sits on a solid bar across the sheet.
+- The voice tip on Today suggested "Jar, start the car" again; it is back to "Jar, lights off", as v2.3.2 meant.
+
+### Security
+- **"Is your phone home?" now needs a real answer.** The bedroom screen starts the car, and opens the money apps signed in, only while your phone is on the home Wi-Fi. That check could pass for a phone that had left hours ago, because the laptop still remembered it and was only part-way through asking. Now the phone has to actually answer. With the phone asleep this can take a few seconds longer. The passenger's seat uses the same check.
+- An assistant's "say a home command" tool still can't touch the car, and now says so for locking and turning off too.
+
 ## v2.4.0 · December 3, 2026
 
 **Know what's answering, save your own scenes, and a warmer car after a cold night.** Plus the small things that were off on the bedroom screen and the phone.
