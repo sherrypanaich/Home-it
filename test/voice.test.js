@@ -114,6 +114,10 @@ test('TV: Allow token kept, on from standby, off, volume, apps, PS5 through HDMI
   assert.equal(JSON.parse(fs.readFileSync(path.join(DATA, 'devices.json'))).u1.tv.token, 'tok123');
   await D.tvDo('u1', 'volup', 2); assert.deepEqual(tv.t.keys.slice(-2), ['KEY_VOLUP', 'KEY_VOLUP']);
   assert.equal(await D.tvDo('u1', 'app', 'netflix'), 'Opening Netflix'); assert.equal(tv.t.apps.pop(), '3201907018807');
+  assert.equal(tv.t.rest, 1, 'opened with a plain web request first');
+  tv.t.noRest = true;   // a TV that refuses the web request: the remote-control connection is tried instead
+  assert.equal(await D.tvDo('u1', 'app', 'youtube'), 'Opening YouTube'); assert.equal(tv.t.apps.pop(), '111299001912'); assert.equal(tv.t.rest, 1);
+  tv.t.noRest = false;
   assert.match(tv.t.lastUrl, /token=tok123/);
   assert.match(await D.psDo('u1', 'on'), /PS5 waking/); assert.equal(tv.t.keys.pop(), 'KEY_HDMI1');
   assert.equal(await D.tvDo('u1', 'off'), 'TV off'); assert.equal(tv.t.power, 'standby');

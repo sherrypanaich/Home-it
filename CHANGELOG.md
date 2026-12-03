@@ -15,6 +15,11 @@
 - **The classic screens** (big screen and phone) and their files. Old `/classic` and `/classic-phone` bookmarks open the new screens.
 - Ticking off an event as done. Events stay on the agenda until their day is over.
 
+## v2.0.1 · December 3, 2026
+
+### Fixed
+- **Opening YouTube, Netflix and other apps on the TV.** Some Samsung TVs (2017 models among them) ignored Home it's request to open an app, so tapping YouTube did nothing. Home it now asks the TV the way those sets understand, and falls back to the old way for the others.
+
 ## v2.0.0 · December 3, 2026
 
 **A whole new look.** Home it is rebuilt on the new Home iT design system: a calm screen that reads like a house at night, warm amber for whatever is on, and big type you can read from the bed.

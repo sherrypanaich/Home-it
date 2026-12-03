@@ -112,7 +112,13 @@ async function keys(tv, list, gap = 250) {
   finally { await wait(300); c.close(); }
   return c.token() || tv.token;
 }
+// Open an app. Asked the plain way first (a web request, which every Samsung TV since 2016 answers, and the only way
+// some 2017 sets open anything); if the TV says no, asked again over the remote-control connection.
 async function openApp(tv, id) {
+  try {
+    const r = await fetch(`http://${tv.ip}:${HTTP_PORT}/api/v2/applications/${encodeURIComponent(id)}`, { method: 'POST', signal: AbortSignal.timeout(4000) });
+    if (r.ok) return tv.token;
+  } catch {}
   const c = await connect(tv.ip, tv.token);
   try { c.app(id); await wait(400); } finally { c.close(); }
   return c.token() || tv.token;
