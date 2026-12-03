@@ -543,7 +543,10 @@ async function listenerHeard(uid, text, free, woke) {
     }
   }
   const wk = CMD.wake(text, set.wake);
-  if (woke && !wk.woke) { wk.woke = true; wk.rest = CMD.norm(text); }
+  if (woke && !wk.woke) {   // whisper also got a moment from before the wake word: start after it
+    const s = CMD.norm(text), w = (CMD.WAKES[set.wake] || CMD.WAKES.jar).slice().sort((a, b) => b.length - a.length).find(x => (' ' + s + ' ').includes(' ' + x + ' '));
+    wk.woke = true; wk.rest = w ? (s + ' ').slice((' ' + s + ' ').indexOf(' ' + w + ' ') + w.length + 1).trim() : s;
+  }
   if (woke && !wk.rest) return { ok: true, ignored: true, screens: screensOf(uid) };
   if (!wk.woke && !(w.woke > now)) return { ok: true, ignored: true };
   if (wk.woke && !wk.rest) { w.woke = now + 7000; tell(uid, 'voice', { listening: true }); return { ok: true, listening: true, screens: screensOf(uid) }; }
@@ -644,7 +647,7 @@ async function handle(req, res) {
     if (!isDirect(req) || !want.length || tok.length !== want.length || !crypto.timingSafeEqual(tok, want)) return send(res, 404, { error: 'not found' });
     const uid = ownerUid(); if (!uid) return send(res, 409, { error: 'No one has signed up yet.' });
     listenerSeen = Date.now(); listenerAssist = req.headers['x-assist'] === '1';
-    if (req.url === '/api/local/voice/words') { const set = stateOf(uid).settings; const wake = set.wake || 'jar'; return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), wake, heyJarvis: wake === 'jar' || wake === 'jarvis', on: set.voice !== 'off', screens: screensOf(uid) }); }
+    if (req.url === '/api/local/voice/words') { const set = stateOf(uid).settings; const wake = set.wake || 'jar'; return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), wake, wakeWords: CMD.WAKES[wake] || CMD.WAKES.jar, heyJarvis: wake === 'jarvis', on: set.voice !== 'off', screens: screensOf(uid) }); }
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
     const b = await readBody(req);
     return send(res, 200, await listenerHeard(uid, H.text(b.text, 200), H.text(b.free, 200), b.woke === true));

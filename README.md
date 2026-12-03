@@ -35,12 +35,12 @@ Everything is heard on the laptop itself by [Vosk](https://alphacephei.com/vosk/
 
 **Always listening.** So voice works with the screen asleep or Home it closed, `voice-listener.py` runs as its own service (`home-it-voice`) beside the app. It hears through the laptop's microphone with the same offline model, limited to Home it's words, and passes each sentence to the app at 127.0.0.1 with the laptop-only secret in `data/server.lock`; the app acts only on sentences that start with the wake word. `voice-setup.sh` gives it its own Python with Vosk (`data/voice/venv`, needs `python3-venv`), and it records with `arecord` (`alsa-utils`). Check on it with `systemctl --user status home-it-voice` and `journalctl --user -u home-it-voice`. Answers are spoken when the laptop has a voice installed (`sudo apt install speech-dispatcher espeak-ng` on Ubuntu); otherwise they show on screen.
 
-**Hey Jarvis, whisper and Piper (from Home Assistant's Assist).** `voice-setup.sh` also installs the offline voice parts Home Assistant's Assist uses, each free and open source:
+**Whisper, Piper and openWakeWord (from Home Assistant’s Assist).** `voice-setup.sh` also installs the offline voice parts Home Assistant's Assist uses, each free and open source:
 
 | Part | What it does | Where it runs |
 | --- | --- | --- |
-| [openWakeWord](https://github.com/dscripka/openWakeWord) 0.6.0 (Apache-2.0) | hears "Hey Jarvis" | inside `voice-listener.py`, ONNX models in its own Python |
-| [wyoming-faster-whisper](https://github.com/rhasspy/wyoming-faster-whisper) (MIT) | turns what you say after "Hey Jarvis" into words, `base-int8` model | service `home-it-whisper`, 127.0.0.1:10300 |
+| [openWakeWord](https://github.com/dscripka/openWakeWord) 0.6.0 (Apache-2.0) | hears "Hey Jarvis" when the wake word is Jarvis ("Jar" is caught by Vosk, which then hands over to whisper) | inside `voice-listener.py`, ONNX models in its own Python |
+| [wyoming-faster-whisper](https://github.com/rhasspy/wyoming-faster-whisper) (MIT) | turns what you say after the wake word into words, `base-int8` model | service `home-it-whisper`, 127.0.0.1:10300 |
 | [wyoming-piper](https://github.com/rhasspy/wyoming-piper) (MIT), voice `en_US-lessac-medium` | speaks answers, alarms and reminders | service `home-it-piper`, 127.0.0.1:10200 |
 
 They talk the [Wyoming protocol](https://github.com/rhasspy/wyoming) (`wyoming.js` and the listener's small client), bound to 127.0.0.1 only, since Wyoming has no password. Whisper's and Piper's models download the first time each service starts (about 150 MB together) into `data/voice/whisper-data` and `data/voice/piper-data`; after that no internet is needed. On the Home it laptop (Core i3-1115G4, about 3 GB of memory free) the `base-int8` model (about 300 MB of memory) should take a second or two per sentence on 2 CPU threads (switch to `tiny-int8` in `home-it-whisper.service` if it feels slow). If any part is missing or stopped, voice falls back to Vosk and the system voice. Check on them with `systemctl --user status home-it-whisper home-it-piper`.

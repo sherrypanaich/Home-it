@@ -143,6 +143,6 @@
 
   window.Voice = { init: function(opts){ o = opts; }, mic: mic, sync: sync, heard: heard, speak: speak, say: function(top, main){ bubble(top, main); speak(main); },
     remote: remote,
-    status: function(){ return mode === 'listener' ? 'Always listening for “' + wakeName() + '”' + (assist && /^(Jar|Jarvis)$/.test(wakeName()) ? ' and “Hey Jarvis”' : '') + ', even with the screen dark' : mode === 'vosk' ? 'Listening for “' + wakeName() + '”' : (o && !o.laptop() ? 'Voice works only on the Home it laptop' : lastErr || 'Off'); },
+    status: function(){ return mode === 'listener' ? 'Always listening for “' + wakeName() + '”' + (assist ? ', with whisper hearing the rest' : '') + ', even with the screen dark' : mode === 'vosk' ? 'Listening for “' + wakeName() + '”' : (o && !o.laptop() ? 'Voice works only on the Home it laptop' : lastErr || 'Off'); },
     retry: function(){ lastErr = ''; sync(); }, type: function(){ typeBox('Type what you would say'); } };
 })();

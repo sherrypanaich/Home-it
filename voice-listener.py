@@ -17,7 +17,7 @@ Runs as the user service home-it-voice (install.sh and update.sh set it up). Nee
   arecord (alsa-utils), the vosk Python package (voice-setup.sh puts it in data/voice/venv),
   and the speech model voice-setup.sh downloads to data/voice/model.tar.gz.
 """
-import array, json, os, shutil, socket, subprocess, sys, tarfile, time, urllib.request
+import array, json, os, re, shutil, socket, subprocess, sys, tarfile, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.abspath(os.environ.get('DATA_DIR') or os.path.join(HERE, 'data'))
@@ -126,9 +126,9 @@ def loudness(chunk):
 
 class Sentence:
     """Collects what's said after the wake word: stops after 0.8 s of quiet once talking started,
-    1.5 s of nothing at all after the wake word, or 8 s whatever happens."""
-    def __init__(self, floor):
-        self.buf, self.quiet, self.talked, self.floor, self.n = bytearray(), 0, False, max(300, floor * 2.5), 0
+    3 s of nothing at all after the wake word, or 8 s whatever happens."""
+    def __init__(self, floor, before=b''):
+        self.buf, self.quiet, self.talked, self.floor, self.n = bytearray(before), 0, bool(before), max(300, floor * 2.5), 0
 
     def add(self, chunk):
         self.buf += chunk
@@ -138,7 +138,7 @@ class Sentence:
         else:
             self.quiet += 1
         ms = self.n * 80
-        return ms >= 8000 or (self.talked and self.quiet * 80 >= 800) or (not self.talked and ms >= 1500)
+        return ms >= 8000 or (self.talked and self.quiet * 80 >= 800) or (not self.talked and ms >= 3000)
 
 
 def hey_jarvis():
@@ -179,38 +179,57 @@ def main():
         # A second ear without the word list, for song, artist and playlist names ("Jar, play Bohemian Rhapsody").
         # Its words only count after "play" or "queue"; everything else goes by the word list above.
         free = KaldiRecognizer(model, RATE)
-        use_oww = ASSIST['on'] = bool(oww is not None and info.get('heyJarvis') and whisper_up())
+        # With whisper running, Vosk only has to catch the wake word ("Jar"); whisper hears the rest of the sentence.
+        use_whisper = ASSIST['on'] = whisper_up()
+        use_oww = bool(use_whisper and oww is not None and info.get('heyJarvis'))
+        wakes = sorted(info.get('wakeWords') or ['jar'], key=len, reverse=True)
         mic = subprocess.Popen(['arecord', '-q', '-t', 'raw', '-f', 'S16_LE', '-r', str(RATE), '-c', '1'], stdout=subprocess.PIPE)
-        log('Listening for “%s”%s (%d words).' % (info.get('wake', 'jar'), ' and “Hey Jarvis” (whisper)' if use_oww else '', len(words)))
+        log('Listening for “%s”%s (%d words).' % (info.get('wake', 'jar'), ' (whisper hears the rest)' if use_whisper else '', len(words)))
         refresh = time.time() + 300   # new lights, rooms or lists: pick up their names every 5 minutes
-        floor, sentence = 200.0, None
+        floor, sentence, recent = 200.0, None, []
         try:
             while time.time() < refresh or sentence:
                 chunk = mic.stdout.read(CHUNK)
                 if not chunk:
                     raise RuntimeError('the microphone stopped')
-                if sentence:   # after "Hey Jarvis": keep the audio for whisper
+                if sentence:   # after the wake word: keep the audio for whisper
                     if sentence.add(chunk):
                         pcm, sentence = bytes(sentence.buf), None
-                        oww[1].reset()
+                        if oww:
+                            oww[1].reset()
                         rec, free = KaldiRecognizer(model, RATE, grammar), KaldiRecognizer(model, RATE)
                         try:
                             text = transcribe(pcm)
                         except Exception as e:
                             log('Whisper didn’t answer:', e)
                             continue
-                        if text:
+                        if re.sub(r'[^a-z ]', '', text.lower()).strip() in wakes:
+                            chime()   # just "Jar", then a pause: listen a few seconds more for what comes next
+                            sentence = Sentence(floor)
+                        elif text:
                             send(text, text, woke=True)
                     continue
+                floor = floor * 0.98 + loudness(chunk) * 0.02   # the room's normal noise
+                recent = (recent + [chunk])[-15:]                # the last 1.2 seconds, so whisper gets the words said with "Jar"
                 if use_oww:
                     np, wake = oww
-                    floor = floor * 0.98 + loudness(chunk) * 0.02   # the room's normal noise
                     if max(wake.predict(np.frombuffer(chunk, dtype=np.int16)).values()) > 0.5:
                         chime()
                         sentence = Sentence(floor)
                         continue
                 free.AcceptWaveform(chunk)
-                if not rec.AcceptWaveform(chunk):
+                final = rec.AcceptWaveform(chunk)
+                if use_whisper:
+                    # Vosk shows what it's hearing as it goes: the moment it starts with "Jar", whisper takes over.
+                    heard = (json.loads(rec.Result() if final else rec.PartialResult()).get('text' if final else 'partial') or '').replace('[unk]', '').strip()
+                    if starts_with_wake(heard, wakes):
+                        sentence = Sentence(floor, b''.join(recent))
+                        rec, free, recent = KaldiRecognizer(model, RATE, grammar), KaldiRecognizer(model, RATE), []
+                        continue
+                    if final and heard:
+                        send(heard, (json.loads(free.FinalResult()).get('text') or '').strip())   # "yes" to start the car needs no wake word
+                    continue
+                if not final:
                     continue
                 text = (json.loads(rec.Result()).get('text') or '').replace('[unk]', '').strip()
                 loose = (json.loads(free.FinalResult()).get('text') or '').strip()
@@ -221,6 +240,10 @@ def main():
             time.sleep(3)
         finally:
             mic.kill()
+
+
+def starts_with_wake(heard, wakes):
+    return any(heard == w or heard.startswith(w + ' ') for w in wakes)
 
 
 def send(text, loose, woke=False):
