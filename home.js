@@ -382,7 +382,7 @@
     calUrl: v => { v = text(v, 400).replace(/^webcal:\/\//i, 'https://'); return !v || /^https?:\/\/[^\s]+$/.test(v) ? v : bad('That should be a calendar link starting with webcal:// or https://'); },
     voice: v => ['on', 'off'].includes(v) ? v : bad('Voice is on or off.'),
     talk: v => ['on', 'off'].includes(v) ? v : bad('Spoken answers are on or off.'),
-    wake: v => ['oye', 'hey home', 'computer'].includes(v) ? v : bad('Pick Oye, Hey home or Computer.'),
+    wake: v => ['oye', 'hey home', 'computer', 'jarvis'].includes(v) ? v : bad('Pick Oye, Hey home, Computer or Jarvis.'),
     budgetUrl: v => { v = text(v, 200); return !v || /^https?:\/\/[^\s]+$/.test(v) ? v : bad('That should be a web address starting with https://'); }
   };
   // ctx: { today, rid }. Each returns a short message for the page to show.
@@ -402,7 +402,9 @@
     },
     'todo.edit'(s, a) {
       const x = listOf(s, a.list).find(y => y.id === a.id) || bad('That one is gone.');
-      const t = text(a.t); need(t, 'Type something first.'); x.t = t; return 'Saved';
+      const t = text(a.t); need(t, 'Type something first.'); x.t = t;
+      if (a.rep != null) { need(['', 'daily', 'weekly'].includes(a.rep), 'Repeat daily or weekly.'); if (a.rep) x.rep = a.rep; else delete x.rep; }
+      return 'Saved';
     },
     'todo.del'(s, a) { const l = listOf(s, a.list), i = l.findIndex(y => y.id === a.id); need(i >= 0, 'That one is gone.'); l.splice(i, 1); return 'Removed'; },
     'todo.clear'(s, a) { const l = listOf(s, a.list), n = l.filter(x => x.d && !x.rep).length; s.lists[a.list] = l.filter(x => !x.d || x.rep); return n ? 'Cleared ' + n : 'Nothing to clear'; },

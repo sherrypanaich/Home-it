@@ -8,7 +8,8 @@
   var root = document.documentElement, stage = document.getElementById('stage');
   var S = null, ME = { name: '', kiosk: false }, VERSION = '', WX = null, MONEY = {}, LIGHTS = null, DEV = null, CAR = null, V = null;
   var store = { get: function(k){ try { return localStorage.getItem('homeit2.' + k); } catch(e){ return null; } }, set: function(k, v){ try { localStorage.setItem('homeit2.' + k, v); } catch(e){} } };
-  var ui = { screen: store.get('screen') || 'today', priv: store.get('private') === '1', sheet: null, carArm: 0, goodnight: +store.get('goodnight') || 0, peek: 0, added: '', dragging: false, offline: false, minute: -1, busy: {} };
+  var ui = { screen: store.get('screen') || 'today', priv: store.get('private') === '1', sheet: null, carArm: 0, goodnight: +store.get('goodnight') || 0, peek: 0, added: '', dragging: false, offline: false, minute: -1, busy: {},
+    page: null, stack: [], f: {}, arm: '', armAt: 0, week: 0, set: store.get('set') || 'lights', osk: store.get('osk') === '1', idleAt: Date.now(), kbLift: 0, carAsk: false, wasOffline: 0 };
   if (['today', 'room', 'money', 'more'].indexOf(ui.screen) < 0 || (MODE === 'display' && ui.screen === 'more')) ui.screen = 'today';
 
   // ---------- small helpers ----------
@@ -40,14 +41,14 @@
   // ---------- weather words and icons (WMO codes) ----------
   function sky(code, day){
     if (code === 0 || code === 1) return [day === false ? 'moon' : 'sun', code ? 'Mostly clear' : 'Clear'];
-    if (code === 2) return ['cloud-rain', 'Partly cloudy'];
-    if (code === 3) return ['cloud-rain', 'Cloudy'];
+    if (code === 2) return [day === false ? 'cloud' : 'cloud-sun', 'Partly cloudy'];
+    if (code === 3) return ['cloud', 'Cloudy'];
     if (code === 45 || code === 48) return ['waves', 'Foggy'];
     if (code >= 51 && code <= 57) return ['cloud-rain', 'Drizzle'];
     if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return ['cloud-rain', 'Rain'];
-    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return ['cloud-rain', 'Snow'];
-    if (code >= 95) return ['cloud-rain', 'Storms'];
-    return ['cloud-rain', 'Cloudy'];
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return ['cloud-snow', 'Snow'];
+    if (code >= 95) return ['lightning', 'Storms'];
+    return ['cloud', 'Cloudy'];
   }
 
   // ---------- talking to the laptop ----------
@@ -62,7 +63,7 @@
   function op(name, args){ return api('api/op', { op: name, args: args }).then(function(j){ take(j); toast(j.msg); return j; }, oops); }
   function take(j){
     if (VERSION && j.version !== VERSION) return location.reload();   // the laptop updated itself
-    S = j.state; ME = j.me; VERSION = j.version; render();
+    S = j.state; ME = j.me; VERSION = j.version; ui.lastOk = Date.now(); render();
   }
   function loadState(){ return api('api/state').then(take); }
   function loadWeather(){ return api('api/weather').then(function(w){ WX = w; render(); }, function(){}); }
@@ -264,6 +265,9 @@
     if (onCount()) pills.push(pill('glow', 'lightbulb', onCount() + ' on'));
     if (away()) pills.push(pill('cool', 'person-simple-walk', 'Away'));
     if (company()) pills.push(pill('', 'eye-slash', 'Company'));
+    if (TM) pills.unshift(tmPill());
+    var showAg = shown('today'), showTodo = shown('todo'), showWx = shown('forecast'), showOn = shown('room') && hasHome(), showComing = shown('coming');
+    if (!showAg) rows = [];
     // the card holds about seven rows: plans first, then what needs you, then the to-dos still open
     var shownRows = rows.slice(0, need.length ? 2 : 3), more = rows.length - shownRows.length, needShown = need.slice(0, 2);
     var todos = list.filter(function(x){ return !x.d; }).slice(0, Math.max(1, 6 - shownRows.length - needShown.length)), todoMore = open.length - todos.length;
@@ -272,21 +276,22 @@
     var still = lit().slice(0, 4).map(function(b){ return bulbTile(b, true); }).join('') + (tvOn() ? tvTile(true) : '');
     return '<div class="door">' + nav(true)
       + '<section class="door__now"><p class="hi-caption">' + esc(dayCaption()) + '</p><p class="door__clock">' + c[0] + '<small>' + c[1] + '</small></p><h1 class="door__hello">' + esc(hello()) + '</h1>'
-      + (pills.length ? '<div class="door__pills">' + pills.join('') + '</div>' : '') + dayArc()
-      + (w ? '<div class="door__weather">' + reading('Outside', deg(w.temp), s[1] + ', feels ' + deg(w.feels)) + reading('Today', deg(w.hi) + '<span class="hi-reading__unit">/ ' + deg(w.lo) + '</span>', w.rain != null ? w.rain + '% chance of rain' : '') + '</div>' : '<div class="door__weather"></div>')
+      + (pills.length ? '<div class="door__pills">' + pills.join('') + '</div>' : '') + (showWx ? dayArc() : '')
+      + (w && showWx ? '<div class="door__weather pg__tap" role="button" tabindex="0" data-page="weather" aria-label="Weather, tap for more">' + reading('Outside', deg(w.temp), s[1] + ', feels ' + deg(w.feels)) + reading('Today', deg(w.hi) + '<span class="hi-reading__unit">/ ' + deg(w.lo) + '</span>', w.rain != null ? w.rain + '% chance of rain' : '') + '</div>' : '<div class="door__weather"></div>')
       + '<div class="door__voice">' + voiceHint(CAR && CAR.linked ? 'start the car' : 'lights off') + '</div></section>'
-      + '<section class="hi-card door__day"><div class="door__head"><p class="hi-caption">Today</p><p class="hi-caption">' + (rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked') + '</p></div>'
-      + '<div class="door__list">' + (rows.length ? shownRows.map(agendaRow).join('') + (more > 0 ? '<p class="door__more">' + more + ' more later</p>' : '') : '<p class="door__quiet">No shift and no plans today.</p>') + '</div>'
-      + (need.length ? '<div class="door__head"><p class="hi-caption">Needs you</p><p class="hi-caption">' + (need.length > needShown.length ? needShown.length + ' of ' + need.length : need.length) + '</p></div><div class="door__list">' + needShown.map(inboxRow).join('') + '</div>' : '')
-      + '<div class="door__head"><p class="hi-caption">To-do</p><p class="hi-caption">' + (list.length ? (list.length - open.length) + ' of ' + list.length + ' done' : 'All clear') + '</p></div>'
+      + '<section class="hi-card door__day">' + (showAg ? '<div class="door__head"><p class="hi-caption">Today</p>' + headLink('week', rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked', 'Week') + '</div>'
+      + '<div class="door__list">' + (rows.length ? shownRows.map(agendaRow).join('') + (more > 0 ? '<p class="door__more">' + more + ' more later</p>' : '') : '<p class="door__quiet">No shift and no plans today.</p>') + '</div>' : '')
+      + (need.length ? '<div class="door__head"><p class="hi-caption">Needs you</p>' + headLink('inbox', need.length > needShown.length ? needShown.length + ' of ' + need.length : String(need.length), 'Inbox') + '</div><div class="door__list">' + needShown.map(inboxRow).join('') + '</div>' : '')
+      + (showTodo ? '<div class="door__head"><p class="hi-caption">To-do</p>' + headLink('lists', list.length ? (list.length - open.length) + ' of ' + list.length + ' done' : 'All clear', 'Lists') + '</div>'
       + '<div class="door__todos">' + (todos.length ? todos.map(function(x){ return todoRow(x, 'today'); }).join('') + (todoMore > 0 ? '<p class="door__more">' + todoMore + ' more on the list</p>' : '') : '<p class="door__quiet">' + (list.length ? 'All done for today.' : 'Nothing on the list.') + '</p>') + '</div>'
-      + '<button class="hi-btn hi-btn--quiet hi-btn--block door__add" data-sheet="todo">' + ico('plus', 'bold') + 'Add a to-do</button></section>'
-      + '<section class="door__go"><div class="hi-card door__leave">' + leaveCard('door') + (!(CAR && CAR.linked) ? comingUp(hasHome() ? 2 : 4) : !hasHome() ? comingUp(2) : '') + '</div>'
-      + (hasHome() ? '<div class="hi-card door__on"><p class="hi-caption">' + (still ? 'Still on' : 'All off') + '</p>' + (still ? '<div class="door__tiles">' + still + '</div>' : '<p class="door__quiet">Lights and TV are off.</p>')
+      + '<button class="hi-btn hi-btn--quiet hi-btn--block door__add" data-sheet="todo">' + ico('plus', 'bold') + 'Add a to-do</button>' : '<p class="door__quiet">' + (showAg ? '' : 'Agenda and to-dos are hidden. Turn them back on in Settings.') + '</p>') + '</section>'
+      + '<section class="door__go"><div class="hi-card door__leave">' + (CAR && CAR.linked ? iconBtn('car-profile', 'Car details', 'data-page="car"', true).replace('hi-btn--sm"', 'hi-btn--sm door__carlink"') : '') + leaveCard('door') + (!showComing ? '' : !(CAR && CAR.linked) ? comingUp(showOn ? 2 : 4) : !showOn ? comingUp(2) : '') + '</div>'
+      + (showOn ? '<div class="hi-card door__on"><p class="hi-caption">' + (still ? 'Still on' : 'All off') + '</p>' + (still ? '<div class="door__tiles">' + still + '</div>' : '<p class="door__quiet">Lights and TV are off.</p>')
         + (away() ? scene('home', 'house-line', 'I’m home', 'Back from away', true) : scene('out', 'person-simple-walk', 'Heading out', 'Lights and TV off')) + '</div>' : '')
       + '</section></div>';
   }
 
+  function headLink(page, text, name){ return '<button class="door__link" type="button" data-page="' + page + '" aria-label="' + esc(text) + ', open ' + esc(name) + '">' + esc(text) + ico('caret-right', '', 'hi-ico--sm') + '</button>'; }
   function dRoom(){
     var b = bulbs(), on = lit();
     var sub = (onCount() ? onCount() + ' on' : 'Everything off') + (WX && WX.ok ? ' · ' + deg(WX.temp) + ' outside' : '');
@@ -299,7 +304,7 @@
       + (hasHome() ? (b.length ? scene('bright', 'sun', 'Lights on', 'Every light at full') + scene('relax', 'lamp', 'Relax', 'Warm and low, 30%') : '')
         + (away() ? scene('home', 'house-line', 'I’m home', 'Away since ' + (auto.since ? H.fmtTime(H.hhmm(new Date(auto.since).getHours() * 60 + new Date(auto.since).getMinutes())) : 'earlier'), true) : scene('out', 'person-simple-walk', 'Heading out', 'Lights and TV off'))
         + (auto && auto.hasPhone ? '<div class="hi-setting room__away"><span>Off when I leave<span class="hi-setting__note">Everything turns off once ' + esc(auto.phone || 'your phone') + ' is out of the house</span></span><button class="hi-switch" role="switch" aria-checked="' + !!auto.auto + '" aria-label="Turn everything off when I leave" data-awayauto></button></div>' : '') : '')
-      + '<div class="room__voice">' + voiceHint('lights off') + '</div></section>'
+      + '<div class="room__voice">' + voiceHint('lights off') + btn('quiet', 'Set up lights and devices', 'data-act="set" data-v="lights"', 'sliders-horizontal', true) + '</div></section>'
       + (hasHome() ? '<section class="room__tiles' + (b.length > 4 ? ' room__tiles--many' : '') + '">' + tiles + '</section>'
         + '<section class="room__panel">' + (on.length ? '<div class="hi-card room__card"><p class="hi-caption">Brightness</p>' + on.slice(0, 3).map(function(x){ return slider(x); }).join('') + '</div>' : '')
         + tvCard('room')
@@ -319,7 +324,7 @@
       + (bu ? reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', bu.ok ? String(bu.sub || '').replace(/^safe to spend · /, '').replace(/^./, function(c){ return c.toUpperCase(); }) : 'Budget it isn’t answering') : '')
       + (sp ? '<div class="money__owed">' + reading(sp.owe ? 'You owe' : 'Owed to you', bigOf(sp) ? '<span class="hi-amount hi-amount--left">' + esc(sp.big) + '</span>' : '–', sp.ok ? (sp.big === 'All square' ? 'Nobody owes anything' : 'In Split it') : 'Split it isn’t answering') + '</div>' : '')
       + '<div class="hi-setting money__hide"><span>Hide amounts<span class="hi-setting__note">Dots until you turn it off</span></span><button class="hi-switch" role="switch" aria-checked="' + ui.priv + '" aria-label="Hide amounts" data-private></button></div>'
-      + '<div class="money__keys">' + (bu ? '<button class="hi-btn hi-btn--quiet" data-app="budget">' + ico('wallet') + 'Budget it</button>' : '') + (sp ? '<button class="hi-btn hi-btn--quiet" data-app="split">' + ico('receipt') + 'Split it</button>' : '') + '</div></section>'
+      + '<div class="money__keys">' + btn('quiet', 'Details', 'data-page="money2"', 'chart-bar') + btn('quiet', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four') + '</div></section>'
       + '<section class="money__col">'
       + (br.length ? '<div class="hi-card money__card"><div class="money__head"><p class="hi-caption">' + esc(bu.more.title || 'Budgets') + '</p><p class="hi-caption">' + br.length + '</p></div>' + br.slice(0, 4).map(function(r){ return moneyRow('piggy-bank', /OVER|nearly/i.test(r.note) ? 'alert' : '', r.name, r.note, ''); }).join('') + '</div>' : '')
       + (sp ? '<div class="hi-card money__card money__card--fill"><div class="money__head"><p class="hi-caption">Friends</p><p class="hi-caption">From Split it</p></div>' + (sr.length ? sr.slice(0, 4).map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="money__foot">Everyone is square.</p>') + '</div>' : '')
@@ -336,6 +341,7 @@
     var pills = [];
     if (!onCount()) pills.push(pill('', 'check', 'Everything is off')); else pills.push(pill('', 'lightbulb', onCount() + ' still on'));
     if (CAR && CAR.status && CAR.status.locked === false) pills.push(pill('alert', 'lock-key', 'Car is unlocked'));
+    if (TM) pills.unshift(tmPill());
     return '<div class="bedside" data-theme="sleep"><div class="bedside__top"><p class="hi-caption">' + esc(dayCaption()) + '</p><div class="bedside__pills">' + pills.join('') + '</div></div>'
       + '<div class="bedside__mid"><p class="bedside__clock">' + c[0] + '</p><p class="bedside__alarm">' + ico('briefcase') + esc(line) + '</p></div>'
       + '<div class="bedside__bottom">' + (bulbs().some(function(b){ return !b.gone; }) ? '<button class="hi-btn hi-btn--quiet" data-scene="nightlight">' + ico('lamp') + 'Lamp, low</button>' : '') + '<button class="hi-btn hi-btn--secondary" data-wake>' + ico('sun-horizon') + 'Show the screen</button></div></div>';
@@ -347,12 +353,13 @@
     var rows = agenda(), list = S.lists.today || [], need = needsYou(), w = WX && WX.ok ? WX : null, s = w ? sky(w.code, w.day) : null;
     var bu = MONEY.budget, sp = MONEY.split, priv = ui.priv ? ' is-private' : '';
     return '<div class="p">' + pTop(need.length ? pill('', 'bell-ringing', need.length + ' need' + (need.length === 1 ? 's' : '') + ' you') : onCount() ? pill('glow', 'lightbulb', onCount() + ' on') : '')
-      + '<div><h1 class="p__title">' + esc(hello()) + '</h1><p class="p__sub">' + esc(dayCaption().replace(' · ', ', ')) + (w ? ' · ' + deg(w.temp) + ' and ' + s[1].toLowerCase() : '') + '</p></div>'
-      + '<div class="hi-card p__leave">' + leaveCard('p') + '</div>'
-      + '<div class="hi-card p__list">' + (rows.length ? rows.map(agendaRow).join('') : '<p class="p__quiet">No shift and no plans today.</p>') + '</div>'
-      + (need.length ? '<div class="hi-card p__list"><p class="hi-caption">Needs you</p>' + need.slice(0, 5).map(inboxRow).join('') + '</div>' : '')
-      + '<div class="hi-card p__list"><p class="hi-caption">To-do</p>' + list.map(function(x){ return todoRow(x, 'today'); }).join('') + '<button class="hi-btn hi-btn--quiet hi-btn--block" data-sheet="todo">' + ico('plus', 'bold') + 'Add a to-do</button></div>'
-      + (moneyLinked() && !company() ? '<div class="hi-card p__sum' + priv + '">' + (bu ? reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', '') : '<div></div>')
+      + '<div><h1 class="p__title">' + esc(hello()) + '</h1><p class="p__sub">' + esc(dayCaption().replace(' · ', ', ')) + (w && shown('forecast') ? ' · <button class="door__link" type="button" data-page="weather">' + deg(w.temp) + ' and ' + esc(s[1].toLowerCase()) + ico('caret-right', '', 'hi-ico--sm') + '</button>' : '') + '</p></div>'
+      + (TM ? '<div>' + tmPill() + '</div>' : '')
+      + '<div class="hi-card p__leave">' + (CAR && CAR.linked ? iconBtn('car-profile', 'Car details', 'data-page="car"', true).replace('hi-btn--sm"', 'hi-btn--sm door__carlink"') : '') + leaveCard('p') + '</div>'
+      + (shown('today') ? '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">Today</p>' + headLink('week', rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked', 'Week') + '</div>' + (rows.length ? rows.map(agendaRow).join('') : '<p class="p__quiet">No shift and no plans today.</p>') + '</div>' : '')
+      + (need.length ? '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">Needs you</p>' + headLink('inbox', String(need.length), 'Inbox') + '</div>' + need.slice(0, 5).map(inboxRow).join('') + '</div>' : '')
+      + (shown('todo') ? '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">To-do</p>' + headLink('lists', 'All lists', 'Lists') + '</div>' + list.map(function(x){ return todoRow(x, 'today'); }).join('') + '<button class="hi-btn hi-btn--quiet hi-btn--block" data-sheet="todo">' + ico('plus', 'bold') + 'Add a to-do</button></div>' : '')
+      + (moneyLinked() && !company() && shown('split') ? '<div class="hi-card p__sum' + priv + '">' + (bu ? reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', '') : '<div></div>')
         + (sp ? reading(sp.owe ? 'You owe' : 'Owed to you', bigOf(sp) ? '<span class="hi-amount hi-amount--left">' + esc(sp.big) + '</span>' : '–', '') : '<div></div>')
         + '<button class="hi-btn hi-btn--quiet hi-btn--icon" data-private aria-label="Hide amounts" aria-pressed="' + ui.priv + '">' + ico(ui.priv ? 'eye-slash' : 'eye') + '</button></div>' : '')
       + nav() + '</div>';
@@ -382,55 +389,655 @@
       + '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">Coming up</p><p class="hi-caption">Next 30 days</p></div>' + (bl.length ? bl.map(billRow).join('') : '<p class="p__quiet">No bills due.</p>') + '</div>'
       + (sp ? '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">Friends</p><p class="hi-caption">Split it</p></div>' + (sr.length ? sr.map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="p__quiet">Everyone is square.</p>') + '</div>' : '')
       + (br.length ? '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">' + esc(bu.more.title || 'Budgets') + '</p></div>' + br.map(function(r){ return moneyRow('piggy-bank', /OVER|nearly/i.test(r.note) ? 'alert' : '', r.name, r.note, ''); }).join('') + '</div>' : '')
-      + '<div class="p__two">' + (bu ? '<button class="hi-btn hi-btn--secondary" data-app="budget">' + ico('wallet') + 'Budget it</button>' : '') + (sp ? '<button class="hi-btn hi-btn--secondary" data-app="split">' + ico('receipt') + 'Split it</button>' : '') + '</div>'
+      + '<div class="p__two">' + btn('secondary', 'Details', 'data-page="money2"', 'chart-bar') + btn('secondary', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four') + '</div>'
       + nav() + '</div>';
   }
-  // Settings that the new screens already use; everything else is still on the classic screen
+  // More: every other place in the app, and the settings people reach for most
   function moreHtml(){
-    var look = S.settings.look, auto = DEV && DEV.away;
-    var seg = function(k, label){ return '<button class="hi-seg__item" data-look="' + k + '" aria-pressed="' + (look === k) + '">' + label + '</button>'; };
-    return '<div class="hi-card more__card"><p class="hi-caption">Screen</p><div class="more__row"><span id="lk">Look</span><div class="hi-seg hi-seg--block" role="group" aria-labelledby="lk">' + seg('auto', 'Auto') + seg('dark', 'Night') + seg('light', 'Day') + '</div></div>'
-      + '<div class="hi-setting"><span>Hide amounts<span class="hi-setting__note">Money shows as dots until you turn it off</span></span><button class="hi-switch" role="switch" aria-checked="' + ui.priv + '" aria-label="Hide amounts" data-private></button></div>'
-      + '<div class="hi-setting"><span>Company<span class="hi-setting__note">Hides money and pay until tomorrow</span></span><button class="hi-switch" role="switch" aria-checked="' + !!company() + '" aria-label="Company" data-company></button></div></div>'
-      + '<div class="hi-card more__card"><p class="hi-caption">Voice</p><div class="hi-setting"><span>Wake word<span class="hi-setting__note">Say it, then what you want</span></span>' + pill('', '', wakeWord()) + '</div>'
-      + '<div class="hi-setting"><span>Speak replies<span class="hi-setting__note">Answers out loud after a command</span></span><button class="hi-switch" role="switch" aria-checked="' + (S.settings.talk !== 'off') + '" aria-label="Speak replies" data-talk></button></div></div>'
-      + (auto && auto.hasPhone ? '<div class="hi-card more__card"><p class="hi-caption">Leaving</p><div class="hi-setting"><span>Off when I leave<span class="hi-setting__note">Once ' + esc(auto.phone || 'your phone') + ' is out of the house</span></span><button class="hi-switch" role="switch" aria-checked="' + !!auto.auto + '" aria-label="Turn everything off when I leave" data-awayauto></button></div></div>' : '')
-      + notice('sparkle', 'glow', 'The new look is still growing', 'Shifts, lists, the car set-up and the rest of the settings are on the classic screen for now.', '<a class="hi-btn hi-btn--secondary" href="' + (MODE === 'phone' ? 'classic-phone' : 'classic') + '">Open</a>')
-      + '<div class="more__foot"><a class="hi-btn hi-btn--quiet" href="api/logout">Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div>';
+    var link = function(icon, name, note, attrs){ return '<button class="more__link" type="button" ' + attrs + '><span class="hi-disc">' + ico(icon) + '</span><span><span class="more__name">' + esc(name) + '</span>' + (note ? '<span class="more__note">' + esc(note) + '</span>' : '') + '</span></button>'; };
+    var need = needsYou().length, w = H.week(S, V.date);
+    return '<div class="more__grid">' + link('check-circle', 'Lists', H.listKeys(S).length + ' lists', 'data-page="lists"') + link('calendar-blank', 'Week', w.mins ? H.fmtHours(w.mins) + ' of shifts' : 'Shifts and plans', 'data-page="week"')
+      + link('bell-ringing', 'Inbox', need ? need + ' need you' : 'All clear', 'data-page="inbox"') + link('cloud-sun', 'Weather', WX && WX.ok ? deg(WX.temp) + ' now' : '', 'data-page="weather"')
+      + link('car-profile', 'Car', CAR && CAR.linked ? 'Start, lock, check' : 'Connect it', 'data-page="' + (CAR && CAR.linked ? 'car' : 'carlink') + '"') + link('clock-countdown', 'Timer', TM ? (TM.name || 'Timer') + ' ' + tmText(tmLeft()) : 'Kitchen timer', 'data-act="sheet" data-v="timer"')
+      + link('calendar-blank', 'Add an event', '', 'data-page="event"') + link('squares-four', 'Apps', 'Split it and Budget it', 'data-act="sheet" data-v="apps"') + '</div>'
+      + '<div class="hi-card more__card">' + setting('Hide amounts', 'Money shows as dots until you turn it off', swHtml(ui.priv, 'Hide amounts', 'data-private'))
+      + setting('Company', 'Hides money and pay until tomorrow', swHtml(company(), 'Company', 'data-company')) + '</div>'
+      + btn('secondary hi-btn--block', 'Settings', 'data-act="set" data-v="' + esc(ui.set || 'lights') + '"', 'sliders-horizontal')
+      + '<div class="more__foot"><a class="hi-btn hi-btn--quiet hi-btn--sm" href="' + (MODE === 'phone' ? 'classic-phone' : 'classic') + '">Classic screen</a><a class="hi-btn hi-btn--quiet hi-btn--sm" href="api/logout">Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div>';
   }
   function pMore(){ return '<div class="p"><h1 class="p__title">More</h1>' + moreHtml() + nav() + '</div>'; }
 
+  // ---------- detail pages: everything else the app does opens from a card, with the rail kept and a back button ----------
+  // ui.page names the page, ui.stack the pages behind it, ui.f holds what the person has typed or picked on it so far.
+  var PAGES = { lists: 'Lists', week: 'Week', pay: 'Hours and pay', event: 'Add an event', inbox: 'Inbox', weather: 'Weather', car: 'Car', carlink: 'Connect the car', money2: 'Money details', settings: 'Settings', timer: 'Kitchen timer' };
+  function openPage(p, f){ if (ui.page && ui.page !== p) ui.stack.push(ui.page); ui.page = p; ui.f = f || {}; ui.sheet = null; ui.arm = ''; render(); if (MODE === 'phone') window.scrollTo(0, 0); if (p === 'car' && CAR && CAR.linked) carStatus(false); if (p === 'settings') { loadLights(); loadDevices(); } }
+  function back(){ ui.page = ui.stack.pop() || null; ui.f = {}; ui.sheet = null; ui.arm = ''; render(); }
+  function placeName(){ return { today: 'Today', room: 'Room', money: 'Money', more: 'More' }[ui.screen] || 'Today'; }
+  function pageFrame(title, sub, keys, body){
+    var head = '<button class="hi-btn hi-btn--quiet hi-btn--icon" type="button" data-back aria-label="Back to ' + esc(ui.stack.length ? PAGES[ui.stack[ui.stack.length - 1]] : placeName()) + '">' + ico('caret-left') + '</button>'
+      + '<div class="pg__titles"><h1 class="hi-page__title">' + esc(title) + '</h1>' + (sub ? '<p class="hi-page__sub">' + sub + '</p>' : '') + '</div>';
+    if (MODE === 'display') return '<div class="hi-page">' + nav(true) + '<div class="hi-page__body"><header class="hi-page__head">' + head + (keys ? '<div class="hi-page__keys">' + keys + '</div>' : '') + '</header>' + body + '</div></div>';
+    return '<div class="p p--page"><header class="pp__head">' + head + '</header>' + (keys ? '<div class="pp__keys">' + keys + '</div>' : '') + body + nav() + '</div>';
+  }
+  function cols(tpl, inner, cls){ return '<div class="hi-page__cols' + (cls ? ' ' + cls : '') + '" style="grid-template-columns:' + tpl + '">' + inner + '</div>'; }
+  function card(caption, right, inner, cls, scroll){
+    return '<section class="hi-card hi-card--list' + (cls ? ' ' + cls : '') + '"' + (scroll ? ' data-scroll="' + scroll + '"' : '') + '><div class="hi-card__head"><p class="hi-caption">' + esc(caption) + '</p>' + (right || '') + '</div>' + inner + '</section>';
+  }
+  function cap(t){ return '<span class="hi-caption">' + esc(t) + '</span>'; }
+  function btn(kind, label, attrs, icon, small){ return '<button class="hi-btn hi-btn--' + kind + (small ? ' hi-btn--sm' : '') + (label ? '' : ' hi-btn--icon') + '" type="button" ' + (attrs || '') + '>' + (icon ? ico(icon, kind === 'primary' ? 'fill' : '') : '') + esc(label || '') + '</button>'; }
+  function iconBtn(icon, label, attrs, small){ return '<button class="hi-btn hi-btn--quiet hi-btn--icon' + (small ? ' hi-btn--sm' : '') + '" type="button" aria-label="' + esc(label) + '" ' + (attrs || '') + '>' + ico(icon) + '</button>'; }
+  function swHtml(on, label, attrs){ return '<button class="hi-switch" type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(label) + '" ' + (attrs || '') + '></button>'; }
+  function setting(name, note, ctl){ return '<div class="hi-setting"><span>' + esc(name) + (note ? '<span class="hi-setting__note">' + esc(note) + '</span>' : '') + '</span>' + ctl + '</div>'; }
+  function chipsHtml(key, opts, cur, label){
+    return '<div class="hi-chips" data-one role="group" aria-label="' + esc(label) + '">' + opts.map(function(o){ return '<button class="hi-chip" type="button" data-act="f" data-k="' + key + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
+  }
+  function segHtml(key, opts, cur, label){
+    return '<div class="hi-seg hi-seg--block" role="group" aria-label="' + esc(label) + '">' + opts.map(function(o){ return '<button class="hi-seg__item" type="button" data-act="f" data-k="' + key + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
+  }
+  function stepperHtml(key, val, unit, min, max, step, label, act){
+    return '<div class="hi-stepper" role="group" aria-label="' + esc(label) + '"><button class="hi-stepper__key" type="button" aria-label="Less" data-act="' + (act || 'step') + '" data-k="' + key + '" data-d="' + (-step) + '" data-min="' + min + '" data-max="' + max + '">' + ico('minus') + '</button>'
+      + '<span class="hi-stepper__value"><span data-value>' + esc(val) + '</span><small>' + esc(unit) + '</small></span><button class="hi-stepper__key" type="button" aria-label="More" data-act="' + (act || 'step') + '" data-k="' + key + '" data-d="' + step + '" data-min="' + min + '" data-max="' + max + '">' + ico('plus', 'bold') + '</button></div>';
+  }
+  function input(key, label, value, attrs, hint){
+    return '<label class="hi-field"><span class="hi-field__label">' + esc(label) + '</span><input class="hi-field__input" data-f="' + key + '" value="' + esc(value == null ? '' : value) + '" autocomplete="off" ' + (attrs || '') + '>' + (hint ? '<span class="hi-field__hint">' + esc(hint) + '</span>' : '') + '</label>';
+  }
+  function fv(k, d){ return ui.f[k] !== undefined ? ui.f[k] : d; }
+  function meter(name, amount, pct, kind){ return '<div class="hi-meter' + (kind ? ' hi-meter--' + kind : '') + '" style="--value:' + Math.max(0, Math.min(100, Math.round(pct))) + '"><div class="hi-meter__head"><span>' + esc(name) + '</span><span class="hi-meter__amount">' + amount + '</span></div><div class="hi-meter__bar"></div></div>'; }
+  function ready(ok, name, note, cls, button){ return '<div class="hi-ready' + (cls ? ' ' + cls : ok ? '' : ' is-wrong') + '"><span class="hi-ready__mark">' + ico(cls === 'is-waiting' ? 'clock' : ok ? 'check' : 'warning', ok ? 'bold' : '') + '</span><div><p class="hi-ready__name">' + esc(name) + '</p>' + (note ? '<p class="hi-ready__note">' + esc(note) + '</p>' : '') + '</div>' + (button || '') + '</div>'; }
+  function armed(key){ return ui.arm === key && Date.now() - ui.armAt < 5000; }
+  function arm(key){ ui.arm = key; ui.armAt = Date.now(); render(); setTimeout(function(){ if (ui.arm === key) { ui.arm = ''; render(); } }, 5100); }
+  function at12(ms){ var d = new Date(ms); return H.fmtTime(H.hhmm(d.getHours() * 60 + d.getMinutes())); }
+  function whenText(ms){
+    var d = new Date(ms), today = H.ymd(now()), day = H.ymd(d);
+    return (day === today ? 'Today' : day === H.addDays(today, -1) ? 'Yesterday' : H.DAYS_LONG[H.dow(day)]) + ', ' + at12(ms);
+  }
+  function repName(r){ return r === 'daily' ? 'Every day' : r === 'weekly' ? 'Every week' : r === 'monthly' ? 'Every month' : r === 'yearly' ? 'Every year' : ''; }
+
+  // Lists: every list side by side; tick, add (once, every day, every week), edit, clear, add and remove lists
+  function pLists(){
+    var keys = H.listKeys(S), all = 0, done = 0;
+    keys.forEach(function(k){ (S.lists[k] || []).forEach(function(x){ all++; if (x.d) done++; }); });
+    var body = keys.map(function(k){
+      var l = S.lists[k] || [], d = l.filter(function(x){ return x.d; }).length, mine = (S.myLists || []).some(function(x){ return x.id === k; }), typed = fv('add_' + k, '');
+      var right = '<span class="pg__headr">' + cap(l.length ? d + ' of ' + l.length : 'Empty') + (mine ? iconBtn(armed('ldel' + k) ? 'warning' : 'trash', armed('ldel' + k) ? 'Tap again to remove ' + H.listName(S, k) : 'Remove the ' + H.listName(S, k) + ' list', 'data-act="ldel" data-v="' + k + '"', true) : '') + '</span>';
+      var rows = l.map(function(x){
+        return '<div class="pg__li">' + '<button class="hi-check' + (x.d ? ' is-done' : '') + '" type="button" aria-pressed="' + !!x.d + '" data-todo="' + esc(x.id) + '" data-list="' + k + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
+          + ((x.rep || x.due) ? '<span class="hi-check__meta">' + esc(x.rep ? repName(x.rep) : H.fmtTime(x.due)) + '</span>' : '') + '</button>'
+          + iconBtn('pencil-simple', 'Edit ' + x.t, 'data-act="tedit" data-k="' + k + '" data-v="' + esc(x.id) + '"', true) + '</div>';
+      }).join('') || '<p class="pg__quiet">Nothing here yet.</p>';
+      var foot = '<form class="pg__add" data-addto="' + k + '"><label class="hi-field"><input class="hi-field__input" data-f="add_' + k + '" value="' + esc(typed) + '" placeholder="Add to ' + esc(H.listName(S, k)) + '" aria-label="Add to ' + esc(H.listName(S, k)) + '" maxlength="80" autocomplete="off"></label>'
+        + '<button class="hi-btn hi-btn--' + (typed ? 'primary' : 'secondary') + '"' + (typed ? '' : ' aria-label="Add"') + '>' + ico('plus', 'bold') + (typed ? 'Add' : '') + '</button>'
+        + '<div class="pg__rep"' + (typed ? '' : ' hidden') + '>' + segHtml('rep_' + k, [['', 'Once'], ['daily', 'Every day'], ['weekly', 'Every week']], fv('rep_' + k, ''), 'How often') + '</div></form>';
+      return card(H.listName(S, k), right, '<div class="pg__rows">' + rows + '</div><div class="hi-card__foot">' + foot + '</div>', 'pg__list', 'l' + k);
+    }).join('');
+    var keysHtml = (done ? btn('quiet', 'Clear done', 'data-act="lclear"', 'broom') : '') + btn('secondary', 'New list', 'data-act="sheet" data-v="newlist"', 'plus');
+    return pageFrame('Lists', keys.length + ' lists · ' + done + ' of ' + all + ' done', keysHtml, '<div class="hi-page__cols pg__lists">' + body + '</div>');
+  }
+
+  // Week: shifts with a leave-by time and events, day by day; back and next; copy last week; add a shift
+  function weekDate(){ return H.addDays(V.date, 7 * (ui.week || 0)); }
+  function shiftText(x){ return hm(x.start)[0] + ' – ' + hm(H.hhmm(H.mins(x.start) + x.mins))[0]; }
+  function pWeek(){
+    var w = H.week(S, weekDate()), shifts = 0, travel = S.settings.travel || 0;
+    var days = w.days.map(function(d, i){
+      var isToday = d.date === V.date, past = d.date < V.date, evs = H.eventsOn(S, d.date);
+      var inner = d.shifts.map(function(x){ shifts++; return '<button class="hi-shift" type="button" data-act="shift" data-v="' + esc(x.id) + '" data-d="' + d.date + '"><span>' + shiftText(x) + '</span><small>' + esc(x.place) + (x.rule ? ' · every week' : '') + '</small>' + (past ? '' : '<span class="hi-shift__leave">Leave by ' + hm(H.hhmm(H.mins(x.start) - travel))[0] + '</span>') + '</button>'; }).join('')
+        + evs.map(function(e){ return '<' + (e.cal ? 'div' : 'button type="button" data-act="ev" data-v="' + esc(e.id) + '"') + ' class="hi-shift hi-shift--event' + (e.d ? ' is-done' : '') + '"><span>' + esc(e.t) + '</span><small>' + esc(e.time ? H.fmtTime(e.time) : 'Any time') + (e.cal ? ' · calendar' : '') + '</small></' + (e.cal ? 'div' : 'button') + '>'; }).join('');
+      return '<div class="hi-week__day' + (isToday ? ' is-today' : past ? ' is-past' : '') + '"><p class="hi-caption">' + (isToday ? 'Today' : H.DAYS[i]) + '</p><p class="hi-week__date">' + +d.date.slice(8) + '</p>' + inner
+        + (past ? '' : '<button class="pg__dayadd" type="button" data-act="addshift" data-d="' + d.date + '" aria-label="Add a shift on ' + esc(H.fmtDate(d.date, true)) + '">' + ico('plus') + '</button>') + '</div>';
+    }).join('');
+    var from = w.days[0].date, to = w.days[6].date, same = from.slice(5, 7) === to.slice(5, 7);
+    var sub = H.MONTHS[+from.slice(5, 7) - 1] + ' ' + +from.slice(8) + ' – ' + (same ? '' : H.MONTHS[+to.slice(5, 7) - 1] + ' ') + +to.slice(8);
+    var hours = H.fmtHours(w.mins).replace(' h', ''), pay = w.pay != null && !company() ? 'About ' + H.money(w.pay) + ' before tax · ' : '';
+    var keys = iconBtn('caret-left', 'Last week', 'data-act="wk" data-d="-1"') + (ui.week ? btn('quiet', 'This week', 'data-act="wk" data-d="0"') : '') + iconBtn('caret-right', 'Next week', 'data-act="wk" data-d="1"')
+      + btn('secondary', 'Copy last week', 'data-act="copyweek"', 'copy') + btn('primary', 'Add shift', 'data-act="addshift" data-d="' + (from <= V.date && V.date <= to ? V.date : from) + '"', 'plus');
+    var foot = notice('briefcase', '', (w.mins ? hours + ' hours ' : 'No shifts ') + (ui.week ? (ui.week < 0 ? 'that week' : 'that week') : 'this week'), pay + shifts + ' shift' + (shifts === 1 ? '' : 's'), btn('secondary', 'Hours and pay', 'data-page="pay"', 'chart-bar') + btn('quiet', 'Add an event', 'data-page="event"', 'calendar-blank'));
+    return pageFrame('Week', sub, keys, '<div class="hi-page__col"><div class="hi-week">' + days + '</div>' + foot + '</div>');
+  }
+
+  // Hours and pay: this year, this week, week by week, month by month
+  function pPay(){
+    var rate = S.settings.rate, hide = company(), months = H.months(S, V.date, 12), year = V.date.slice(0, 4);
+    var yr = months.filter(function(m){ return m.ym.slice(0, 4) === year; }).reduce(function(a, m){ return a + m.mins; }, 0);
+    var tw = H.week(S, V.date), weeks = [];
+    for (var i = 0; i < 6; i++){ var w = H.week(S, H.addDays(V.date, -7 * i)); weeks.push(w); }
+    var cash = function(n){ return rate && !hide ? money(H.money(n)) : ''; };
+    var left = '<section class="hi-card pg__stack">' + reading('This year', rate && !hide ? H.money(yr / 60 * rate) : H.fmtHours(yr), (rate && !hide ? H.fmtHours(yr) + ' since January' : 'Since January'), true)
+      + reading('This week', rate && !hide ? H.money(tw.pay) : H.fmtHours(tw.mins), H.fmtHours(tw.mins) + ' · ' + tw.days.reduce(function(a, d){ return a + d.shifts.length; }, 0) + ' shifts')
+      + (rate ? '' : '<p class="pg__quiet">Add your pay rate in Settings to see pay as well as hours.</p>' + btn('secondary', 'Pay rate', 'data-act="set" data-v="general"', 'sliders-horizontal'))
+      + (hide ? '<p class="pg__quiet">Pay is hidden while you have company.</p>' : '') + '</section>';
+    var wk = weeks.map(function(w, i){
+      var f = w.days[0].date, t = w.days[6].date;
+      return moneyRow('calendar-blank', i === 0 ? 'glow' : '', H.MONTHS[+f.slice(5, 7) - 1] + ' ' + +f.slice(8) + ' – ' + (f.slice(5, 7) === t.slice(5, 7) ? '' : H.MONTHS[+t.slice(5, 7) - 1] + ' ') + +t.slice(8), (i === 0 ? 'This week · ' : '') + H.fmtHours(w.mins), rate && !hide ? H.money(w.pay) : '');
+    }).join('');
+    var top = months.reduce(function(a, m){ return Math.max(a, m.mins); }, 1);
+    var mo = months.slice(0, 7).map(function(m, i){
+      var name = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+m.ym.slice(5) - 1] + (i === 0 && m.ym === V.date.slice(0, 7) ? ' so far' : m.ym.slice(0, 4) !== year ? ' ' + m.ym.slice(0, 4) : '');
+      return meter(name, H.fmtHours(m.mins) + (rate && !hide ? ' · ' + money(H.money(m.pay)) : ''), m.mins / top * 100, i === 0 ? 'glow' : '');
+    }).join('') || '<p class="pg__quiet">No shifts in the last year.</p>';
+    return pageFrame('Hours and pay', rate ? 'At ' + H.cents(rate) + ' an hour, before tax' : 'Hours from your shifts', btn('secondary', 'Week', 'data-back', 'calendar-blank'),
+      cols('300px 1fr 1fr', '<div class="hi-page__col">' + left + '</div>' + card('Week by week', '', wk, '', 'pw') + card('Month by month', cap('Hours'), '<div class="pg__meters">' + mo + '</div>', '', 'pm')));
+  }
+
+  // Add or change an event, with what is coming up beside it
+  function pEvent(){
+    var id = ui.f.id, e = id ? S.events.filter(function(x){ return x.id === id; })[0] : null;
+    var day = fv('date', e ? e.date : V.date), opts = [[V.date, 'Today'], [H.addDays(V.date, 1), 'Tomorrow']];
+    for (var i = 2; i < 5; i++){ var d = H.addDays(V.date, i); opts.push([d, H.DAYS[H.dow(d)] + ' ' + +d.slice(8)]); }
+    var picked = opts.some(function(o){ return o[0] === day; });
+    var form = '<section class="hi-card pg__form">' + input('t', 'What', fv('t', e ? e.t : ''), 'maxlength="80" placeholder="Dentist, birthday, oil change"')
+      + '<div class="hi-field"><span class="hi-field__label">Day</span>' + chipsHtml('date', opts.concat([[picked ? 'pick' : day, picked ? 'Pick a day' : H.fmtDate(day)]]), picked ? day : day, 'Day')
+      + (ui.f.pickDay || !picked ? '<input class="hi-field__input pg__date" type="date" data-f="date" value="' + esc(day) + '" aria-label="Pick a day">' : '') + '</div>'
+      + '<div class="pg__two"><label class="hi-field"><span class="hi-field__label">Time</span><input class="hi-field__input hi-field__input--time" type="time" data-f="time" value="' + esc(fv('time', e ? e.time || '' : '')) + '"><span class="hi-field__hint">Leave it empty for any time that day</span></label></div>'
+      + '<div class="hi-field"><span class="hi-field__label">Repeats</span>' + segHtml('rep', [['', 'Once'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']], fv('rep', e ? e.rep || '' : ''), 'Repeats') + '</div>'
+      + '<div class="pg__formkeys">' + (e ? btn(armed('edel') ? 'danger' : 'quiet', armed('edel') ? 'Tap again to remove' : 'Remove', 'data-act="edel"', 'trash') : '') + '<button class="hi-btn hi-btn--primary hi-btn--block" type="button" data-act="esave">' + ico(e ? 'check' : 'plus', 'bold') + (e ? 'Save' : 'Add event') + '</button></div></section>';
+    var up = (H.eventsOn(S, V.date).filter(function(x){ return !x.d && (!x.time || H.mins(x.time) >= V.nowM); }).map(function(x){ return { date: V.date, label: 'Today', kind: 'event', time: x.time || '', t: x.t, id: x.cal ? '' : x.id, rep: x.rep }; }))
+      .concat(H.eventList(S, H.addDays(V.date, 1)).filter(function(x){ return x.date <= H.addDays(V.date, 30); }).map(function(x){ return { date: x.date, label: H.fmtDate(x.date, true), kind: 'event', time: x.time || '', t: x.t, id: x.id, rep: x.rep }; })).slice(0, 7);
+    var list = up.map(function(r, i){
+      return '<' + (r.id ? 'button type="button" data-act="ev" data-v="' + esc(r.id) + '"' : 'div') + ' class="hi-agenda' + (i === 0 ? ' is-next' : '') + (r.id === id ? ' is-current' : '') + '"><span class="hi-agenda__time">' + (r.time ? timeHtml(r.time) : 'All<small>day</small>') + '</span><div><p class="hi-agenda__title">' + esc(r.t) + '</p><p class="hi-agenda__where">' + esc(r.label) + '</p></div>'
+        + (r.rep ? pill('', 'repeat', repName(r.rep)) : i === 0 ? pill('glow', '', 'Next') : '') + '</' + (r.id ? 'button' : 'div') + '>';
+    }).join('') || '<p class="pg__quiet">Nothing coming up in the next month.</p>';
+    return pageFrame(e ? 'Change event' : 'Add an event', 'It shows on Today and in your week', '', cols('1fr 1fr', form + card('Coming up', cap('Next 30 days'), list, '', 'ev')));
+  }
+
+  // Inbox: what Muse sent in that needs you, and the bills coming up
+  function pInbox(){
+    var iv = H.inboxView(S, Date.now(), V.date), open = iv.open, bl = bills();
+    var items = open.map(function(x){
+      var due = x.due ? H.dueLabel(x.due, V.date) : '', late = due === 'late';
+      var note = [x.note, due ? (late ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + (x.time ? ' at ' + H.fmtTime(x.time) : '') : '', x.amt != null ? H.cents(x.amt) : '', x.from ? 'From ' + x.from : ''].filter(Boolean).join(' · ');
+      return '<div class="hi-notice"><span class="hi-disc' + (late || x.hi ? ' hi-disc--alert' : '') + '">' + ico({ bill: 'receipt', reply: 'arrow-clockwise', remind: 'bell-ringing', info: 'sparkle' }[x.kind] || 'check') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(x.t) + '</p>' + (note ? '<p class="hi-notice__note">' + esc(note) + '</p>' : '') + '</div>'
+        + '<span class="pg__nkeys">' + (x.url ? '<a class="hi-btn hi-btn--quiet hi-btn--sm" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open</a>' : '') + btn('quiet', 'Later', 'data-act="snooze" data-v="' + esc(x.id) + '"', '', true) + btn('secondary', x.kind === 'bill' ? 'Paid' : 'Done', 'data-inbox="' + esc(x.id) + '"', 'check', true) + '</span></div>';
+    }).join('');
+    var left = '<div class="hi-page__col pg__scroll" data-scroll="ib"><p class="hi-caption">From Muse</p>' + (items || empty('check-circle', 'cool', 'Nothing needs you', 'When Muse sends something in, it shows here until you tick it.'))
+      + (iv.snoozed.length ? '<p class="pg__quiet">' + iv.snoozed.length + ' put off until later.</p>' : '') + '</div>';
+    var right = card('Bills coming up', cap('Next 30 days'), (bl.length ? bl.slice(0, 7).map(billRow).join('') : '<p class="pg__quiet">Budget it hasn’t found bills due in the next 30 days.</p>')
+      + (MONEY.budget ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'All bills in Budget it', 'data-app="budget"') + '</div>' : ''), ui.priv ? 'is-private' : '', 'ibb');
+    var keys = iv.done.length ? btn('quiet', 'Clear done', 'data-act="iclear"', 'broom') : '';
+    return pageFrame('Inbox', open.length ? open.length + (open.length === 1 ? ' thing needs you' : ' things need you') : 'All clear', keys, cols('1.25fr 1fr', left + right));
+  }
+
+  // Weather: now, what to wear, the next 12 hours and the next days
+  function wearTip(){
+    var f = WX.feels, hs = (WX.hours || []).slice(0, 12), codes = [WX.code].concat(hs.map(function(q){ return q.code; }));
+    var has = function(fn){ return codes.some(fn); }, wet = hs.length ? Math.max.apply(null, hs.map(function(q){ return q.rain || 0; })) : (WX.rain || 0);
+    var t = f <= -20 ? ['Heavy coat, hat, mitts and a scarf', 'Bitter cold. Cover your face.'] : f < -10 ? ['Heavy coat, hat and mitts', 'Bundle up.'] : f < 0 ? ['Winter coat, hat and gloves', ''] : f < 8 ? ['A warm coat', ''] : f < 15 ? ['A light jacket', ''] : f < 20 ? ['Long sleeves', ''] : f < 27 ? ['T-shirt weather', ''] : ['Dress light and bring water', 'It’s a hot one.'];
+    if (has(function(c){ return c >= 95; })) t[1] += ' Storms around, so check before you head out.';
+    else if (has(function(c){ return c === 56 || c === 57 || c === 66 || c === 67; })) t[1] += ' Freezing rain: steps and roads will be icy.';
+    else if (has(function(c){ return (c >= 71 && c <= 77) || c === 85 || c === 86; })) t[1] += ' Snow, so wear boots and leave a little early.';
+    else if (wet >= 40) t[1] += f < 1 ? ' Could snow, so wear boots.' : ' Bring an umbrella.';
+    else if (WX.temp - f >= 6 && f < 10) t[1] += ' The wind makes it feel colder.';
+    return [t[0], t[1].trim()];
+  }
+  function pWeather(){
+    if (!WX || !WX.ok) return pageFrame('Weather', esc(S.settings.city || ''), btn('quiet', 'Change city', 'data-act="set" data-v="general"', 'map-pin'), '<section class="hi-card">' + empty('cloud', '', WX ? 'Can’t reach the weather right now' : 'Getting the weather…', 'It tries again every 15 minutes.') + '</section>');
+    var s = sky(WX.code, WX.day), wear = wearTip(), hs = (WX.hours || []).slice(0, 12);
+    var left = '<div class="hi-page__col"><section class="hi-card pg__stack">' + reading('Now', deg(WX.temp), s[1] + ' · feels like ' + deg(WX.feels))
+      + '<div class="pg__two"><div><p class="hi-caption">High</p><p class="hi-agenda__time">' + deg(WX.hi) + '</p></div><div><p class="hi-caption">Low</p><p class="hi-agenda__time">' + deg(WX.lo) + '</p></div></div>'
+      + (WX.sunrise ? '<p class="pg__quiet">' + ico('sun-horizon', '', 'hi-ico--sm') + ' Sunrise ' + H.fmtTime(WX.sunrise) + ' · sunset ' + H.fmtTime(WX.sunset) + '</p>' : '') + '</section>'
+      + '<section class="hi-card pg__stack"><div class="pg__iconhead"><span class="hi-disc hi-disc--glow">' + ico('coat-hanger') + '</span><p class="hi-caption">What to wear</p></div><p class="hi-notice__title">' + esc(wear[0]) + '</p>' + (wear[1] ? '<p class="hi-notice__note">' + esc(wear[1]) + '</p>' : '') + '</section></div>';
+    var snow = hs.some(function(h){ return (h.code >= 71 && h.code <= 77) || h.code === 85 || h.code === 86; });
+    var hours = hs.length ? '<div class="hi-hours">' + hs.map(function(h, i){ var k = sky(h.code, true), hr = +h.t.slice(0, 2);
+      return '<div class="hi-hour' + (i === 0 ? ' is-now' : '') + '"><span class="hi-hour__t">' + (i === 0 ? 'Now' : (hr % 12 || 12) + (i === 1 || hr === 0 || hr === 12 ? (hr < 12 ? ' AM' : ' PM') : '')) + '</span>' + ico(k[0]) + '<span class="hi-hour__deg">' + deg(h.temp) + '</span><span class="hi-hour__wet">' + (h.rain >= 20 ? h.rain + '%' : '&nbsp;') + '</span></div>'; }).join('') + '</div>' : '<p class="pg__quiet">No hour by hour forecast right now.</p>';
+    var days = (WX.days || []).slice(0, 6).map(function(d){ var k = sky(d.code, true); return moneyRow(k[0], '', H.DAYS_LONG[H.dow(d.date)], k[1] + (d.rain >= 30 ? ' · ' + d.rain + '% chance' : ''), deg(d.hi) + ' / ' + deg(d.lo)); }).join('');
+    var right = '<div class="hi-page__col">' + card('Next 12 hours', cap(snow ? 'Chance of snow' : 'Chance of rain'), hours) + card('Next days', '', days, '', 'wd') + '</div>';
+    return pageFrame('Weather', esc(WX.city || S.settings.city || '') + (WX.stale ? ' · showing the last forecast' : ''), btn('quiet', 'Change city', 'data-act="set" data-v="general"', 'map-pin'), cols('340px 1fr', left + right));
+  }
+
+  // Car: locks, fuel, doors and tires, the history, and changing the next start
+  function carProblems(t){
+    var a = [];
+    if (t.locked === false) a.push('The car is unlocked');
+    if (t.doorsOpen) a.push(t.doorsOpen === 1 ? 'A door is open' : t.doorsOpen + ' doors are open');
+    if (t.trunkOpen) a.push('The trunk is open');
+    if (t.hoodOpen) a.push('The hood is open');
+    if (t.lowFuel || (t.range != null && t.range < 80)) a.push('Fuel is low');
+    if (t.tires) a.push('Check the tire pressure');
+    if (t.washer) a.push('Washer fluid is low');
+    return a;
+  }
+  function carStatus(fresh){ if (!CAR || !CAR.linked) return; ui.carAsk = true; render(); return api('api/car/status' + (fresh ? '?fresh=1' : '')).then(function(c){ CAR = c; ui.carAsk = false; render(); }, function(e){ ui.carAsk = false; oops(e); render(); }); }
+  function pCar(){
+    if (!CAR || !CAR.linked) return pCarLink();
+    var t = CAR.status, c = CAR.car || {}, probs = t ? carProblems(t) : [], l = CAR.lock, lockBusy = l && l.state === 'sending';
+    var sub = esc([c.year, c.name || c.model].filter(Boolean).join(' ')) + (t ? ' · checked ' + esc(agoText(t.at)) : ui.carAsk ? ' · asking the car…' : '');
+    var now1 = t ? '<div class="pg__fuel">' + reading('Fuel', t.fuel != null ? t.fuel + '<span class="hi-reading__unit">%</span>' : '–', t.range != null ? 'About ' + t.range + ' km' : '')
+        + (t.fuel != null ? meter('Tank', t.fuel + '%', t.fuel, probs.indexOf('Fuel is low') >= 0 ? 'alert' : '') : '') + '</div>'
+        + ready(t.locked !== false, t.locked === false ? 'Unlocked' : 'Locked', l && l.state !== 'done' ? l.msg : t.locked === false ? 'Lock it before bed' : '', '', t.locked === false ? btn('primary', 'Lock', 'data-act="carlock" data-v="1"' + (lockBusy ? ' disabled' : ''), 'lock-key', true) : '')
+        + ready(!t.doorsOpen && !t.trunkOpen && !t.hoodOpen, 'Doors, trunk and hood', t.doorsOpen || t.trunkOpen || t.hoodOpen ? probs.filter(function(p){ return /open/.test(p); }).join(', ') : 'All closed')
+        + ready(!t.tires, t.tires ? 'Check the tire pressure' : 'Tires', t.tires ? 'One or more tires are low' : 'Pressure is fine')
+        + (t.washer ? ready(false, 'Washer fluid is low', 'Top it up soon') : '')
+      : '<div class="hi-skel hi-skel--lg" aria-hidden="true"></div>' + empty('car-profile', '', ui.carAsk ? 'Asking the car…' : 'Not checked yet', 'Checking is free and takes a few seconds.', btn('secondary', 'Check now', 'data-act="carcheck"', 'arrows-clockwise'));
+    var run = CAR.run, on = run && run.state === 'on', moving = run && (run.state === 'sending' || run.state === 'waiting');
+    var startBtn = on ? btn('secondary', 'Turn car off', 'data-car="stop"', 'power') : '<button class="hi-btn hi-btn--primary" type="button" data-car="start"' + (moving ? ' disabled' : '') + '>' + ico('car-profile', 'fill') + (moving ? 'Starting…' : Date.now() - ui.carArm < 5000 ? 'Tap again to start' : 'Start car') + '</button>';
+    var left = card('Right now', probs.length ? pill('alert', 'warning', probs.length === 1 ? '1 thing needs you' : probs.length + ' things need you') : t ? pill('cool', 'check', 'All good') : '', '<div class="pg__rows">' + now1 + '</div>'
+      + '<div class="hi-card__foot">' + (run && run.msg && (moving || on || run.state === 'failed') ? '<p class="pg__quiet">' + esc(run.msg) + '</p>' : '') + '<div class="pg__two">' + startBtn + btn('secondary', 'Change this start', 'data-act="sheet" data-v="carstart"', 'sliders-horizontal') + '</div></div>', '', 'cn');
+    var log = (CAR.log || []).map(function(x){
+      var what = x.kind === 'lock' ? 'Locked' : x.kind === 'unlock' ? 'Unlocked' : 'Started';
+      var from = x.from === 'phone' ? ' from your phone' : x.from === 'voice' ? ' by voice' : x.from === 'night check' ? ' by the night check' : ' from the display';
+      return moneyRow(x.kind === 'lock' ? 'lock-key' : x.kind === 'unlock' ? 'lock-key-open' : 'car-profile', '', what + from, whenText(x.at) + (x.minutes ? ' · ' + x.minutes + ' min at ' + x.temp + '°' : ''), '');
+    }).join('') || '<p class="pg__quiet">Nothing yet. Starts, locks and unlocks show up here.</p>';
+    var right = card('History', cap('Starts and locks'), log + '<div class="hi-card__foot"><p class="pg__quiet">Home it allows 3 starts an hour. Hyundai allows about 24 commands a day.</p></div>', '', 'ch');
+    var keys = (t && t.locked !== false ? btn('secondary', 'Lock', 'data-act="carlock" data-v="1"' + (lockBusy ? ' disabled' : ''), 'lock-key') : '') + btn('quiet', ui.carAsk ? 'Checking…' : 'Check again', 'data-act="carcheck"' + (ui.carAsk ? ' disabled' : ''), 'arrows-clockwise') + iconBtn('sliders-horizontal', 'Car settings', 'data-act="set" data-v="car"');
+    return pageFrame('Car', sub, keys, cols('1fr 1fr', left + right));
+  }
+  function agoText(ms){ var m = Math.round((Date.now() - ms) / 60e3); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : 'at ' + at12(ms); }
+  function pCarLink(){
+    var a = CAR && CAR.adding, form;
+    if (a && a.step === 'how') form = '<div><p class="hi-notice__title">Hyundai wants to check it’s you</p><p class="hi-notice__note">The first time this screen signs in, Hyundai sends a code. Where should it go?</p></div>'
+      + btn('primary hi-btn--block', 'Email it to ' + a.email, 'data-act="carsend" data-v="E"', 'check') + (a.phone ? btn('secondary hi-btn--block', 'Text it to ' + a.phone, 'data-act="carsend" data-v="S"', 'device-mobile') : '') + btn('quiet', 'Cancel', 'data-act="carcancel"');
+    else if (a && a.step === 'code') form = '<div><p class="hi-notice__title">Type the code Hyundai sent</p><p class="hi-notice__note">It came by ' + (a.phone ? 'text or email' : 'email') + '.</p></div>' + input('code', 'Code', fv('code', ''), 'inputmode="numeric" maxlength="8" autocomplete="one-time-code"')
+      + btn('primary hi-btn--block', 'Confirm', 'data-act="carcode"') + btn('quiet', 'Cancel', 'data-act="carcancel"');
+    else if (a && a.step === 'pick') form = '<div><p class="hi-notice__title">Which car?</p></div>' + a.cars.map(function(c){ return btn('secondary hi-btn--block', c.name + ' · ' + [c.year, c.model].filter(Boolean).join(' '), 'data-act="carpick" data-v="' + esc(c.id) + '"', 'car-profile'); }).join('') + btn('quiet', 'Cancel', 'data-act="carcancel"');
+    else form = '<div><p class="hi-notice__title">Sign in with your Hyundai Bluelink account</p><p class="hi-notice__note">The same email, password and PIN you use in the MyHyundai app.</p></div>'
+      + (CAR && CAR.needPin ? notice('warning', 'alert', 'The PIN was wrong', 'Home it stopped before Bluelink locked it. Add the car again.') : '')
+      + input('email', 'Email', fv('email', ''), 'type="email" maxlength="120" placeholder="you@example.com"') + input('pw', 'Password', fv('pw', ''), 'type="password" maxlength="200"')
+      + input('pin', 'Bluelink PIN', fv('pin', ''), 'type="password" inputmode="numeric" maxlength="4" placeholder="4 digits"', 'Needed to lock and start the car')
+      + '<button class="hi-btn hi-btn--primary hi-btn--block" type="button" data-act="carlink"' + (ui.busy.carlink ? ' disabled' : '') + '>' + (ui.busy.carlink ? 'Connecting…' : 'Connect car') + '</button>';
+    var right = '<div class="hi-page__col">' + card('Once it’s connected, Home it can', '', ready(true, 'Check locks, doors, fuel and tires', 'When you open this page, and when you ask', 'is-waiting') + ready(true, 'Lock and start the car', 'From the display, your phone or by voice', 'is-waiting') + ready(true, 'Pick the warm-up from the weather', 'Longer and warmer on cold mornings', 'is-waiting'))
+      + notice('lock-key', '', 'Your sign-in stays at home', 'It’s kept on the laptop and sent only to Hyundai. The car needs an active Bluelink plan.') + '</div>';
+    return pageFrame('Connect the car', 'Hyundai Bluelink', '', cols('1fr 1fr', '<section class="hi-card pg__form">' + form + '</section>' + right));
+  }
+
+  // Money details: budgets with meters, who owes who, and what happened lately in Split it
+  function pMoney2(){
+    var priv = ui.priv ? ' is-private' : '';
+    if (company()) return pageFrame('Money details', '', '', '<section class="hi-card">' + empty('eye-slash', '', 'Hidden while you have company', 'Money comes back tomorrow.') + '</section>');
+    var br = budgetRows(), over = 0;
+    var meters = br.map(function(r){
+      var m = /\$(\d[\d,]*(?:\.\d+)?) of \$(\d[\d,]*(?:\.\d+)?)/.exec(r.note), used = m ? +m[1].replace(/,/g, '') : 0, of = m ? +m[2].replace(/,/g, '') : 0, isOver = /OVER/i.test(r.note) || (of && used > of);
+      if (isOver) over++;
+      var amt = m ? (isOver ? 'Over by ' + H.money(used - of) + ' · ' : '') + '$' + m[1] + ' of $' + m[2] : r.note;
+      return meter(r.name, money(amt), of ? used / of * 100 : 0, isOver ? 'alert' : /nearly/i.test(r.note) ? 'glow' : '');
+    }).join('');
+    var bu = MONEY.budget, sp = MONEY.split, sr = splitRows();
+    var c1 = card(bu && bu.more ? bu.more.title : 'Budget this month', over ? pill('alert', '', over + ' over') : '', br.length ? '<div class="pg__meters">' + meters + '</div>' : '<p class="pg__quiet">' + (bu ? 'Budget it has no budgets set for this month.' : 'Budget it isn’t linked yet.') + '</p>', '', 'mb');
+    var c2 = card('Who owes who', cap('From Split it'), (sr.length ? sr.map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Everyone is square.' : 'Split it isn’t linked yet.') + '</p>')
+      + (sp ? '<div class="hi-card__foot">' + (sp.ok && sp.big ? '<p class="pg__quiet">' + esc(sp.big === 'All square' ? 'All square' : (sp.owe ? 'You owe ' : 'Owed to you ') + '') + (sp.big === 'All square' ? '' : money(sp.big)) + '</p>' : '') + btn('secondary hi-btn--block', 'Settle up in Split it', 'data-app="split"') + '</div>' : ''), '', 'mw');
+    var lately = sp && sp.more && sp.more.lines || [];
+    var c3 = card('Recent in Split it', '', lately.length ? lately.map(function(l){ return moneyRow('receipt', '', l, '', ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Nothing new lately.' : 'Split it isn’t linked yet.') + '</p>', '', 'ml');
+    return pageFrame('Money details', esc(updatedAgo()), btn('quiet', ui.priv ? 'Show amounts' : 'Hide amounts', 'data-private', ui.priv ? 'eye' : 'eye-slash') + btn('secondary', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four'), '<div class="pg__wrap' + priv + '">' + cols('1fr 1fr 1fr', c1 + c2 + c3) + '</div>');
+  }
+
+  // Settings: a menu on the left, one group of settings at a time on the right
+  var SETS = [['lights', 'lightbulb', 'Lights'], ['devices', 'television-simple', 'TV, PS5 and away'], ['home', 'squares-four', 'Home screen and night'], ['car', 'car-profile', 'Car'], ['voice', 'microphone', 'Voice and look'], ['general', 'sliders-horizontal', 'General']];
+  function pSettings(){
+    var cur = ui.set || 'lights';
+    var pick = '<nav class="hi-card pg__pick" aria-label="Settings">' + SETS.map(function(s){ var on = s[0] === cur; return '<button class="hi-pick' + (on ? ' is-current' : '') + '" type="button" data-act="set" data-v="' + s[0] + '"' + (on ? ' aria-current="page"' : '') + '>' + ico(s[1], on ? 'fill' : '') + esc(s[2]) + '</button>'; }).join('')
+      + '<div class="pg__pickfoot"><a class="hi-btn hi-btn--quiet hi-btn--sm" href="api/logout">Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div></nav>';
+    var body = cur === 'lights' ? setLights() : cur === 'devices' ? setDevices() : cur === 'home' ? setHome() : cur === 'car' ? setCar() : cur === 'voice' ? setVoice() : setGeneral();
+    return pageFrame('Settings', ME.name ? 'Signed in as ' + esc(ME.name) : '', '', cols('260px 1fr', pick + body, 'pg__set'));
+  }
+  function setLights(){
+    var b = bulbs(), L = LIGHTS || {}, sch = L.schedules || [], rooms = (L.rooms || []).slice();
+    var list = b.map(function(x){ return moneyRow(x.gone ? 'wifi-slash' : 'lightbulb', x.gone ? 'alert' : '', x.name, (x.room || 'No room') + (x.gone ? ' · not answering' : ''), '').replace('</div></div>', '</div>' + iconBtn('pencil-simple', 'Rename ' + x.name, 'data-act="sheet" data-v="bulb" data-k="' + esc(x.mac) + '"', true) + '</div>'); }).join('')
+      || '<p class="pg__quiet">' + (LIGHTS === null ? 'Looking for your lights…' : 'No lights found yet. Home it looks for WiZ lights on your Wi-Fi.') + '</p>';
+    var c1 = card('Your lights', btn('secondary', 'Find new lights', 'data-find', 'magnifying-glass', true), list, '', 'sl');
+    var DAYN = [[1, 'M', 'Monday'], [2, 'T', 'Tuesday'], [3, 'W', 'Wednesday'], [4, 'T', 'Thursday'], [5, 'F', 'Friday'], [6, 'S', 'Saturday'], [0, 'S', 'Sunday']];
+    var dayWord = function(d){ return d.length === 7 ? 'Every day' : d.slice().sort().join() === '1,2,3,4,5' ? 'Weekdays' : d.slice().sort().join() === '0,6' ? 'Weekends' : DAYN.filter(function(x){ return d.indexOf(x[0]) >= 0; }).map(function(x){ return x[2].slice(0, 3); }).join(' '); };
+    var targetWord = function(t){ return t === 'all' ? 'All lights' : t.indexOf('room:') === 0 ? t.slice(5) : ((b.filter(function(x){ return 'mac:' + x.mac === t; })[0] || {}).name || 'A light'); };
+    var have = sch.map(function(s){ return '<div class="hi-setting"><span>' + esc(H.fmtTime(s.at)) + ' · ' + esc(s.act === 'wake' ? 'Wake-up light, ' + (s.fade || 15) + ' min' : s.act === 'on' ? 'On' : 'Off') + '<span class="hi-setting__note">' + esc(targetWord(s.target) + ' · ' + dayWord(s.days) + (s.off ? ' · paused' : '')) + '</span></span><span class="pg__ctl">' + swHtml(!s.off, 'On or paused', 'data-act="stog" data-v="' + esc(s.id) + '"') + iconBtn('trash', 'Remove', 'data-act="sdel" data-v="' + esc(s.id) + '"', true) + '</span></div>'; }).join('');
+    var days = fv('sdays', [1, 2, 3, 4, 5]), act = fv('sact', 'wake'), tgt = fv('starget', 'all');
+    var form = '<div class="pg__sform"><p class="hi-caption">' + (sch.length ? 'Add another' : 'Set one up') + '</p>' + segHtml('sact', [['wake', 'Wake-up light'], ['on', 'On'], ['off', 'Off']], act, 'What it does')
+      + setting(act === 'wake' ? 'Starts at' : 'At', act === 'wake' ? 'Fades up from dim and warm' : '', '<input class="hi-field__input hi-field__input--time pg__time" type="time" data-f="sat" value="' + esc(fv('sat', '06:30')) + '" aria-label="Time">')
+      + (act === 'wake' ? setting('Fades up over', '', stepperHtml('sfade', fv('sfade', 15), 'min', 5, 60, 5, 'Fades up over')) : '')
+      + '<div class="hi-field"><span class="hi-field__label">Which lights</span>' + chipsHtml('starget', [['all', 'All lights']].concat(rooms.map(function(r){ return ['room:' + r, r]; })), tgt, 'Which lights') + '</div>'
+      + '<div class="hi-field"><span class="hi-field__label">On these days</span><div class="hi-alarm__days">' + DAYN.map(function(d){ var on = days.indexOf(d[0]) >= 0; return '<button class="hi-day' + (on ? ' is-on' : '') + '" type="button" aria-pressed="' + on + '" aria-label="' + d[2] + '" data-act="sday" data-v="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div></div>'
+      + btn('primary hi-btn--block', 'Save', 'data-act="ssave"', 'check') + '</div>';
+    var c2 = card('Wake-up light and timers', '', (have ? '<div>' + have + '</div>' : '<p class="pg__quiet">A wake-up light starts dim and warm and slowly gets bright, like a sunrise.</p>') + form, '', 'ss');
+    return cols('1fr 1fr', c1 + c2);
+  }
+  function setDevices(){
+    var D = DEV || {}, w = D.away || {};
+    var tv = D.tv ? ready(true, D.tv.name || 'Samsung TV', 'Found on Wi-Fi · ' + (D.tv.power === 'on' ? 'on' : 'standby') + (D.tv.allowed === false ? ' · allow Home it on the TV' : '')) : ready(true, 'TV', 'Not found yet. It shows up when it’s on or resting', 'is-waiting');
+    var ps = D.ps5 ? ready(true, D.ps5.name || 'PlayStation 5', D.ps5.state === 'on' ? 'On' : D.ps5.state === 'rest' ? 'Resting' : 'Off or unplugged') : ready(true, 'PlayStation 5', 'Not found yet. It shows up when it’s on or resting', 'is-waiting');
+    var c1 = card('TV and PS5', '', tv + ps + '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'Search again', 'data-act="dfind"', 'arrows-clockwise') + '</div>');
+    var phone = w.hasPhone ? ready(true, w.phone || 'Your phone', (w.state === 'away' ? 'Away' : 'Home now') + ' · Home it only sees whether it’s on the home Wi-Fi') : ready(true, 'No phone picked yet', 'Away needs to know which phone is yours', 'is-waiting');
+    var c2 = card('Away', '', '<div class="hi-field"><span class="hi-field__label">Which phone is yours</span>' + phone + '</div>'
+      + (MODE === 'phone' ? btn('secondary hi-btn--block', w.hasPhone ? 'Use this phone instead' : 'Use this phone', 'data-act="thisphone"', 'device-mobile') : '')
+      + '<form class="pg__inline" data-act-form="mac">' + input('mac', 'Phone’s Wi-Fi address', fv('mac', ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"', 'iPhone: Settings, Wi-Fi, ⓘ, Wi-Fi Address. Android: About phone, Wi-Fi MAC address.') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
+      + setting('Go away automatically', w.hasPhone ? 'When your phone has been gone this long' : 'Add your phone first', swHtml(w.auto, 'Automatic away', 'data-awayauto'))
+      + (w.auto ? setting('Away after', '', stepperHtml('after', w.after || 20, 'min', 5, 120, 5, 'Away after', 'awayafter')) : '')
+      + setting('Welcome home light', 'Lights come on when you’re back after dark', swHtml(w.welcome, 'Welcome home light', 'data-act="welcome"')), '', 'sa');
+    return cols('1fr 1fr', c1 + c2);
+  }
+  var TODAY_CARDS = [['today', 'calendar-blank', 'Agenda', 'Today’s shifts and plans'], ['todo', 'check-circle', 'To-do', 'Your to-dos for today'], ['forecast', 'sun', 'Weather and daylight', ''], ['coming', 'clock', 'Coming up', 'The next few days'], ['room', 'lightbulb', 'Still on', 'Lights and devices left on'], ['split', 'wallet', 'Money', 'On the phone’s Today']];
+  function shown(k){ return (S.settings.hide || []).indexOf(k) < 0; }
+  function setHome(){
+    var c1 = card('Cards on Today', '', TODAY_CARDS.map(function(c){ return '<div class="hi-setting"><span class="pg__sico">' + ico(c[1]) + '</span><span>' + esc(c[2]) + (c[3] ? '<span class="hi-setting__note">' + esc(c[3]) + '</span>' : '') + '</span>' + swHtml(shown(c[0]), 'Show ' + c[2], 'data-act="card" data-v="' + c[0] + '"') + '</div>'; }).join(''), '', 'sc');
+    var idle = S.settings.idle || 0;
+    var c2 = card('Night and this screen', '', setting('Goes dark at', 'Switches to the sleep clock', '<input class="hi-field__input hi-field__input--time pg__time" type="time" data-setting="nightFrom" value="' + esc(S.settings.nightFrom) + '" aria-label="Goes dark at">')
+      + setting('Wakes at', 'Back to Today', '<input class="hi-field__input hi-field__input--time pg__time" type="time" data-setting="nightTo" value="' + esc(S.settings.nightTo) + '" aria-label="Wakes at">')
+      + setting('Big clock when idle', idle ? 'After ' + idle + ' minutes without a touch' : 'Off', swHtml(idle > 0, 'Big clock when idle', 'data-act="idle"'))
+      + (idle ? setting('Show it after', '', stepperHtml('idle', idle, 'min', 1, 60, idle < 5 ? 1 : 5, 'Show the big clock after', 'idlestep')) : '')
+      + setting('This is the bedroom laptop', 'Stays signed in and goes dark at night', swHtml(ME.kiosk, 'This is the bedroom laptop', 'data-act="kiosk"'))
+      + (MODE === 'display' ? setting('Keyboard on the screen', 'Keys to tap when you touch a typing box', swHtml(ui.osk, 'Keyboard on the screen', 'data-act="osk"')) : ''), '', 'sn');
+    return cols('1fr 1fr', c1 + c2);
+  }
+  function setCar(){
+    if (!CAR || !CAR.linked) return '<section class="hi-card">' + empty('car-profile', '', 'No car yet', 'Connect a Hyundai with Bluelink to start, lock and check it from here.', btn('primary', 'Connect the car', 'data-page="carlink"', 'car-profile')) + '</section>';
+    var p = CAR.prefs || {}, c = CAR.car || {};
+    var c1 = card('What your car has', '', setting('Heated seats', '', swHtml(p.seats, 'The car has heated seats', 'data-act="cpref" data-k="seats"')) + setting('Heated wheel', '', swHtml(p.wheel, 'The car has a heated wheel', 'data-act="cpref" data-k="wheel"')) + setting('Cooled seats', '', swHtml(p.vented, 'The car has cooled seats', 'data-act="cpref" data-k="vented"'))
+      + '<div class="hi-field"><span class="hi-field__label">Warmth, compared with what the weather picks</span>' + segHtml('cwarm', [['-2', 'Cooler'], ['0', 'Normal'], ['2', 'Warmer']], String(p.warmer || 0), 'Warmth') + '</div>'
+      + '<div class="hi-field"><span class="hi-field__label">Run time, compared with what the weather picks</span>' + segHtml('cextra', [['-1', 'Shorter'], ['0', 'Normal'], ['1', 'Longer']], String(p.extra || 0), 'Run time') + '</div>');
+    var c2 = card('Account', '', ready(true, [c.year, c.name, c.model].filter(Boolean).join(' '), 'Signed in to Bluelink as ' + (CAR.email || 'you') + '. The sign-in stays on this laptop.')
+      + '<div class="hi-card__foot">' + btn(armed('cforget') ? 'danger hi-btn--block' : 'quiet hi-btn--block', armed('cforget') ? 'Tap again to remove the car' : 'Remove the car', 'data-act="cforget"', 'trash') + '</div>');
+    return cols('1fr 1fr', c1 + c2);
+  }
+  function setVoice(){
+    var look = S.settings.look, wake = S.settings.wake || 'oye';
+    var c1 = card('Voice', '', setting('Voice commands', 'Listens for the wake word, then does what you say', swHtml(S.settings.voice !== 'off', 'Voice commands', 'data-act="voice"'))
+      + '<div class="hi-field"><span class="hi-field__label">Wake word</span>' + segHtml('wake', [['oye', 'Oye'], ['jarvis', 'Jarvis'], ['hey home', 'Hey home'], ['computer', 'Computer']], wake, 'Wake word') + '</div>'
+      + setting('Speak replies', 'Answers out loud after a command', swHtml(S.settings.talk !== 'off', 'Speak replies', 'data-talk')));
+    var c2 = card('Look', '', '<div class="hi-field"><span class="hi-field__label">Colours</span><div class="hi-seg hi-seg--block" role="group" aria-label="Colours">' + [['auto', 'Auto'], ['dark', 'Night'], ['light', 'Day']].map(function(o){ return '<button class="hi-seg__item" type="button" data-look="' + o[0] + '" aria-pressed="' + (look === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div><span class="hi-field__hint">Auto is Day from sunrise and Night from sunset</span></div>'
+      + setting('Hide amounts', 'Money shows as dots until you turn it off', swHtml(ui.priv, 'Hide amounts', 'data-private'))
+      + setting('Company', 'Hides money and pay until tomorrow', swHtml(company(), 'Company', 'data-company')));
+    return cols('1fr 1fr', c1 + c2);
+  }
+  function setGeneral(){
+    var s = S.settings;
+    var c = '<section class="hi-card pg__general">' + '<form class="pg__inline" data-act-form="city">' + input('city', 'Weather city', fv('city', s.city), 'maxlength="60" placeholder="Belleville, Ontario"') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
+      + '<label class="hi-field"><span class="hi-field__label">Pay rate, per hour</span><input class="hi-field__input" type="number" min="0" max="1000" step="0.25" inputmode="decimal" data-setting="rate" value="' + esc(s.rate || '') + '" placeholder="18.00"><span class="hi-field__hint">Before tax. Leave empty to see hours only</span></label>'
+      + '<div class="hi-field"><span class="hi-field__label">Travel time to work</span>' + stepperHtml('travel', s.travel, 'min', 0, 240, 5, 'Travel time to work', 'travel') + '<span class="hi-field__hint">Sets “leave by” on every shift</span></div>'
+      + '<label class="hi-field pg__wide"><span class="hi-field__label">Calendar share link</span><input class="hi-field__input" type="url" data-setting="calUrl" value="' + esc(s.calUrl) + '" placeholder="webcal:// or https://" maxlength="400"><span class="hi-field__hint">Events from it show on Today and in your week</span></label>'
+      + '<label class="hi-field"><span class="hi-field__label">Split it address</span><input class="hi-field__input" type="url" data-setting="splitUrl" value="' + esc(s.splitUrl) + '" placeholder="https://" maxlength="200"></label>'
+      + '<label class="hi-field"><span class="hi-field__label">Budget it address</span><input class="hi-field__input" type="url" data-setting="budgetUrl" value="' + esc(s.budgetUrl) + '" placeholder="https://" maxlength="200"></label>'
+      + '</section>';
+    return c;
+  }
+
+  // The kitchen timer: set, count down, ring. It lives in this browser, like the old one did.
+  var TM = (function(){ try { return JSON.parse(localStorage.getItem('homeit2.timer') || 'null'); } catch(e){ return null; } })();
+  function tmSave(){ try { if (TM) localStorage.setItem('homeit2.timer', JSON.stringify(TM)); else localStorage.removeItem('homeit2.timer'); } catch(e){} }
+  function tmLeft(){ return !TM ? 0 : TM.paused != null ? TM.paused : Math.max(0, Math.ceil((TM.end - Date.now()) / 1000)); }
+  function tmText(s){ s = Math.max(0, s); var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + ('0' + m).slice(-2) : m) + ':' + ('0' + x).slice(-2); }
+  function tmRinging(){ return TM && TM.paused == null && TM.end <= Date.now(); }
+  function tmPill(){ if (!TM) return ''; return pill(tmRinging() ? 'alert' : 'glow', 'clock-countdown', (TM.name || 'Timer') + ' ' + (tmRinging() ? 'is done' : tmText(tmLeft()))).replace('<span class="hi-pill', '<span data-act="sheet" data-v="timer" role="button" tabindex="0" class="pg__tpill hi-pill'); }
+  function timerCard(){
+    if (!TM) {
+      var mins = fv('tmin', 10);
+      return '<section class="hi-card hi-timer"><div class="hi-card__head"><p class="hi-caption">' + esc(fv('tname', '') || 'Kitchen timer') + '</p></div><p class="hi-timer__time">' + mins + ':00</p>'
+        + chipsHtml('tmin', [[3, '3 min'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [25, '25 min'], [45, '45 min']], mins, 'Minutes')
+        + input('tname', 'Name, if you like', fv('tname', ''), 'maxlength="20" placeholder="Pasta, laundry"') + '<div class="hi-timer__keys">' + btn('primary', 'Start', 'data-act="tstart"', 'play') + '</div></section>';
+    }
+    var left = tmLeft(), ring = tmRinging(), pct = TM.total ? 100 - left / TM.total * 100 : 0;
+    return '<section class="hi-card hi-timer' + (ring ? ' is-ringing' : '') + '"><div class="hi-card__head"><p class="hi-caption">' + esc(TM.name || 'Kitchen timer') + '</p>' + (ring ? pill('alert', 'bell-ringing', 'Ringing') : TM.paused != null ? pill('', 'pause', 'Paused') : pill('glow', '', 'Counting down')) + '</div>'
+      + '<p class="hi-timer__time" data-tleft>' + tmText(left) + '</p><div class="hi-meter hi-meter--' + (ring ? 'alert' : 'glow') + '" style="--value:' + Math.round(ring ? 100 : pct) + '"><div class="hi-meter__bar"></div></div>'
+      + '<div class="hi-timer__keys">' + (ring ? btn('danger', 'Stop', 'data-act="tstop"', 'bell-ringing') + btn('secondary', '1 more minute', 'data-act="tmore"')
+        : (TM.paused != null ? btn('primary', 'Resume', 'data-act="tresume"', 'play') : btn('secondary', 'Pause', 'data-act="tpause"', 'pause')) + btn('quiet', 'Cancel', 'data-act="tstop"')) + '</div></section>';
+  }
+  var beepT = 0;
+  function tmTick(){
+    if (!TM) return;
+    var el = document.querySelector('[data-tleft]'); if (el && !tmRinging()) el.textContent = tmText(tmLeft());
+    document.querySelectorAll('.pg__tpill').forEach(function(p){ p.lastChild.textContent = (TM.name || 'Timer') + ' ' + (tmRinging() ? 'is done' : tmText(tmLeft())); });
+    if (tmRinging()){
+      if (!TM.rang){ TM.rang = true; tmSave(); ui.sheet = 'timer'; ui.peek = Date.now() + 10 * 60e3; ui.idleAt = Date.now(); render(); }
+      if (Date.now() - beepT > 2000 && Date.now() - TM.end < 5 * 60e3){ beepT = Date.now(); beep(); }
+    }
+  }
+  function beep(){
+    try { var A = window.AudioContext || window.webkitAudioContext; if (!A) return; var c = beep.c || (beep.c = new A());
+      [0, .25, .5].forEach(function(t){ var o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(.0001, c.currentTime + t); g.gain.exponentialRampToValueAtTime(.3, c.currentTime + t + .02); g.gain.exponentialRampToValueAtTime(.0001, c.currentTime + t + .18); o.start(c.currentTime + t); o.stop(c.currentTime + t + .2); });
+    } catch(e){}
+  }
+
+  // The Apps menu: Split it and Budget it, with the one number you would open them for
+  function appsSheet(){
+    var sp = MONEY.split, bu = MONEY.budget, hide = ui.priv || company();
+    var tile = function(id, icon, kind, name, note){ return '<button class="hi-app" type="button" data-app="' + id + '"><span class="hi-disc hi-disc--' + kind + '">' + ico(icon) + '</span><div><p class="hi-app__name">' + name + '</p><p class="hi-app__note">' + esc(note) + '</p></div></button>'; };
+    return '<div class="hi-scrim" data-close></div><div class="hi-sheet" role="dialog" aria-modal="true" aria-labelledby="sh-a"><div><h2 class="hi-sheet__title" id="sh-a">Apps</h2><p class="hi-sheet__note">Split it and Budget it, from this screen.</p></div><div class="pg__two">'
+      + tile('split', 'arrows-left-right', 'cool', 'Split it', sp && sp.ok && !hide ? (sp.big === 'All square' ? 'All square' : (sp.owe ? 'You owe ' : 'Owed to you ') + sp.big) : sp ? 'Shared costs' : 'Not linked yet')
+      + tile('budget', 'wallet', 'glow', 'Budget it', bu && bu.ok && !hide ? 'Safe to spend ' + bu.big : bu ? 'Your budget' : 'Not linked yet') + '</div>'
+      + '<button class="hi-btn hi-btn--quiet hi-btn--block" type="button" data-close>Close</button></div>';
+  }
+
+  // The big daytime clock: what shows when nobody has touched the screen for a while
+  function idleNow(){
+    var m = +(S.settings.idle || 0);
+    return MODE === 'display' && m > 0 && !ui.page && !ui.sheet && ui.screen === 'today' && !tmRinging() && Date.now() - ui.idleAt > m * 60e3;
+  }
+  function dDayClock(){
+    var c = clockText(), rows = agenda().filter(function(r){ return !r.done && r.time && H.mins(r.time) >= V.nowM; }), nx = rows[0], w = WX && WX.ok ? WX : null, s = w ? sky(w.code, w.day) : null, on = lit();
+    return '<div class="dayclock"><div class="dayclock__top"><p class="hi-caption">' + esc(dayCaption()) + '</p>' + tmPill() + '</div>'
+      + '<p class="dayclock__time">' + c[0] + '<span>' + c[1] + '</span></p>'
+      + '<div class="dayclock__row">' + (nx ? reading('Next', timeHtml(nx.time).replace('<small>', '<span class="hi-reading__unit">').replace('</small>', '</span>'), nx.title, true) : reading('Next', 'Nothing', 'No more plans today', true))
+      + (w ? reading('Outside', deg(w.temp), s[1] + (w.sunset ? ' · sunset at ' + H.fmtTime(w.sunset) : '')) : '')
+      + (hasHome() ? reading('Still on', String(onCount()), on.length ? on.slice(0, 2).map(function(b){ return b.name; }).join(' and ') + (tvOn() ? ' and TV' : '') : tvOn() ? 'TV' : 'Everything is off') : '')
+      + '<p class="hi-reading__note dayclock__hint">Touch anywhere to wake</p></div></div>';
+  }
+
+  // The on-screen keyboard, for the touch screen on the bedside laptop
+  var OSK = { shift: false, num: false };
+  function oskHtml(){
+    var rows = OSK.num ? [['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'], ['@', '#', '$', '&', '-', '+', '(', ')', '/'], ['shift', '*', '"', '\'', ':', ';', '!', '?', 'del'], ['abc', ',', ' ', '.', 'done']]
+      : [['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'], ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'], ['shift', 'z', 'x', 'c', 'v', 'b', 'n', 'm', 'del'], ['123', ',', ' ', '.', 'done']];
+    return '<div class="hi-kbd" role="group" aria-label="Keyboard">' + rows.map(function(r){ return '<div class="hi-kbd__row">' + r.map(function(k){
+      if (k === 'shift') return '<button class="hi-key hi-key--wide" type="button" data-key="shift" aria-label="Shift" aria-pressed="' + OSK.shift + '">' + ico('arrow-fat-up', OSK.shift ? 'fill' : '') + '</button>';
+      if (k === 'del') return '<button class="hi-key hi-key--wide" type="button" data-key="del" aria-label="Delete">' + ico('backspace') + '</button>';
+      if (k === '123' || k === 'abc') return '<button class="hi-key hi-key--wide" type="button" data-key="num">' + (k === '123' ? '123' : 'ABC') + '</button>';
+      if (k === ' ') return '<button class="hi-key hi-key--space" type="button" data-key=" " aria-label="Space"></button>';
+      if (k === 'done') return '<button class="hi-key hi-key--go" type="button" data-key="done">Done</button>';
+      var ch = OSK.shift ? k.toUpperCase() : k; return '<button class="hi-key" type="button" data-key="' + esc(ch) + '">' + esc(ch) + '</button>';
+    }).join('') + '</div>'; }).join('') + '</div>';
+  }
+  function oskTarget(){ var a = document.activeElement; return a && a.tagName === 'INPUT' && /^(text|email|password|url|search|number|)$/.test(a.type) ? a : null; }
+  function oskShow(){
+    var k = document.getElementById('osk'), t = oskTarget(), want = MODE === 'display' && ui.osk && t;
+    if (!want){ if (k && !k.hidden){ k.hidden = true; ui.kbLift = 0; scale(); } return; }
+    if (!k){ k = document.createElement('div'); k.id = 'osk'; document.body.appendChild(k); }
+    k.innerHTML = oskHtml(); k.hidden = false;
+    var r = t.getBoundingClientRect(), top = window.innerHeight - k.offsetHeight - 16;
+    if (!t.closest('#sheet') && r.bottom > top){ ui.kbLift += r.bottom - top; scale(); }
+  }
+  function oskKey(key){
+    var t = oskTarget(); if (!t) return;
+    if (key === 'shift'){ OSK.shift = !OSK.shift; return oskShow(); }
+    if (key === 'num'){ OSK.num = !OSK.num; return oskShow(); }
+    if (key === 'done'){ var f = t.form; t.blur(); if (f && f.requestSubmit) f.requestSubmit(); else t.dispatchEvent(new Event('change', { bubbles: true })); return; }
+    var v = t.value, s = t.selectionStart == null ? v.length : t.selectionStart, e = t.selectionEnd == null ? v.length : t.selectionEnd;
+    try { if (key === 'del'){ if (s === e && s > 0) s--; t.value = v.slice(0, s) + v.slice(e); t.setSelectionRange(s, s); } else { t.value = v.slice(0, s) + key + v.slice(e); t.setSelectionRange(s + 1, s + 1); if (OSK.shift){ OSK.shift = false; oskShow(); } } }
+    catch(x){ t.value = key === 'del' ? v.slice(0, -1) : v + key; }
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
   // ---------- sheets: one small job over the screen ----------
+  function sheetWrap(id, title, note, inner, keys, cls){
+    return '<div class="hi-scrim" data-close></div><div class="hi-sheet' + (cls ? ' ' + cls : '') + '" role="dialog" aria-modal="true" aria-labelledby="sh-' + id + '"><div><h2 class="hi-sheet__title" id="sh-' + id + '">' + esc(title) + '</h2>' + (note ? '<p class="hi-sheet__note">' + esc(note) + '</p>' : '') + '</div>' + inner + (keys ? '<div class="hi-sheet__keys">' + keys + '</div>' : '') + '</div>';
+  }
+  function findTodo(k, id){ return (S.lists[k] || []).filter(function(x){ return x.id === id; })[0]; }
+  function usualShifts(){
+    var seen = {}, out = [];
+    (S.rules || []).concat((S.shifts || []).slice(-40).reverse()).forEach(function(x){ var key = x.start + x.end + (x.place || 'Work'); if (!seen[key] && out.length < 4){ seen[key] = 1; out.push(x); } });
+    return out;
+  }
   function sheetHtml(){
-    if (ui.sheet === 'todo'){
+    var sh = ui.sheet;
+    if (sh === 'todo'){
       var lists = H.listKeys(S).slice(0, 3);
       return '<div class="hi-scrim" data-close></div><form class="hi-sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t" data-form="todo"><div><h2 class="hi-sheet__title" id="sh-t">New to-do</h2><p class="hi-sheet__note">It shows on Today until you tick it</p></div>'
-        + '<label class="hi-field"><span class="hi-field__label">What needs doing</span><input class="hi-field__input" name="t" autocomplete="off" maxlength="80" required></label>'
-        + '<div class="hi-field"><span class="hi-field__label" id="sh-l">Which list</span><div class="hi-seg hi-seg--block" role="group" aria-labelledby="sh-l">' + lists.map(function(k, i){ return '<button type="button" class="hi-seg__item" data-value="' + k + '" aria-pressed="' + (i === 0) + '">' + esc(H.listName(S, k)) + '</button>'; }).join('') + '</div></div>'
+        + '<label class="hi-field"><span class="hi-field__label">What needs doing</span><input class="hi-field__input" name="t" data-f="t" value="' + esc(fv('t', '')) + '" autocomplete="off" maxlength="80" required></label>'
+        + '<div class="hi-field"><span class="hi-field__label">Which list</span>' + segHtml('list', lists.map(function(k){ return [k, H.listName(S, k)]; }), fv('list', 'today'), 'Which list') + '</div>'
         + '<div class="hi-sheet__keys"><button type="button" class="hi-btn hi-btn--secondary" data-close>Cancel</button><button class="hi-btn hi-btn--primary">' + ico('plus', 'bold') + 'Add to-do</button></div></form>';
     }
-    if (ui.sheet === 'more') return '<div class="hi-scrim" data-close></div><div class="hi-sheet hi-sheet--more" role="dialog" aria-modal="true" aria-labelledby="sh-m"><div class="more__headrow"><h2 class="hi-sheet__title" id="sh-m">More</h2><button class="hi-btn hi-btn--quiet hi-btn--icon" data-close aria-label="Close">' + ico('check', 'bold') + '</button></div>' + moreHtml() + '</div>';
+    if (sh === 'more') return '<div class="hi-scrim" data-close></div><div class="hi-sheet hi-sheet--more" role="dialog" aria-modal="true" aria-labelledby="sh-m"><div class="more__headrow"><h2 class="hi-sheet__title" id="sh-m">More</h2><button class="hi-btn hi-btn--quiet hi-btn--icon" data-close aria-label="Close">' + ico('check', 'bold') + '</button></div>' + moreHtml() + '</div>';
+    if (sh === 'apps') return appsSheet();
+    if (sh === 'timer') return '<div class="hi-scrim" data-close></div><div class="hi-sheet pg__tsheet" role="dialog" aria-modal="true" aria-label="Kitchen timer">' + timerCard() + '<button class="hi-btn hi-btn--quiet hi-btn--block" type="button" data-close>Close</button></div>';
+    if (sh === 'newlist') return sheetWrap('nl', 'New list', 'Up to 8 of your own, like Weekend trip or Hardware store', input('lname', 'Name', fv('lname', ''), 'maxlength="24" placeholder="Weekend trip"'),
+      btn('secondary', 'Cancel', 'data-close') + btn('primary', 'Add list', 'data-act="lnew"', 'plus'));
+    if (sh === 'tedit'){
+      var x = findTodo(ui.f.ek, ui.f.eid); if (!x) return '';
+      return sheetWrap('te', 'Edit to-do', 'In ' + H.listName(S, ui.f.ek), input('et', 'What', fv('et', x.t), 'maxlength="80"')
+        + '<div class="hi-field"><span class="hi-field__label">List</span>' + chipsHtml('elist', H.listKeys(S).map(function(k){ return [k, H.listName(S, k)]; }), fv('elist', ui.f.ek), 'List') + '</div>'
+        + '<div class="hi-field"><span class="hi-field__label">Repeats</span>' + segHtml('erep', [['', 'Once'], ['daily', 'Every day'], ['weekly', 'Every week']], fv('erep', x.rep || ''), 'Repeats') + '</div>',
+        btn(armed('tdel') ? 'danger' : 'quiet', armed('tdel') ? 'Tap again' : 'Remove', 'data-act="tdel"', 'trash') + btn('primary', 'Save', 'data-act="tsave"', 'check'));
+    }
+    if (sh === 'shift'){
+      var id = ui.f.sid, wk = H.week(S, ui.f.sday0 || weekDate()), shs = id ? H.shiftsOn(S, ui.f.sday0).filter(function(y){ return y.id === id; })[0] : null;
+      var day = fv('sday', ui.f.sday0), st = fv('sst', shs ? shs.start : '09:00'), en = fv('sen', shs ? shs.end : '17:00'), place = fv('splace', shs ? shs.place : (usualShifts()[0] || {}).place || 'Work');
+      var leave = H.fmtTime(H.hhmm(H.mins(st) - (S.settings.travel || 0)));
+      var dayBtns = wk.days.map(function(d, i){ var on = d.date === day; return '<button class="hi-day' + (on ? ' is-on' : '') + '" type="button" aria-pressed="' + on + '" aria-label="' + esc(H.fmtDate(d.date, true)) + '" data-act="f" data-k="sday" data-v="' + d.date + '">' + 'MTWTFSS'[i] + '<small>' + +d.date.slice(8) + '</small></button>'; }).join('');
+      var us = usualShifts();
+      return sheetWrap('sh', shs ? 'Change shift' : 'Add a shift', shs && shs.rule ? 'A weekly shift. Changes apply from this day on.' : H.fmtDate(day, true),
+        '<div class="hi-field"><span class="hi-field__label">Day</span><div class="hi-alarm__days pg__days">' + dayBtns + '</div></div>'
+        + '<div class="pg__two"><label class="hi-field"><span class="hi-field__label">Starts</span><input class="hi-field__input hi-field__input--time" type="time" data-f="sst" value="' + esc(st) + '"></label><label class="hi-field"><span class="hi-field__label">Ends</span><input class="hi-field__input hi-field__input--time" type="time" data-f="sen" value="' + esc(en) + '"></label></div>'
+        + input('splace', 'Place', place, 'maxlength="40"')
+        + (us.length && !shs ? '<div class="hi-field"><span class="hi-field__label">Usual shifts</span><div class="hi-chips" role="group" aria-label="Usual shifts">' + us.map(function(u){ var on = u.start === st && u.end === en && (u.place || 'Work') === place; return '<button class="hi-chip" type="button" aria-pressed="' + on + '" data-act="usual" data-v="' + u.start + '|' + u.end + '|' + esc(u.place || 'Work') + '">' + hm(u.start)[0] + ' – ' + hm(u.end)[0] + (u.place && u.place !== 'Work' ? ' · ' + esc(u.place) : '') + '</button>'; }).join('') + '</div></div>' : '')
+        + (shs ? '' : setting('Every week', 'Leave by ' + leave + ', from your ' + (S.settings.travel || 0) + ' min travel time', swHtml(fv('srep', false), 'Every week', 'data-act="f" data-k="srep" data-v="' + !fv('srep', false) + '"'))),
+        (shs ? (shs.rule ? btn(armed('sdel1') ? 'danger' : 'quiet', armed('sdel1') ? 'Tap again' : 'Not this day', 'data-act="sdel1"', 'trash') + btn(armed('sdelall') ? 'danger' : 'quiet', armed('sdelall') ? 'Tap again' : 'Stop repeating', 'data-act="sdelall"')
+          : btn(armed('sdel1') ? 'danger' : 'quiet', armed('sdel1') ? 'Tap again' : 'Remove', 'data-act="sdel1"', 'trash')) : btn('secondary', 'Cancel', 'data-close'))
+        + btn('primary', shs ? 'Save' : 'Add shift', 'data-act="ssave2"', shs ? 'check' : 'plus'), 'pg__wsheet');
+    }
+    if (sh === 'carstart'){
+      var plan = Object.assign({}, CAR && CAR.plan || {}), p = CAR && CAR.prefs || {};
+      var v = function(k){ return fv('c_' + k, plan[k]); };
+      return sheetWrap('cs', 'Change this start', 'For this start only. After it, the weather picks again.',
+        '<div>' + setting('Run for', '', stepperHtml('c_minutes', v('minutes') || 5, 'min', 2, 8, 1, 'Run for')) + setting('Heat to', '', stepperHtml('c_temp', v('temp') || 21, '°', 16, 28, 1, 'Heat to'))
+        + setting('Front defrost', '', swHtml(v('defrost'), 'Front defrost', 'data-act="f" data-k="c_defrost" data-v="' + !v('defrost') + '"'))
+        + setting('Rear window', '', swHtml(v('rear'), 'Rear window', 'data-act="f" data-k="c_rear" data-v="' + !v('rear') + '"'))
+        + (p.wheel ? setting('Heated wheel', '', swHtml(v('wheel'), 'Heated wheel', 'data-act="f" data-k="c_wheel" data-v="' + !v('wheel') + '"')) : '') + '</div>'
+        + (p.seats || p.vented ? '<div class="hi-field"><span class="hi-field__label">Seats</span>' + chipsHtml('c_seats', [['off', 'Off']].concat(p.seats ? [['low', 'Warm'], ['high', 'Hot']] : []).concat(p.vented ? [['medium cool', 'Cool']] : []), v('seats') || 'off', 'Seats') + '</div>' : ''),
+        btn('secondary', 'Cancel', 'data-close') + btn('primary', 'Start car', 'data-act="cstart"', 'car-profile'));
+    }
+    if (sh === 'bulb'){
+      var b = bulbs().filter(function(y){ return y.mac === ui.f.mac; })[0]; if (!b) return '';
+      var rooms = ((LIGHTS && LIGHTS.rooms) || []).concat(['Bedroom', 'Living room', 'Kitchen', 'Hallway']).filter(function(r, i, a){ return a.indexOf(r) === i; });
+      return sheetWrap('bu', 'Light', b.gone ? 'Not answering right now' : 'Tap Blink to see which one it is', input('bname', 'Name', fv('bname', b.name), 'maxlength="24"')
+        + '<div class="hi-field"><span class="hi-field__label">Room</span>' + chipsHtml('broom', rooms.map(function(r){ return [r, r]; }), fv('broom', b.room || ''), 'Room') + '</div>' + input('broom', 'Or a new room', rooms.indexOf(fv('broom', b.room || '')) < 0 ? fv('broom', '') : '', 'maxlength="24"'),
+        btn(armed('bforget') ? 'danger' : 'quiet', armed('bforget') ? 'Tap again' : 'Remove', 'data-act="bforget"', 'trash') + btn('secondary', 'Blink', 'data-act="blink"', 'lightbulb') + btn('primary', 'Save', 'data-act="bsave"', 'check'));
+    }
     return '';
   }
 
   // ---------- draw ----------
+  var PAGEFN = { lists: pLists, week: pWeek, pay: pPay, event: pEvent, inbox: pInbox, weather: pWeather, car: pCar, carlink: pCarLink, money2: pMoney2, settings: pSettings };
   function render(){
     if (!S || ui.dragging) return;
     view();
-    var asleep = sleeping();
+    if (ui.page && !PAGEFN[ui.page]) ui.page = null;
+    var asleep = sleeping(), idle = !asleep && idleNow();
     root.setAttribute('data-theme', asleep ? 'sleep' : themeFor());
-    var html;
-    if (MODE === 'display') html = asleep ? dSleep() : ui.screen === 'room' ? dRoom() : ui.screen === 'money' ? dMoney() : dToday();
-    else html = ui.screen === 'room' ? pRoom() : ui.screen === 'money' ? pMoney() : ui.screen === 'more' ? pMore() : pToday();
-    var keep = document.activeElement && document.activeElement.closest && document.activeElement.closest('.hi-sheet') ? document.activeElement : null;
+    // remember focus, caret and scroll positions, so a redraw never takes away what the person is doing
+    var a = document.activeElement, fk = a && a.dataset && a.tagName === 'INPUT' ? (a.dataset.f ? '[data-f="' + a.dataset.f + '"]' : a.dataset.setting ? '[data-setting="' + a.dataset.setting + '"]' : a.name ? '[name="' + a.name + '"]' : null) : null, sel = null;
+    try { if (fk) sel = [a.selectionStart, a.selectionEnd]; } catch(e){}
+    var scrolls = {}; document.querySelectorAll('[data-scroll]').forEach(function(el){ scrolls[el.dataset.scroll] = el.scrollTop; });
+    var html, pg = ui.page && PAGEFN[ui.page];
+    if (MODE === 'display') html = asleep ? dSleep() : idle ? dDayClock() : pg ? pg() : ui.screen === 'room' ? dRoom() : ui.screen === 'money' ? dMoney() : dToday();
+    else html = pg ? pg() : ui.screen === 'room' ? pRoom() : ui.screen === 'money' ? pMoney() : ui.screen === 'more' ? pMore() : pToday();
     stage.innerHTML = html;
-    var sh = document.getElementById('sheet'), want = sheetHtml();
-    if (!keep || !want) { sh.innerHTML = want; sh.hidden = !want; if (want){ var f = sh.querySelector('input'); if (f) f.focus(); } }
+    var sh = document.getElementById('sheet'), want = asleep || idle ? '' : sheetHtml(), was = sh.hidden ? '' : sh.dataset.k;
+    sh.innerHTML = want; sh.hidden = !want; sh.dataset.k = want ? ui.sheet : '';
+    if (fk){ var el = document.querySelector(fk); if (el){ el.focus(); try { if (sel && sel[0] != null) el.setSelectionRange(sel[0], sel[1]); } catch(e){} } }
+    else if (want && was !== ui.sheet && (ui.sheet === 'todo' || ui.sheet === 'newlist') && !(MODE === 'display' && !ui.osk && matchMedia('(pointer: coarse)').matches)){ var f1 = sh.querySelector('input'); if (f1) f1.focus(); }
+    document.querySelectorAll('[data-scroll]').forEach(function(el){ if (scrolls[el.dataset.scroll]) el.scrollTop = scrolls[el.dataset.scroll]; });
     stage.querySelectorAll('.hi-dayarc').forEach(function(el){ I.dayArc(el); });
     stage.querySelectorAll('[data-mic]').forEach(function(b){ if (window.Voice) Voice.mic(b); });
-    if (ui.offline) stage.insertAdjacentHTML('afterbegin', '<div class="offline">' + pill('alert', 'wifi-slash', 'Can’t reach the laptop. Showing the last update.') + '</div>');
+    if (ui.offline) stage.insertAdjacentHTML('afterbegin', '<div class="offline">' + notice('wifi-slash', 'alert', 'Can’t reach the laptop', 'Showing what it last knew' + (ui.lastOk ? ', from ' + at12(ui.lastOk) : '') + '. Lights and the car won’t respond.', '<button class="hi-btn hi-btn--secondary" type="button" data-act="retry">Try again</button>') + '</div>');
+    else if (Date.now() - ui.wasOffline < 4000) stage.insertAdjacentHTML('afterbegin', '<div class="offline">' + notice('check', 'cool', 'Back in touch', 'Everything is up to date.') + '</div>');
+    root.classList.toggle('is-offline', !!ui.offline);
+    oskShow();
   }
-  function go(screen){ ui.screen = screen; store.set('screen', screen); ui.sheet = null; render(); if (MODE === 'phone') window.scrollTo(0, 0); }
+  function go(screen){ ui.screen = screen; store.set('screen', screen); ui.sheet = null; ui.page = null; ui.stack = []; ui.f = {}; render(); if (MODE === 'phone') window.scrollTo(0, 0); }
+
+  // ---------- taps on the detail pages and sheets (data-act) ----------
+  function post(path, body){ return api(path, body || {}).then(function(j){ if (j && j.msg) toast(j.msg); return j; }); }
+  function refreshCar(j){ if (j && 'linked' in j) { CAR = j; render(); } else loadCar(); return j; }
+  function setSetting(key, value){ return op('settings.set', { key: key, value: value }); }
+  var ACT = {
+    f: function(t, d){ ui.f[d.k] = d.v === 'true' ? true : d.v === 'false' ? false : d.v; if (d.k === 'date' && d.v === 'pick') { ui.f.pickDay = true; delete ui.f.date; } render(); },
+    step: function(t, d){ var cur = +(fv(d.k, +t.closest('.hi-stepper').querySelector('[data-value]').textContent)); ui.f[d.k] = Math.max(+d.min, Math.min(+d.max, cur + +d.d)); render(); },
+    sheet: function(t, d){ ui.sheet = d.v; ui.arm = ''; if (d.v === 'bulb') ui.f = { mac: d.k }; else if (d.v === 'carstart') ui.f = {}; else if (d.v === 'newlist') ui.f.lname = ''; render(); },
+    set: function(t, d){ if (ui.page !== 'settings') openPage('settings'); ui.set = d.v; ui.f = {}; ui.arm = ''; store.set('set', d.v); render(); },
+    // lists
+    ldel: function(t, d){ if (!armed('ldel' + d.v)) return arm('ldel' + d.v); ui.arm = ''; op('list.del', { id: d.v }); },
+    lclear: function(){ H.listKeys(S).forEach(function(k){ if ((S.lists[k] || []).some(function(x){ return x.d && !x.rep; })) op('todo.clear', { list: k }); }); },
+    lnew: function(){ var n = String(fv('lname', '')).trim(); if (!n) return toast('Give the list a name.'); ui.sheet = null; op('list.add', { name: n }); },
+    tedit: function(t, d){ ui.f.ek = d.k; ui.f.eid = d.v; delete ui.f.et; delete ui.f.elist; delete ui.f.erep; ui.sheet = 'tedit'; ui.arm = ''; render(); },
+    tdel: function(){ if (!armed('tdel')) return arm('tdel'); ui.arm = ''; ui.sheet = null; op('todo.del', { list: ui.f.ek, id: ui.f.eid }); },
+    tsave: function(){
+      var x = findTodo(ui.f.ek, ui.f.eid); if (!x) return;
+      var t = String(fv('et', x.t)).trim(), to = fv('elist', ui.f.ek), rep = fv('erep', x.rep || ''), from = ui.f.ek, id = ui.f.eid;
+      ui.sheet = null;
+      op('todo.edit', { list: from, id: id, t: t, rep: rep }).then(function(j){ if (j && to !== from) op('todo.move', { list: from, to: to, id: id }); });
+    },
+    // week and shifts
+    wk: function(t, d){ ui.week = +d.d === 0 ? 0 : (ui.week || 0) + +d.d; render(); },
+    copyweek: function(){ op('shift.copyweek', { week: weekDate() }); },
+    addshift: function(t, d){ ui.f = { sday0: d.d || V.date }; ui.sheet = 'shift'; ui.arm = ''; render(); },
+    shift: function(t, d){ ui.f = { sid: d.v, sday0: d.d }; ui.sheet = 'shift'; ui.arm = ''; render(); },
+    usual: function(t, d){ var p = d.v.split('|'); ui.f.sst = p[0]; ui.f.sen = p[1]; ui.f.splace = p[2]; render(); },
+    ssave2: function(){
+      var f = ui.f, a = { start: fv('sst', ''), end: fv('sen', ''), place: fv('splace', '') };
+      if (f.sid){
+        var cur = H.shiftsOn(S, f.sday0).filter(function(y){ return y.id === f.sid; })[0] || {};
+        a.start = a.start || cur.start; a.end = a.end || cur.end; a.place = a.place || cur.place;
+        return op('shift.edit', Object.assign(a, { id: f.sid, date: f.sday0, day: fv('sday', f.sday0) !== f.sday0 ? fv('sday', f.sday0) : '' })).then(function(j){ if (j) { ui.sheet = null; render(); } });
+      }
+      if (!a.start) a.start = '09:00'; if (!a.end) a.end = '17:00'; if (!a.place) a.place = (usualShifts()[0] || {}).place || 'Work';
+      op('shift.add', Object.assign(a, { date: fv('sday', f.sday0), repeat: !!fv('srep', false) })).then(function(j){ if (j) { ui.sheet = null; render(); } });
+    },
+    sdel1: function(){ if (!armed('sdel1')) return arm('sdel1'); ui.arm = ''; ui.sheet = null; op('shift.del', { id: ui.f.sid, date: ui.f.sday0 }); },
+    sdelall: function(){ if (!armed('sdelall')) return arm('sdelall'); ui.arm = ''; ui.sheet = null; op('shift.del', { id: ui.f.sid, date: ui.f.sday0, all: true }); },
+    // events
+    ev: function(t, d){ if (ui.page !== 'event') openPage('event', { id: d.v }); else { ui.f = { id: d.v }; ui.arm = ''; render(); } },
+    esave: function(){
+      var id = ui.f.id, e = id ? S.events.filter(function(x){ return x.id === id; })[0] : null;
+      var a = { t: String(fv('t', e ? e.t : '')).trim(), date: fv('date', e ? e.date : V.date), time: fv('time', e ? e.time || '' : ''), rep: fv('rep', e ? e.rep || '' : '') };
+      if (!a.t) return toast('Give it a name.');
+      op(e ? 'event.edit' : 'event.add', e ? Object.assign(a, { id: id }) : a).then(function(j){ if (j) { ui.f = {}; render(); } });
+    },
+    edel: function(){ if (!armed('edel')) return arm('edel'); ui.arm = ''; var id = ui.f.id; ui.f = {}; op('event.del', { id: id }); },
+    // inbox
+    snooze: function(t, d){ op('inbox.snooze', { id: d.v, until: 'tomorrow' }); },
+    iclear: function(){ op('inbox.clear', {}); },
+    // car
+    carcheck: function(){ carStatus(true); },
+    carlock: function(t, d){ busy('carlock', function(){ return post('api/car/lock', { on: d.v === '1', from: MODE === 'phone' ? 'phone' : 'big screen' }).then(refreshCar); }); },
+    carlink: function(){ var p = busy('carlink', function(){ render(); return post('api/car/link', { email: fv('email', ''), password: fv('pw', ''), pin: fv('pin', '') }).then(function(j){ ui.f = {}; refreshCar(j); }); }); if (p) p.then(render); },
+    carsend: function(t, d){ busy('carsend', function(){ return post('api/car/code-send', { via: d.v }).then(refreshCar); }); },
+    carcode: function(){ busy('carcode', function(){ return post('api/car/code', { code: fv('code', '') }).then(refreshCar); }); },
+    carpick: function(t, d){ busy('carpick', function(){ return post('api/car/pick', { id: d.v }).then(refreshCar); }); },
+    carcancel: function(){ post('api/car/cancel', {}).then(refreshCar); },
+    cstart: function(){
+      var b = { from: MODE === 'phone' ? 'phone' : 'big screen' };
+      ['minutes', 'temp', 'defrost', 'rear', 'wheel', 'seats'].forEach(function(k){ if (ui.f['c_' + k] !== undefined) b[k] = ui.f['c_' + k]; });
+      ui.sheet = null; render();
+      busy('car', function(){ return post('api/car/start', b).then(refreshCar); });
+    },
+    cpref: function(t, d){ var p = CAR && CAR.prefs || {}, b = {}; b[d.k] = !p[d.k]; post('api/car/prefs', b).then(refreshCar, oops); },
+    cforget: function(){ if (!armed('cforget')) return arm('cforget'); ui.arm = ''; post('api/car/forget', {}).then(refreshCar, oops); },
+    // lights
+    stog: function(t, d){ post('api/lights/schedule-toggle', { id: d.v }).then(loadLights, oops); },
+    sdel: function(t, d){ post('api/lights/schedule-del', { id: d.v }).then(loadLights, oops); },
+    sday: function(t, d){ var a = fv('sdays', [1, 2, 3, 4, 5]).slice(), n = +d.v, i = a.indexOf(n); if (i >= 0) a.splice(i, 1); else a.push(n); ui.f.sdays = a; render(); },
+    ssave: function(){
+      var b = { at: fv('sat', '06:30'), days: fv('sdays', [1, 2, 3, 4, 5]), target: fv('starget', 'all'), act: fv('sact', 'wake'), fade: +fv('sfade', 15) };
+      if (!b.days.length) return toast('Pick at least one day.');
+      post('api/lights/schedule', b).then(function(){ ui.f = {}; loadLights(); }, oops);
+    },
+    blink: function(){ post('api/lights/blink', { mac: ui.f.mac }).catch(oops); },
+    bsave: function(){ var b = bulbs().filter(function(y){ return y.mac === ui.f.mac; })[0] || {}; ui.sheet = null; post('api/lights/edit', { mac: ui.f.mac, name: fv('bname', b.name), room: fv('broom', b.room || '') }).then(loadLights, oops); },
+    bforget: function(){ if (!armed('bforget')) return arm('bforget'); ui.arm = ''; ui.sheet = null; post('api/lights/forget', { mac: ui.f.mac }).then(loadLights, oops); },
+    // devices and away
+    dfind: function(){ post('api/devices/find', {}).then(loadDevices, oops); },
+    thisphone: function(){ post('api/away/this-phone', { phone: 'your phone' }).then(loadDevices, oops); },
+    welcome: function(){ post('api/away/settings', { welcome: !(DEV && DEV.away && DEV.away.welcome) }).then(loadDevices, oops); },
+    awayafter: function(t, d){ var cur = DEV && DEV.away && DEV.away.after || 20, n = Math.max(+d.min, Math.min(+d.max, cur + +d.d)); DEV.away.after = n; render(); clearTimeout(ACT.awayT); ACT.awayT = setTimeout(function(){ post('api/away/settings', { after: n }).then(loadDevices, oops); }, 700); },
+    // home screen and night
+    card: function(t, d){ op('card.toggle', { card: d.v }).then(function(){ if (d.v === 'split') op('card.toggle', { card: 'budget' }); }); },
+    idle: function(){ setSetting('idle', S.settings.idle ? 0 : 10); },
+    idlestep: function(t, d){ var n = Math.max(+d.min, Math.min(+d.max, (S.settings.idle || 10) + +d.d)); S.settings.idle = n; render(); clearTimeout(ACT.idleT); ACT.idleT = setTimeout(function(){ setSetting('idle', n); }, 700); },
+    kiosk: function(){ post('api/kiosk', { on: !ME.kiosk }).then(function(){ ME.kiosk = !ME.kiosk; render(); }, oops); },
+    osk: function(){ ui.osk = !ui.osk; store.set('osk', ui.osk ? '1' : '0'); render(); },
+    travel: function(t, d){ var n = Math.max(+d.min, Math.min(+d.max, (S.settings.travel || 0) + +d.d)); S.settings.travel = n; render(); clearTimeout(ACT.travT); ACT.travT = setTimeout(function(){ setSetting('travel', n); }, 700); },
+    voice: function(){ setSetting('voice', S.settings.voice === 'off' ? 'on' : 'off'); },
+    // the timer
+    tstart: function(){ var m = +fv('tmin', 10); TM = { end: Date.now() + m * 60e3, total: m * 60, name: String(fv('tname', '')).trim().slice(0, 20) }; tmSave(); ui.f = {}; render(); },
+    tpause: function(){ TM.paused = tmLeft(); tmSave(); render(); },
+    tresume: function(){ TM.end = Date.now() + TM.paused * 1000; delete TM.paused; tmSave(); render(); },
+    tstop: function(){ TM = null; tmSave(); ui.sheet = null; render(); },
+    tmore: function(){ TM.end = Date.now() + 60e3; TM.total = 60; TM.rang = false; tmSave(); render(); }
+  };
 
   // ---------- taps ----------
   function busy(key, p){ if (ui.busy[key]) return; ui.busy[key] = true; return Promise.resolve(p()).catch(oops).then(function(){ ui.busy[key] = false; }); }
@@ -454,12 +1061,22 @@
     ui.carArm = 0;
     return busy('car', function(){ return api('api/car/start', { from: MODE === 'phone' ? 'phone' : 'big screen' }).then(function(j){ toast(j.msg); loadCar(); }); });
   }
+  document.addEventListener('pointerdown', function(e){
+    if (e.target.closest('[data-key]')) e.preventDefault();   // keep the typing box focused while a key is pressed
+    var wasIdle = idleNow(); ui.idleAt = Date.now(); if (wasIdle){ e.preventDefault(); ui.swallow = Date.now(); render(); }
+  }, true);
   document.addEventListener('click', function(e){
-    var t = e.target.closest('[data-go],[data-sheet],[data-close],[data-todo],[data-inbox],[data-bulb],[data-tv],[data-tvkey],[data-ps5],[data-scene],[data-car],[data-private],[data-company],[data-talk],[data-look],[data-awayauto],[data-find],[data-app],[data-wake],.hi-seg__item');
+    if (Date.now() - (ui.swallow || 0) < 800) { ui.swallow = 0; return; }   // the touch that woke the screen from the big clock
+    var k = e.target.closest('[data-key]'); if (k){ oskKey(k.dataset.key); return; }
+    var t = e.target.closest('[data-act],[data-page],[data-back],[data-go],[data-sheet],[data-close],[data-todo],[data-inbox],[data-bulb],[data-tv],[data-tvkey],[data-ps5],[data-scene],[data-car],[data-private],[data-company],[data-talk],[data-look],[data-awayauto],[data-find],[data-app],[data-wake],.hi-seg__item');
     if (!t){ if (MODE === 'display' && sleeping()) { ui.peek = Date.now() + 60e3; render(); } return; }
+    if (t.disabled) return;
     var d = t.dataset;
+    if (d.act){ e.preventDefault(); if (d.act === 'retry') { loadAll().then(function(){ ui.offline = false; render(); }, function(){}); return; } if (ACT[d.act]) ACT[d.act](t, d); return; }
+    if (d.page){ e.preventDefault(); if (d.page === 'event') return openPage('event', {}); return openPage(d.page); }
+    if (d.back != null){ e.preventDefault(); return back(); }
     if (d.go){ e.preventDefault(); return go(d.go); }
-    if (d.sheet){ e.preventDefault(); ui.sheet = d.sheet; return render(); }
+    if (d.sheet){ e.preventDefault(); ui.sheet = d.sheet; if (d.sheet === 'todo') ui.f = {}; return render(); }
     if (d.close != null){ ui.sheet = null; return render(); }
     if (d.wake != null){ ui.peek = Date.now() + 10 * 60e3; ui.goodnight = 0; store.set('goodnight', '0'); return render(); }
     if (d.todo){ t.classList.toggle('is-done'); return op('todo.toggle', { list: d.list, id: d.todo }); }
@@ -476,51 +1093,77 @@
     if (d.look) return op('settings.set', { key: 'look', value: d.look });
     if (d.awayauto != null) return busy('away', function(){ return api('api/away/settings', { auto: !(DEV.away && DEV.away.auto) }).then(function(j){ toast(j.msg); loadDevices(); }); });
     if (d.find != null){ LIGHTS = null; render(); return busy('find', function(){ return api('api/lights/find', {}).then(function(j){ toast(j.msg); }).catch(function(){}).then(function(){ loadLights(); api('api/devices/find', {}).catch(function(){}).then(loadDevices); }); }); }
-    if (d.app){ if (window.AppLinks) AppLinks.open(d.app); return; }
+    if (d.app){ ui.sheet = null; render(); if (window.AppLinks) AppLinks.open(d.app); return; }
     if (t.classList.contains('hi-seg__item')) I.setSegment(t);
   });
-  document.addEventListener('submit', function(e){
-    var f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
-    var t = f.querySelector('input[name="t"]').value.trim(); if (!t) return;
-    var seg = f.querySelector('.hi-seg__item[aria-pressed="true"]');
-    ui.sheet = null;
-    op('todo.add', { list: seg ? seg.dataset.value : 'today', t: t }).then(function(j){ var l = j && j.state.lists[seg ? seg.dataset.value : 'today']; if (l && l.length){ ui.added = l[l.length - 1].id; render(); } });
-  });
-  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && ui.sheet){ ui.sheet = null; render(); } });
-  // brightness: follow the finger, send when it lets go
+  // what is typed is kept in ui.f, so a redraw puts it back
   document.addEventListener('input', function(e){
-    var s = e.target.closest('.hi-slider'); if (!s) return;
-    ui.dragging = true; I.setSlider(s, e.target.value);
+    var s = e.target.closest('.hi-slider');
+    if (s){ ui.dragging = true; I.setSlider(s, e.target.value); return; }
+    var f = e.target.dataset && e.target.dataset.f; if (!f) return;
+    ui.f[f] = e.target.value;
+    if (f.indexOf('add_') === 0){   // the Lists page: How often and the Add button come up once something is typed
+      var form = e.target.closest('form'), typed = !!e.target.value.trim(), rep = form && form.querySelector('.pg__rep'), add = form && form.querySelector('button:not([data-act])');
+      if (rep) rep.hidden = !typed;
+      if (add && add.classList.contains('hi-btn--primary') !== typed){ add.className = 'hi-btn hi-btn--' + (typed ? 'primary' : 'secondary'); add.innerHTML = ico('plus', 'bold') + (typed ? 'Add' : ''); }
+    }
+    if (f === 'date' && e.target.type === 'date') render();
   });
   document.addEventListener('change', function(e){
-    var s = e.target.closest('.hi-slider'); if (!s) return;
-    ui.dragging = false; busy('dim', function(){ return lightsSet('mac:' + s.dataset.level, { on: true, dimming: +e.target.value }); });
+    var s = e.target.closest('.hi-slider');
+    if (s){ ui.dragging = false; busy('dim', function(){ return lightsSet('mac:' + s.dataset.level, { on: true, dimming: +e.target.value }); }); return; }
+    var k = e.target.dataset && e.target.dataset.setting;
+    if (k){ var v = e.target.value; if (k === 'rate') v = v === '' ? 0 : v; if ((k === 'nightFrom' || k === 'nightTo') && !v) return; if (String(S.settings[k]) !== String(v)) setSetting(k, v); }
+  });
+  document.addEventListener('focusin', function(e){ if (e.target.tagName === 'INPUT') { ui.kbLift = 0; oskShow(); } });
+  document.addEventListener('focusout', function(){ setTimeout(function(){ if (!oskTarget()) oskShow(); }, 0); });
+  document.addEventListener('submit', function(e){
+    var f = e.target; e.preventDefault();
+    if (f.dataset.addto){
+      var k = f.dataset.addto, t = String(ui.f['add_' + k] || '').trim(); if (!t) return;
+      var rep = ui.f['rep_' + k] || '', args = { list: k, t: t }; if (rep) args.rep = rep;
+      ui.f['add_' + k] = ''; ui.f['rep_' + k] = '';
+      return op('todo.add', args);
+    }
+    if (f.dataset.actForm === 'city'){ var c = String(fv('city', '')).trim(); if (!c) return; return post('api/city', { city: c }).then(function(j){ if (j && j.state) take(j); WX = null; loadWeather(); }, oops); }
+    if (f.dataset.actForm === 'mac') return post('api/away/settings', { mac: fv('mac', ''), phone: 'your phone' }).then(function(){ ui.f.mac = ''; loadDevices(); }, oops);
+    if (f.dataset.form === 'todo'){
+      var tt = String(fv('t', '')).trim(); if (!tt) return;
+      var list = fv('list', 'today');
+      ui.sheet = null; ui.f = {};
+      op('todo.add', { list: list, t: tt }).then(function(j){ var l = j && j.state.lists[list]; if (l && l.length){ ui.added = l[l.length - 1].id; render(); } });
+    }
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && ui.sheet){ ui.sheet = null; render(); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.getAttribute && e.target.getAttribute('role') === 'button' && e.target.tagName !== 'BUTTON'){ e.preventDefault(); e.target.click(); return; }
+    if (e.key === 'Enter' && e.target.dataset && e.target.dataset.f && !e.target.form){ var b = e.target.closest('.hi-sheet, .pg__form'); var go1 = b && b.querySelector('.hi-btn--primary[data-act]'); if (go1){ e.preventDefault(); go1.click(); } }
   });
 
   // ---------- fit the 1280 x 720 display to the window ----------
   function scale(){
     if (MODE !== 'display') return;
     var w = window.innerWidth, h = window.innerHeight, k = Math.min(w / 1280, h / 720);
-    stage.style.transform = 'translate(' + (w - 1280 * k) / 2 + 'px,' + (h - 720 * k) / 2 + 'px) scale(' + k + ')';
+    stage.style.transform = 'translate(' + (w - 1280 * k) / 2 + 'px,' + ((h - 720 * k) / 2 - (ui.kbLift || 0)) + 'px) scale(' + k + ')';
   }
   window.addEventListener('resize', scale);
 
   // ---------- start ----------
-  function tick(){ var m = nowM(); if (m !== ui.minute){ ui.minute = m; render(); } }
+  function tick(){ var m = nowM(), idle = idleNow(); if (m !== ui.minute || idle !== ui.wasIdle){ ui.minute = m; ui.wasIdle = idle; render(); } tmTick(); }
   function start(){
     if (MODE === 'display' && !DEMO && window.innerWidth < 760 && !/[?&]full=1/.test(location.search)) return location.replace('phone');
     scale();
     if (window.Voice) Voice.init({ api: api, toast: toast, esc: esc, demo: DEMO, phone: MODE === 'phone', settings: function(){ return S ? S.settings : {}; }, kiosk: function(){ return !!(ME && ME.kiosk); },
-      run: function(d){ if (d.goodnight) sleepNow(); if (d.page && ['today', 'room', 'money'].indexOf(d.page) >= 0) go(d.page); if (d.car === 'go' || d.car === 'confirm') carTap('start'); loadLights(); loadDevices(); },
+      run: function(d){ if (d.goodnight) sleepNow(); if (d.page && ['today', 'room', 'money'].indexOf(d.page) >= 0) go(d.page); else if (d.page === 'lights' || d.page === 'devices') go('room'); else if (d.page && PAGEFN[d.page]) openPage(d.page); if (d.car === 'go' || d.car === 'confirm') carTap('start'); loadLights(); loadDevices(); },
       demoRun: function(){ return { say: 'Voice works on the laptop' }; } });
     if (DEMO){ window.HI_DEMO_START({ take: function(j){ take(j); }, set: function(k, v){ if (k === 'WX') WX = v; if (k === 'MONEY') MONEY = v; if (k === 'LIGHTS') LIGHTS = v; if (k === 'DEV') DEV = v; if (k === 'CAR') CAR = v; render(); } }); }
     else {
-      var first = function(){ loadAll().then(function(){ if (window.Voice && Voice.sync) Voice.sync(); }, function(){ document.getElementById('wait').textContent = 'Can’t reach Home it. Trying again…'; setTimeout(first, 5000); }); };
+      var first = function(){ loadAll().then(function(){ if (window.Voice && Voice.sync) Voice.sync(); }, function(){ document.getElementById('wait').innerHTML = '<div class="hi-notice" role="status"><span class="hi-disc hi-disc--alert">' + ico('wifi-slash') + '</span><div class="hi-notice__text"><p class="hi-notice__title">Can’t reach the laptop</p><p class="hi-notice__note">Trying again every few seconds.</p></div></div>'; setTimeout(first, 5000); }); };
       first();
       try {
         var es = new EventSource('api/events');
         es.addEventListener('changed', function(){ loadState().catch(function(){}); loadMoney(); loadCar(); loadLights(); loadDevices(); });
-        es.onopen = function(){ if (ui.offline){ ui.offline = false; render(); } };
+        es.onopen = function(){ if (ui.offline){ ui.offline = false; ui.wasOffline = Date.now(); render(); setTimeout(render, 4100); } };
         es.onerror = function(){ if (!ui.offline){ ui.offline = true; render(); } };
       } catch(e){}
       document.addEventListener('visibilitychange', function(){ if (!document.hidden) loadState().catch(function(){}); });

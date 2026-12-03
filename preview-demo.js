@@ -6,7 +6,8 @@
   S.cal = [{ date: H.addDays(today, 1), time: '18:30', t: 'Mum’s birthday dinner' }];
   var at = Date.now() - 3 * 60e3, d = function(n){ return H.addDays(today, n); };
   var MONEY = {
-    split: { ok: true, at: at, big: '$42.50', sub: 'owed to you in total', rows: ['Maya owes you $60.00', 'You owe Jordan $17.50'] },
+    split: { ok: true, at: at, big: '$42.50', sub: 'owed to you in total', rows: ['Maya owes you $60.00', 'You owe Jordan $17.50'],
+      more: { title: 'Lately', lines: ['Costco run, you paid $184.60, your share $46.15', 'Pizza night, Maya paid $62.00', 'Jordan paid you $40.00', 'Hydro, Jo paid $138.60'] } },
     budget: { ok: true, at: at, big: '$318.00', sub: 'safe to spend · $35.33 a day until ' + H.fmtDate(d(9)), rows: [],
       bills: [{ name: 'Netflix', amount: 16.49, due: d(1), sub: true }, { name: 'Phone', amount: 55, due: d(3) }, { name: 'Rent', amount: 1200, due: d(8) }, { name: 'Internet', amount: 70, due: d(12) },
         { name: 'Spotify', amount: 11.99, due: d(17), sub: true }, { name: 'Car insurance', amount: 162.4, due: d(-1) }],
@@ -16,13 +17,20 @@
     { mac: 'a1', name: 'Ceiling', room: 'Bedroom', gone: false, now: { on: true, dimming: 60 } },
     { mac: 'a2', name: 'Bed lamp', room: 'Bedroom', gone: false, now: { on: false, dimming: 40 } },
     { mac: 'a3', name: 'Desk lamp', room: 'Bedroom', gone: false, now: { on: true, dimming: 80 } },
-    { mac: 'a4', name: 'LED strip', room: 'Bedroom', gone: true, now: null }] };
+    { mac: 'a4', name: 'LED strip', room: 'Desk', gone: true, now: null }], rooms: ['Bedroom', 'Desk'],
+    schedules: [{ id: 's1', at: '06:40', days: [1, 2, 3, 4, 5], target: 'room:Bedroom', act: 'wake', fade: 15 }] };
   var DEV = { tv: { name: 'Samsung TV', power: 'standby', allowed: true }, ps5: { name: 'PS5', state: 'rest' },
-    away: { auto: true, after: 20, phone: 'Sherry’s phone', hasPhone: true, state: 'home', since: 0 } };
-  var CAR = { linked: true, car: { name: 'Kona' }, plan: { minutes: 10, temp: 22 }, run: null, status: { locked: true } };
+    away: { auto: true, after: 20, phone: 'Sherry’s phone', hasPhone: true, state: 'home', since: 0, welcome: true } };
+  var CAR = { linked: true, car: { name: 'Kona', model: 'Kona', year: 2022 }, email: 's•••@gmail.com', prefs: { seats: true, wheel: true, vented: false, warmer: 0, extra: 0 },
+    plan: { minutes: 6, temp: 22, defrost: true, rear: true, wheel: true, seats: 'medium' }, run: null,
+    status: { locked: true, fuel: 62, range: 410, doorsOpen: 0, trunkOpen: false, hoodOpen: false, tires: false, at: Date.now() - 2 * 60e3 },
+    log: [{ at: Date.now() - 20 * 3600e3, minutes: 6, temp: 22, from: 'big screen' }, { at: Date.now() - 26 * 3600e3, kind: 'lock', from: 'phone' }, { at: Date.now() - 44 * 3600e3, minutes: 6, temp: 22, from: 'phone' }] };
   function wx(){
     var n = window.HI_FAKE_NOW ? new Date(window.HI_FAKE_NOW) : new Date(), h = n.getHours();
-    return { ok: true, city: 'Belleville, Ontario', temp: -3, feels: -8, code: h > 16 || h < 7 ? 0 : 71, day: h >= 7 && h < 17, hi: 1, lo: -6, rain: 40, sunrise: '07:25', sunset: '16:40' };
+    var hours = [], temps = [-3, -3, -2, -2, -1, -1, -1, -2, -3, -5, -6, -7], codes = [71, 71, 73, 3, 2, 2, 1, 1, 0, 0, 0, 0], rains = [80, 70, 60, 30, 10, 0, 0, 0, 0, 0, 0, 0];
+    for (var i = 0; i < 12; i++) hours.push({ t: ('0' + ((h + i) % 24)).slice(-2) + ':00', temp: temps[i], code: codes[i], rain: rains[i] });
+    var days = [[0, -2, -10, 0], [71, -1, -6, 80], [3, 1, -4, 20], [61, 3, 0, 70], [2, 2, -3, 10], [0, 0, -7, 0]].map(function(x, i){ return { date: H.addDays(today, i + 1), code: x[0], hi: x[1], lo: x[2], rain: x[3] }; });
+    return { ok: true, city: 'Belleville, Ontario', temp: -3, feels: -8, code: h > 16 || h < 7 ? 0 : 71, day: h >= 7 && h < 17, hi: 1, lo: -6, rain: 40, sunrise: '07:25', sunset: '16:40', hours: hours, days: days };
   }
   var hooks;
   function view(msg){ return { ok: true, msg: msg, me: ME, version: VERSION, today: today, state: S }; }
@@ -46,11 +54,18 @@
           if (path === 'api/tv'){ if (body.act === 'on' || body.act === 'off') DEV.tv.power = body.act === 'on' ? 'on' : 'standby'; hooks.set('DEV', DEV); return ok({ ok: true, msg: { on: 'TV on', off: 'TV off', volup: 'Louder', voldown: 'Quieter', mute: 'Mute pressed' }[body.act] + ' (preview)' }); }
           if (path === 'api/ps5'){ DEV.ps5.state = body.act === 'on' ? 'on' : 'rest'; if (body.act === 'on') DEV.tv.power = 'on'; hooks.set('DEV', DEV); return ok({ ok: true, msg: 'PS5 ' + (body.act === 'on' ? 'waking up' : 'resting') + ' (preview)' }); }
           if (path === 'api/away'){ DEV.away.state = body.on ? 'away' : 'home'; DEV.away.since = Date.now(); if (body.on){ setBulbs('all', { on: false }); DEV.tv.power = 'standby'; } hooks.set('DEV', DEV); return ok({ ok: true, msg: body.on ? 'Away: lights off, TV off (preview)' : 'Welcome home (preview)' }); }
-          if (path === 'api/away/settings'){ if (body.auto != null) DEV.away.auto = !!body.auto; hooks.set('DEV', DEV); return ok({ ok: true, msg: 'Saved' }); }
+          if (path === 'api/away/settings'){ if (body.auto != null) DEV.away.auto = !!body.auto; if (body.after != null) DEV.away.after = body.after; if (body.welcome != null) DEV.away.welcome = !!body.welcome; hooks.set('DEV', DEV); return ok({ ok: true, msg: 'Saved' }); }
           if (path === 'api/goodnight'){ setBulbs('all', { on: false }); DEV.tv.power = 'standby'; hooks.set('DEV', DEV); return ok({ ok: true, msg: 'Goodnight: lights off, TV off (preview)' }); }
           if (path === 'api/car/start'){ CAR.run = { state: 'on', at: Date.now(), until: Date.now() + 600e3, msg: 'The car is running. It turns itself off after 10 minutes. (preview)' }; hooks.set('CAR', CAR); return ok({ ok: true, msg: 'Starting the car (preview)' }); }
           if (path === 'api/car/stop'){ CAR.run = { state: 'stopped', at: Date.now(), msg: 'Asked the car to turn off.' }; hooks.set('CAR', CAR); return ok({ ok: true, msg: 'Turning the car off (preview)' }); }
-          if (path === 'api/car') return ok(CAR);
+          if (path === 'api/car' || path.indexOf('api/car/status') === 0){ if (CAR.status) CAR.status.at = Date.now(); return ok(CAR); }
+          if (path === 'api/car/lock'){ CAR.status.locked = body.on; CAR.log.unshift({ at: Date.now(), kind: body.on ? 'lock' : 'unlock', from: 'big screen' }); hooks.set('CAR', CAR); return ok(Object.assign({ ok: true, msg: body.on ? 'Locking the car (preview)' : 'Unlocking (preview)' }, CAR)); }
+          if (path === 'api/car/prefs'){ Object.assign(CAR.prefs, body); hooks.set('CAR', CAR); return ok(Object.assign({ ok: true, msg: 'Saved' }, CAR)); }
+          if (path === 'api/car/forget' || path === 'api/car/link'){ return ok(Object.assign({ ok: true, msg: 'This works once it’s on the laptop' }, CAR)); }
+          if (path.indexOf('api/lights/schedule') === 0){ if (path === 'api/lights/schedule') LIGHTS.schedules.push(Object.assign({ id: 's' + Date.now() }, body)); if (path === 'api/lights/schedule-del') LIGHTS.schedules = LIGHTS.schedules.filter(function(x){ return x.id !== body.id; }); if (path === 'api/lights/schedule-toggle') LIGHTS.schedules.forEach(function(x){ if (x.id === body.id) x.off = !x.off; }); hooks.set('LIGHTS', LIGHTS); return ok({ ok: true, msg: 'Saved (preview)' }); }
+          if (path === 'api/lights/edit'){ LIGHTS.bulbs.forEach(function(x){ if (x.mac === body.mac){ x.name = body.name || x.name; x.room = body.room || x.room; } }); if (body.room && LIGHTS.rooms.indexOf(body.room) < 0) LIGHTS.rooms.push(body.room); hooks.set('LIGHTS', LIGHTS); return ok({ ok: true, msg: 'Saved' }); }
+          if (path === 'api/lights/blink' || path === 'api/lights/forget' || path === 'api/kiosk' || path === 'api/away/this-phone') return ok({ ok: true, msg: 'This works once it’s on the laptop' });
+          if (path === 'api/city') return ok(Object.assign(view('Saved (preview)'), {}));
           if (path === 'api/weather') return ok(wx());
           if (path === 'api/money') return ok(MONEY);
           no(new Error('Not in the preview'));

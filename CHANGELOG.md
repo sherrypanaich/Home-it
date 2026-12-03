@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.0.0 (not released yet)
+## v2.0.0 · December 3, 2026
 
 **A whole new look.** Home it is rebuilt on the new Home iT design system: a calm screen that reads like a house at night, warm amber for whatever is on, and big type you can read from the bed. Features move over to it one at a time, after each one is tested; until they all have, the classic screen is one tap away.
 
@@ -12,11 +12,17 @@
 - **Sleep clock.** During the night hours, and after Goodnight until the morning, the display shows only a big dim amber clock (no blue light), tomorrow's shift, and buttons for a low lamp or to show the screen.
 - **Three looks**: Night (warm charcoal), Day (linen, from sunrise) and Sleep (black and dim amber). Auto follows the sun.
 - **Phone**: Today, Room, Money and More, with tabs at the bottom.
-- **More**: look, hide amounts, Company, spoken replies, Off when I leave, and a link to the classic screen.
+- **Pages for everything else**, opened from Today's links or More: **Lists** (all your lists side by side, repeat a to-do every day or week, edit, move, add your own lists), **Week** (shifts and events by day, add or change a shift, usual shifts, copy last week), **Pay** (hours and pay by week), **Add an event**, the full **Inbox** with bills, **Weather** (the next 12 hours, the next days, and what to wear), **Car** (fuel, locks, doors and tires, lock, start, change this start, history, and signing in to Bluelink) and **Money details** (budget meters, who owes who, and what happened lately in Split it).
+- **Settings** in one place: lights (rename, rooms, blink, wake-up lights and timers), TV, PS5 and away (which phone is yours, away after, welcome home light), home screen and night (which cards show on Today, dark and wake times, the big clock when idle, the bedroom laptop, the on-screen keyboard), car, voice and look, and general (city, pay rate, travel time, calendar link, app addresses).
+- **Kitchen timer** with quick times and a name; it rings on the screen and shows on Today and the sleep clock.
+- **Apps menu** for Split it and Budget it, a **big clock** after the screen sits untouched, and an **on-screen keyboard** for the laptop's touch screen.
+- **Jarvis** can be the wake word instead of Oye (Voice and look). Oye stays the default.
+- **More**: quick links to every page, hide amounts, Company, Settings, and a link to the classic screen.
+- Kinder loading and offline notices, and every remove asks for a second tap.
 
 ### Still on the classic screen for now
-- Editing shifts and events, other lists, the week and weather pages, the full Inbox, the car set-up and car settings, light schedules and colours, TV apps and inputs, the timer, the city and calendar settings, and the bedroom screen switch. Open them under More, or at `/classic` (`/classic-phone` on a phone).
-- Alarms, the night check, sleep sounds and the server page from the design system aren't built yet.
+- Light colours, TV apps and inputs. Open them under More, or at `/classic` (`/classic-phone` on a phone).
+- Alarms, the night check, sleep sounds and the server page from the design system aren't built yet; they need new parts on the laptop first.
 
 ## v1.6.0 (not released yet)
 

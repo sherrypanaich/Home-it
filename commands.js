@@ -12,7 +12,8 @@
   const WAKES = {
     oye: ['oye', 'oy', 'oi', 'oyeh', 'oyea', 'oh yay', 'oh ye', 'o yay', 'oh yeah', 'o yeah', 'hoy', 'hoye', 'hoya', 'oye home', 'boy ye'],   // offline speech may hear any of these
     'hey home': ['hey home', 'hi home', 'a home', 'hey homie'],
-    computer: ['computer']
+    computer: ['computer'],
+    jarvis: ['jarvis', 'jervis', 'jarvas', 'jarvi']
   };
 
   const ONES = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
