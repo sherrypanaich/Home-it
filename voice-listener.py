@@ -148,8 +148,8 @@ def loudness(chunk):
 class Sentence:
     """Collects what's said after the wake word: stops after 1 s of quiet once talking started,
     3 s of nothing at all after the wake word, or 8 s whatever happens."""
-    def __init__(self, floor, before=b''):
-        self.buf, self.quiet, self.talked, self.floor, self.n = bytearray(before), 0, bool(before), max(300, floor * 2.5), 0
+    def __init__(self, floor, before=b'', wait=3000):
+        self.buf, self.quiet, self.talked, self.floor, self.n, self.wait = bytearray(before), 0, bool(before), max(300, floor * 2.5), 0, wait
 
     def add(self, chunk):
         self.buf += chunk
@@ -159,7 +159,7 @@ class Sentence:
         else:
             self.quiet += 1
         ms = self.n * 80
-        return ms >= 8000 or (self.talked and self.quiet * 80 >= 1000) or (not self.talked and ms >= 3000)
+        return ms >= 8000 or (self.talked and self.quiet * 80 >= 1000) or (not self.talked and ms >= self.wait)
 
 
 class Ear:
@@ -246,7 +246,9 @@ def main():
                             sentence = Sentence(floor)
                             said = Ear(KaldiRecognizer(model, RATE, grammar))
                         elif text:
-                            send(text, text, woke=True, grammar=gtext)
+                            r = send(text, text, woke=True, grammar=gtext)
+                            if r.get('listen') and use_whisper:   # it asked a question ("What time?"): hear the answer, no wake word
+                                sentence, said = Sentence(floor, wait=6000), Ear(KaldiRecognizer(model, RATE, grammar))
                     continue
                 floor = floor * 0.98 + loudness(chunk) * 0.02   # the room's normal noise
                 recent = (recent + [chunk])[-15:]                # the last 1.2 seconds, so whisper gets the words said with "Jar"
@@ -270,7 +272,9 @@ def main():
                         rec, free, recent = KaldiRecognizer(model, RATE, grammar), KaldiRecognizer(model, RATE), []
                         continue
                     if final and heard:
-                        send(heard, (json.loads(free.FinalResult()).get('text') or '').strip())   # "yes" to start the car needs no wake word
+                        r = send(heard, (json.loads(free.FinalResult()).get('text') or '').strip())   # "yes" to start the car needs no wake word
+                        if r.get('listen'):
+                            sentence, said = Sentence(floor, wait=6000), Ear(KaldiRecognizer(model, RATE, grammar))
                     continue
                 if not final:
                     continue
@@ -309,12 +313,13 @@ def send(text, loose, woke=False, grammar=''):
         r = call('/api/local/voice', {'text': text, 'free': loose, 'woke': woke, 'grammar': grammar})
     except Exception as e:
         log('Home it didn’t answer:', e)
-        return
+        return {}
     if r.get('ignored'):
-        return
+        return r
     log('Heard:', text, ('(Vosk: %s)' % grammar) if grammar else '', '->', r.get('say') or r.get('do') or ('listening' if r.get('listening') else ''))
     if r.get('listening') and not r.get('screens'):
         chime()   # the app answers out loud itself (Piper, or the system voice)
+    return r
 
 
 if __name__ == '__main__':

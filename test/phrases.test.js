@@ -1,0 +1,29 @@
+'use strict';
+// Everyday ways of saying things: each must reach the right kind of command, not "didn't get that".
+const test = require('node:test');
+const assert = require('node:assert');
+const C = require('../commands');
+const ctx = { lights: ['Light 1', 'Light 2'], rooms: ['Bedroom'], scenes: [], lists: [{ key: 'shop', name: 'Shopping' }, { key: 'today', name: 'Today' }] };
+const want = {
+  alarm: ['turn on alarm', 'set alarm', 'set an alarm', 'alarm for 7', 'set alarm 7 am', 'alarm at 6 30', 'set my alarm for 6', 'wake me at 7', 'wake me up at 7 tomorrow', 'i need to wake up at 6', 'get me up at 7', 'alarm 7 30', 'make an alarm for 8 am', 'put an alarm at 9', 'turn off alarm', 'turn off my alarm', 'cancel alarm', 'delete my alarm', 'stop the alarm', 'no alarm tomorrow', 'when is my alarm', 'what time is my alarm', 'is my alarm set', 'what alarms do i have'],
+  timer: ['timer 10 minutes', 'set a timer', 'set timer for 5 minutes', '5 minute timer', 'start a timer for 20 minutes', 'countdown 10 minutes', 'timer for 1 hour', 'cancel the timer', 'stop timer', 'how much time is left', 'how long left on the timer', 'set a pasta timer for 9 minutes'],
+  remind: ['remind me to call mom at 5', 'remind me in 10 minutes to check the oven', 'reminder at 6 pm take medicine', 'set a reminder for 8 pm to call dad', 'remind me tomorrow at 9 to pay rent', 'dont let me forget to take out trash at 7'],
+  music: ['play music', 'play some music', 'play taylor swift', 'play my chill playlist', 'pause', 'pause the music', 'stop the music', 'resume', 'resume music', 'next', 'next song', 'skip', 'skip this song', 'previous song', 'go back', 'volume up', 'turn it up', 'louder', 'quieter', 'turn the music down', 'what song is this', 'whats playing', 'who sings this', 'shuffle', 'play music on the tv', 'play something relaxing', 'i like this song', 'put on some music'],
+  tv: ['turn on tv', 'tv on', 'turn the tv off', 'switch off the tv', 'open netflix', 'put on youtube', 'netflix', 'open spotify on tv', 'tv volume up', 'mute the tv', 'turn on the television'],
+  ps5: ['turn on playstation', 'ps5 on', 'turn off ps5', 'play station off', 'turn on the ps5'],
+  lights: ['turn on light', 'lights on', 'light off', 'turn off lights', 'switch off the light', 'dim the lights', 'brighter', 'make it brighter', 'lights to 50', 'lights 50 percent', 'bedroom lights off', 'set lights to red', 'make the lights blue', 'warm light', 'lights warmer', 'turn off all the lights', 'kill the lights', 'its too bright', 'its too dark', 'lights half', 'night light', 'turn lights off in 10 minutes'],
+  scene: ['movie mode', 'movie time', 'relax mode', 'party mode', 'reading light', 'goodnight', 'good night', 'im going to bed', 'bedtime', 'im leaving', 'im home', 'im back'],
+  ask: ['what time is it', 'whats the time', 'time', 'what day is it', 'whats the date', 'whats the weather', 'weather', 'is it cold outside', 'will it rain today', 'do i need an umbrella', 'whats the temperature', 'weather tomorrow', 'what bills are due', 'any bills', 'when do i work', 'when is my next shift', 'what do i have today', 'whats on today', 'whats next', 'good morning', 'whats on my shopping list', 'add milk to shopping', 'add eggs to the shopping list', 'put bread on my list', 'how much money do i have'],
+  fun: ['tell me a joke', 'joke', 'flip a coin', 'roll a dice', 'thank you', 'hello', 'how are you'],
+};
+const KINDS = { alarm: ['alarm', 'ask'], timer: ['timer', 'ask'], remind: ['remind'], music: ['music', 'tv'], tv: ['tv'], ps5: ['ps5'], lights: ['lights', 'sleep'], scene: ['lights', 'goodnight', 'away'], ask: ['ask', 'todo'], fun: ['fun'] };
+for (const [g, list] of Object.entries(want)) test(g + ': ' + list.length + ' ways of saying it', () => {
+  for (const t of list) assert.ok(KINDS[g].includes(C.parse(t, ctx).kind), t + ' -> ' + JSON.stringify(C.parse(t, ctx)));
+});
+test('missing details become questions', () => {
+  assert.equal(C.parse('turn on alarm', ctx).need, 'time');
+  assert.equal(C.parse('set a timer', ctx).need, 'time');
+  assert.equal(C.parse('set a reminder', ctx).need, 'what');
+  assert.equal(C.parse('reminder to call dad', ctx).need, 'time');
+  assert.equal(C.parse('play station off', ctx).kind, 'ps5');
+});

@@ -233,6 +233,20 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'Start the car.', woke: true, grammar: 'jar start the car' }); assert.match(r.say, /Start the car\? Say yes/);
   r = await heard({ text: 'okay' }); assert.ok(r.ignored || !(r.do && r.do.car), JSON.stringify(r));   // "okay" isn't a yes for the car
   r = await heard({ text: 'yes' }); assert.equal(r.do.car, 'go');
+  // questions: "turn on alarm" asks what time, and the answer needs no wake word
+  r = await heard({ text: 'Jar turn on alarm', woke: true }); assert.equal(r.say, 'What time should I set the alarm for?'); assert.equal(r.listen, true);
+  r = await heard({ text: '6 45 am' }); assert.match(r.say, /^Alarm set for 6:45 AM/);
+  r = await heard({ text: 'Jar set a timer', woke: true }); assert.equal(r.say, 'For how long?');
+  r = await heard({ text: 'blah' }); assert.match(r.say, /^Sorry, how long/);   // asks once more
+  r = await heard({ text: '10 minutes' }); assert.equal(r.say, 'Timer for 10 minutes');
+  r = await heard({ text: 'Jar set a reminder', woke: true }); assert.equal(r.say, 'What should I remind you about?');
+  r = await heard({ text: 'call mom' }); assert.equal(r.say, 'When should I remind you?');
+  r = await heard({ text: 'in 20 minutes' }); assert.equal(r.say, 'Okay, I’ll remind you in 20 minutes to call mom');
+  r = await heard({ text: 'Jar set alarm', woke: true }); r = await heard({ text: 'never mind' }); assert.equal(r.say, 'Okay');
+  // not understood: says what it heard and the closest command; "yes" runs it
+  r = await heard({ text: 'Jar the bill stuff', woke: true }); assert.match(r.say, /^I heard “the bill stuff”\. Did you mean “What bills are due”\?/);
+  r = await heard({ text: 'yes' }); assert.doesNotMatch(r.say, /^I heard/);   // yes runs the suggestion
+  await call('/api/alarms', { act: 'del', all: true }).catch(() => {});
   const h = await heard({ hearing: true }); assert.equal(h.ok, true); assert.equal(typeof h.screens, 'number');   // whisper taking in a sentence: screens glow
 });
 
