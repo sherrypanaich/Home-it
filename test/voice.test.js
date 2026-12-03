@@ -242,6 +242,26 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     r = await post('/api/voice', { text: 'start the car' }); assert.deepEqual(r.do, { car: 'confirm' });
     r = await post('/api/voice', { text: 'timer five minutes' }); assert.deepEqual(r.do, { timer: 5 });
     r = await post('/api/voice', { text: 'what is this' }); assert.equal(r.missed, true);
+    // the TV on: Jar turns it down while you talk and back up after, and TV talk without a clear "Jar" is ignored
+    r = await post('/api/devices/find', {}); assert.ok((await get('/api/devices')).tv, JSON.stringify(r));
+    tv.t.power = 'on';
+    const lk = JSON.parse(fs.readFileSync(path.join(DATA2, 'server.lock'), 'utf8'));
+    const local = body => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
+    await local({ hearing: true }); await new Promise(res => setTimeout(res, 400));   // the first check of the TV's power runs in the background
+    const vol = () => tv.t.keys.filter(k => k === 'KEY_VOLUP').length - tv.t.keys.filter(k => k === 'KEY_VOLDOWN').length;
+    let v0 = vol();
+    for (const text of ['And then he said, are you far from here?', 'Yeah', 'Okay, so jaw dropping news tonight.', 'The jar of honey is on the shelf.'])
+      assert.equal((await local({ text, woke: true, via: 'vosk' })).ignored, true, text);   // TV talk: whisper didn't hear "Jar" first
+    r = await local({ text: 'Jar, something something about the game', woke: true, via: 'vosk' }); assert.equal(r.ignored, true);   // TV on: not a clear command
+    r = await local({ text: 'what time is it', woke: true, via: 'answer' }); assert.equal(r.ignored, true);   // an "answer" when nothing was asked
+    await new Promise(res => setTimeout(res, 300)); assert.equal(vol(), v0, 'volume back where it was');
+    await local({ hearing: true }); await new Promise(res => setTimeout(res, 300));
+    assert.ok(vol() < v0, 'turned down while listening');
+    r = await local({ text: 'Jar, what time is it?', woke: true, via: 'vosk' }); assert.match(r.say || JSON.stringify(r), /^It’s /);
+    await new Promise(res => setTimeout(res, 1000)); assert.equal(vol(), v0, 'and back up after the answer ' + tv.t.keys.slice(-14).join());
+    await local({ hearing: true }); await new Promise(res => setTimeout(res, 300));
+    r = await local({ text: 'Jar, turn off the TV.', woke: true, via: 'vosk' }); assert.equal(r.say, 'TV off');
+    await new Promise(res => setTimeout(res, 300)); assert.ok(vol() < v0, 'not turned back up on a TV that was just turned off');
     r = await post('/api/lights/schedule', { at: '07:30', days: [1, 2, 3, 4, 5], target: 'room:Bedroom', act: 'wake', fade: 20 });
     assert.equal(r.schedules[0].fade, 20);
     assert.equal((await post('/api/lights/schedule', { at: '7', days: [1], act: 'on' })).error, 'Pick a time.');

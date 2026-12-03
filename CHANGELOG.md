@@ -10,6 +10,9 @@
 - **Alarms you can manage by voice.** "What alarms do I have", "cancel my 7 am alarm", "cancel tomorrow's alarm", "cancel all alarms". With several alarms and no time said, Jar lists them and asks which one, or all of them.
 - **Reminders and the Inbox by voice.** "What reminders do I have", "cancel the reminder about the oven", "cancel all reminders", "what's in my inbox".
 - **"Turn it off" works.** It means what you just used (the lights, the TV, the PS5, the music or the timer). If nothing was used in the last 10 minutes, Jar asks what to turn off. A ringing alarm is stopped first.
+- **Jar ignores the TV.** Like Alexa, Jar now checks twice: after it thinks it heard "Jar", whisper must also hear "Jar" at the very start of the sentence, or nothing happens. "Yeah" or "okay" from a show no longer wakes it.
+- **The TV turns down while you talk.** When the TV is on, Jar lowers its volume the moment it hears "Jar" and puts it back after answering, so it hears you over the show. Turn this off in Settings, Voice. With the TV on, only clear, whole commands count, and Jar doesn't guess or ask "did you mean" about TV talk.
+- **Only my voice (optional).** Say "Jar, learn my voice" and then four short sentences. Jar keeps a voice print (only numbers, never a recording, on the laptop only) and from then on answers only voices that sound like yours. "Jar, listen to everyone" deletes it. It's a filter to cut out the TV and visitors, not a lock: a similar voice can still get through.
 - **Questions when unsure.** If a sentence matches two different things equally well, Jar asks "Did you mean the alarms or the lights?" and you answer without the wake word.
 
 ### Fixed
@@ -23,7 +26,7 @@
 
 ### Improved
 - **Your own choice of speech model.** WHISPER_MODEL in home-it.env picks the whisper model. base stays the default: on this laptop small took 2.6 times as long and wasn't more accurate.
-- **A voice log.** Each sentence after the wake word is logged with both hearings and what ran, to make problems easy to find.
+- **Voice log.** Each sentence after the wake word is logged with both hearings and what ran, to make problems easy to find.
 
 ## v2.4.0 · December 3, 2026
 

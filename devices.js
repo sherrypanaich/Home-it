@@ -223,5 +223,6 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
     return false;
   }
 
-  return { handle, view, tvDo, psDo, goAway, comeHome, watch, findAll, phoneNear, macNear, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
+  const tvPower = async uid => { const tv = mine(uid).tv; return tv ? TV.power(tv.ip).catch(() => null) : null; };   // 'on' | 'off' | null
+  return { handle, view, tvDo, tvPower, psDo, goAway, comeHome, watch, findAll, phoneNear, macNear, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
 };

@@ -768,7 +768,9 @@
     var look = S.settings.look, wake = S.settings.wake || 'jar';
     var c1 = card('Voice', '', (DEMO || ME.laptop ? '' : '<p class="pg__quiet">Voice works only on the Home it laptop. These settings are for it.</p>') + setting('Voice commands', 'Listens for the wake word, then does what you say', swHtml(S.settings.voice !== 'off', 'Voice commands', 'data-act="voice"'))
       + '<div class="hi-field"><span class="hi-field__label">Wake word</span>' + segHtml('wake', [['jar', 'Jar'], ['jarvis', 'Jarvis'], ['oye', 'Oye'], ['computer', 'Computer']], wake, 'Wake word') + '</div>'
-      + setting('Speak replies', 'Answers out loud after a command', swHtml(S.settings.talk !== 'off', 'Speak replies', 'data-talk')));
+      + setting('Speak replies', 'Answers out loud after a command', swHtml(S.settings.talk !== 'off', 'Speak replies', 'data-talk'))
+      + setting('Turn the TV down', 'While you talk to Jar, then back up', swHtml(S.settings.tvDuck !== 'off', 'Turn the TV down', 'data-tvduck'))
+      + setting('Only my voice', S.settings.onlyMe === 'on' ? 'Jar answers only the voice it learned. Say “Jar, listen to everyone” to undo' : 'Say “Jar, learn my voice” to set it up', swHtml(S.settings.onlyMe === 'on', 'Only my voice', 'data-onlyme')));
     var c2 = card('Look', '', '<div class="hi-field"><span class="hi-field__label">Colours</span><div class="hi-seg hi-seg--block" role="group" aria-label="Colours">' + [['auto', 'Auto'], ['dark', 'Night'], ['light', 'Day']].map(function(o){ return '<button class="hi-seg__item" type="button" data-look="' + o[0] + '" aria-pressed="' + (look === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div><span class="hi-field__hint">Auto is Day from sunrise and Night from sunset</span></div>'
       + setting('Hide amounts', 'Money shows as dots until you turn it off', swHtml(ui.priv, 'Hide amounts', 'data-private'))
       + setting('Company', 'Hides money and pay until tomorrow', swHtml(company(), 'Company', 'data-company')));
@@ -1230,7 +1232,7 @@
   document.addEventListener('click', function(e){
     if (Date.now() - (ui.swallow || 0) < 800) { ui.swallow = 0; return; }   // the touch that woke the screen from the big clock
     var k = e.target.closest('[data-key]'); if (k){ oskKey(k.dataset.key); return; }
-    var t = e.target.closest('[data-act],[data-page],[data-back],[data-go],[data-sheet],[data-close],[data-todo],[data-inbox],[data-light],[data-tv],[data-tvkey],[data-ps5],[data-scene],[data-car],[data-private],[data-company],[data-talk],[data-look],[data-awayauto],[data-find],[data-app],[data-wake],.hi-seg__item');
+    var t = e.target.closest('[data-act],[data-page],[data-back],[data-go],[data-sheet],[data-close],[data-todo],[data-inbox],[data-light],[data-tv],[data-tvkey],[data-ps5],[data-scene],[data-car],[data-private],[data-company],[data-talk],[data-tvduck],[data-onlyme],[data-look],[data-awayauto],[data-find],[data-app],[data-wake],.hi-seg__item');
     if (!t){ if (MODE === 'display' && sleeping()) { ui.peek = Date.now() + 60e3; render(); } return; }
     if (t.disabled) return;
     var d = t.dataset;
@@ -1252,6 +1254,8 @@
     if (d.private != null){ ui.priv = !ui.priv; store.set('private', ui.priv ? '1' : '0'); return render(); }
     if (d.company != null) return op('company.set', { on: !company() }).then(function(){ loadMoney(); });
     if (d.talk != null) return op('settings.set', { key: 'talk', value: S.settings.talk === 'off' ? 'on' : 'off' });
+    if (d.tvduck != null) return op('settings.set', { key: 'tvDuck', value: S.settings.tvDuck === 'off' ? 'on' : 'off' });
+    if (d.onlyme != null) return op('settings.set', { key: 'onlyMe', value: S.settings.onlyMe === 'on' ? 'off' : 'on' });
     if (d.look) return op('settings.set', { key: 'look', value: d.look });
     if (d.awayauto != null) return busy('away', function(){ return api('api/away/settings', { auto: !(DEV.away && DEV.away.auto) }).then(function(j){ toast(j.msg); loadDevices(); }); });
     if (d.find != null){ LIGHTS = null; render(); return busy('find', function(){ return api('api/lights/find', {}).then(function(j){ toast(j.msg); }).catch(function(){}).then(function(){ loadLights(); api('api/devices/find', {}).catch(function(){}).then(loadDevices); }); }); }

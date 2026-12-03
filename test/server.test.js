@@ -291,6 +291,31 @@ test('what Sherry said on Dec 3: whisper over Vosk, no echoes, more at once, and
   await call('/api/alarms', { act: 'del', all: true }).catch(() => {});
 });
 
+test('only my voice: learns a voice print from five sentences, then ignores other voices', async () => {
+  const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
+  const heard = body => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+  const base = Array.from({ length: 256 }, rnd), other = Array.from({ length: 256 }, rnd);
+  const me = () => base.map(x => x + rnd() * 0.3), them = () => other.map(x => x + rnd() * 0.3);
+  let r = await heard({ text: 'Jar, learn my voice.', woke: true, via: 'vosk' }); assert.match(r.say, /needs the laptop’s microphone/);   // no print sent: no model on this laptop
+  r = await heard({ text: 'Jar, learn my voice.', woke: true, via: 'vosk', print: me() }); assert.match(r.say, /^Okay, I’ll learn your voice/); assert.equal(r.listen, true);
+  r = await heard({ text: 'What time is it?', woke: true, via: 'answer' }); assert.match(r.say, /didn’t hear enough/);
+  for (const [i, t] of ['What time is it?', 'Turn on the lights.', 'What’s the weather?', 'Play some music.'].entries()) {
+    r = await heard({ text: t, woke: true, via: 'answer', print: me() });
+    assert.equal(r.say, ['Got it. 3 more.', 'Got it. 2 more.', 'One more.', 'Done. I’ll only answer your voice now. To undo it, say: Jar, listen to everyone.'][i]);
+  }
+  assert.equal((await call('/api/state')).json.state.settings.onlyMe, 'on');
+  const saved = JSON.parse(fs.readFileSync(path.join(DATA, 'voice-print.json'), 'utf8'));
+  assert.equal(Object.values(saved)[0].n, 5); assert.ok(!JSON.stringify(saved).includes('time'), 'numbers only, no words or sound');
+  r = await heard({ text: 'Jar, what time is it?', woke: true, via: 'vosk', print: them() }); assert.equal(r.why, 'voice');   // someone else, or the TV
+  r = await heard({ text: 'Jar, what time is it?', woke: true, via: 'vosk', print: me() }); assert.match(r.say, /^It’s /);
+  r = await heard({ text: 'Jar, what time is it?', woke: true, via: 'vosk' }); assert.match(r.say, /^It’s /);   // no print (model missing): still answers
+  r = await heard({ text: 'Jar, listen to everyone.', woke: true, via: 'vosk', print: me() }); assert.match(r.say, /answer anyone again/);
+  assert.equal((await call('/api/state')).json.state.settings.onlyMe, 'off');
+  r = await heard({ text: 'Jar, what time is it?', woke: true, via: 'vosk', print: them() }); assert.match(r.say, /^It’s /);
+  r = await heard({ text: 'Jar, what time is it?', woke: true, via: 'vosk', print: ['x'] }); assert.match(r.say, /^It’s /);   // a bad print is dropped
+});
+
 // ---------- the AI assistant connector (mcp.js) ----------
 let key = '';
 const mcpCall = async (method, params, k = key) => {

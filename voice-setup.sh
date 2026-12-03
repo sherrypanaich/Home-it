@@ -62,6 +62,17 @@ if [ -x "$DIR/venv/bin/python" ] && ! "$DIR/venv/bin/python" -c "import openwake
     "$DIR/venv/bin/python" -c "import openwakeword.utils as u; u.download_models(['hey_jarvis'])" >/dev/null; } ||
     echo "Couldn’t get openWakeWord. “Jar” still works."
 fi
+# "Only my voice": a small voice print model (WeSpeaker ResNet34, ONNX, about 26 MB) and the sound features it reads.
+# Off until you say "Jar, learn my voice". Without it voice simply answers anyone.
+SPK_URL="https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/resolve/main/voxceleb_resnet34_LM.onnx"
+if [ -x "$DIR/venv/bin/python" ] && "$DIR/venv/bin/python" -c "import onnxruntime" 2>/dev/null; then
+  "$DIR/venv/bin/python" -c "import kaldi_native_fbank" 2>/dev/null ||
+    "$DIR/venv/bin/pip" install --quiet --disable-pip-version-check "kaldi-native-fbank==1.23.3" || echo "Couldn’t get the voice print helper. Voice answers anyone."
+  if [ ! -s "$DIR/speaker.onnx" ]; then
+    echo "Getting the voice print model (about 26 MB)…"
+    curl -fsSL --retry 3 -o "$DIR/speaker.onnx.part" "$SPK_URL" && mv "$DIR/speaker.onnx.part" "$DIR/speaker.onnx" || { rm -f "$DIR/speaker.onnx.part"; echo "Couldn’t get the voice print model. Voice answers anyone."; }
+  fi
+fi
 for part in whisper piper; do
   [ "$part" = whisper ] && pkg="wyoming-faster-whisper==3.9.1" mod=wyoming_faster_whisper || pkg="wyoming-piper==2.5.4" mod=wyoming_piper
   # after a failed try, wait a day before trying again (updates run every 10 minutes)

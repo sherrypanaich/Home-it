@@ -441,12 +441,13 @@ async function runVoice(uid, words, free, o = {}) {
         const n = await spotify.playing(uid).catch(() => null);
         if (n && n.playing) return { say: await spotify.act(uid, { kind: 'music', act: 'volume', step: c.act === 'volup' ? 10 : -10 }) };
       }
+      if (c.act === 'off' || c.act === 'volup' || c.act === 'voldown' || c.act === 'mute') unduck(uid, true);   // the TV's own volume is being set: leave it as asked
       return { say: await tryIt(() => devices.tvDo(uid, c.act, c.arg)) };
     }
     case 'ps5': return { say: await tryIt(() => devices.psDo(uid, c.act)) };
     case 'away': return { say: await tryIt(() => c.on ? devices.goAway(uid, 'voice') : devices.comeHome(uid, 'voice')) };
-    case 'alloff': return { say: await tryIt(async () => (await goodnight(uid)).replace(/^Goodnight/, 'Everything off').replace(/^Everything off$/, 'Nothing was on')) };
-    case 'goodnight': return { say: await goodnight(uid), do: { goodnight: true } };
+    case 'alloff': unduck(uid, true); return { say: await tryIt(async () => (await goodnight(uid)).replace(/^Goodnight/, 'Everything off').replace(/^Everything off$/, 'Nothing was on')) };
+    case 'goodnight': unduck(uid, true); return { say: await goodnight(uid), do: { goodnight: true } };
     case 'todo': { const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list }); changed(uid); return 'Added ' + c.t + ' to ' + c.listName; }); return { say: msg }; }
     case 'company': { applyOp(uid, 'company.set', { on: c.on }); changed(uid); return { say: c.on ? 'Company mode on. Money is hidden' : 'Company mode off' }; }
     case 'timer':
@@ -466,6 +467,11 @@ async function runVoice(uid, words, free, o = {}) {
     case 'music': {
       if (!spotify.linked(uid)) return { say: 'Spotify isn’t connected yet. Set it up in Settings, Music.' };
       return { say: await spotify.act(uid, c) };
+    }
+    case 'voiceprint': {
+      if (c.act === 'forget') { delete voicePrints[uid]; savePrints(); applyOp(uid, 'settings.set', { key: 'onlyMe', value: 'off' }); changed(uid); return { say: 'Okay. I’ll answer anyone again, and your voice print is deleted.' }; }
+      if (!o.print) return { say: 'Learning your voice needs the laptop’s microphone and the voice print model, which comes with the next update.' };
+      return { say: 'Okay, I’ll learn your voice. Say four more short things, like what time is it. Go ahead.', follow: { k: 'enroll', prints: [o.print] } };
     }
     case 'wakeword': { applyOp(uid, 'settings.set', { key: 'wake', value: c.word }); changed(uid); return { say: 'Okay. Say ' + CMD.WAKE_NAMES[c.word] + ' to talk to me' }; }
     case 'alarm': {
@@ -615,7 +621,34 @@ function ownerUid() { const e = Object.entries(users.users); const o = e.find(([
 // Whisper sometimes adds words it wasn't told: its old hint sentences, or Home it's own question heard through the
 // speaker. These go before choosing what was said.
 const WHISPER_LEAKS = ['jar turn on the lights', 'set an alarm for 6 30 am', 'remind me at 5 pm', 'play music on the tv', 'what time is it'];
-const WAKE_SLIPS = /^(jar|jarr|jaar|jaw|jah|ja|jor|jure|joe|john|char|czar|tsar|yeah|yes|hey|hi|ok|okay|um|uh|8)$/;
+// Words whisper writes when it hears "Jar". Only jar-sounding words: "Yeah" or "Okay" from the TV must not wake it.
+const WAKE_SLIPS = /^(jar|jarr|jaar|jaw|jah|ja|jor|jure|joe|char|czar|tsar|jarred|jared|jars)$/;
+// Did whisper hear the wake word at the very start?
+// Small words that may come before it ("Okay, Jar"); anything else first and it wasn't said to Jar.
+function wakeHeard(text, set) {
+  const s = CMD.norm(text).replace(/^((hey|hi|ok|okay|oh|um|uh|so|and|yeah|please) )+/, '');
+  if (CMD.wake(s, set.wake).woke) return true;
+  return WAKE_SLIPS.test(s.split(' ')[0]);
+}
+// The TV: is it on (asked at most every 30 seconds), and turning it down while you talk, like Alexa does
+const tvSeen = new Map();   // uid -> { on, at, busy }
+function tvOn(uid) {
+  const t = tvSeen.get(uid) || { on: false, at: 0 }; tvSeen.set(uid, t);
+  if (!t.busy && Date.now() - t.at > 30e3 && devices.has(uid)) { t.busy = true; devices.tvPower(uid).then(p => { t.on = p === 'on'; }).catch(() => {}).finally(() => { t.at = Date.now(); t.busy = false; }); }
+  return t.on;
+}
+const ducked = new Map();   // uid -> timer
+const DUCK = 6;   // volume steps
+function duck(uid) {
+  if (ducked.has(uid) || !tvOn(uid) || stateOf(uid).settings.tvDuck === 'off') return;
+  ducked.set(uid, setTimeout(() => unduck(uid), 20000));
+  devices.tvDo(uid, 'voldown', DUCK).catch(() => {});
+}
+function unduck(uid, tvOff) {
+  const t = ducked.get(uid); if (!t) return;
+  clearTimeout(t); ducked.delete(uid);
+  if (!tvOff) devices.tvDo(uid, 'volup', DUCK).catch(() => {});
+}
 function sentencesOf(text) { return String(text || '').split(/[.?!]+(?:\s+|$)|\s*,\s+(?=(?:and |then )?(?:jar|turn|set|play|cancel|what|wake|remind|stop)\b)/i).map(x => x.trim()).filter(Boolean); }
 function echoOf(sentence, said) {   // most of its words are in what Home it just said
   const a = CMD.norm(sentence).split(' ').filter(Boolean), b = new Set(CMD.norm(said || '').split(' '));
@@ -626,8 +659,8 @@ function echoOf(sentence, said) {   // most of its words are in what Home it jus
 function readings(uid, text, grammar, set, woke, lastSaid, plain) {
   const ctx = voiceCtx(uid), wakes = (CMD.WAKES[set.wake] || CMD.WAKES.jar).slice().sort((a, b) => b.length - a.length), out = [];
   const raw = sentencesOf(text), leaks = raw.filter(x => WHISPER_LEAKS.includes(CMD.norm(x))).length;
-  // two or more hint sentences: whisper made it all up (it does on near silence); one among others: drop that one
-  const sents = leaks >= 2 ? [] : raw.filter(x => !(raw.length > 1 && WHISPER_LEAKS.includes(CMD.norm(x))) && !echoOf(x, lastSaid));
+  // two or more of the old hint sentences: whisper made it all up (it did on near silence with its old hint)
+  const sents = leaks >= 2 ? [] : raw.filter(x => !echoOf(x, lastSaid));
   const tries = sents.length > 1 ? sents.concat([sents.join(' ')]) : sents;
   const consider = (t, penalty, src) => {
     let s = CMD.norm(t); if (!s) return;
@@ -649,10 +682,50 @@ function readings(uid, text, grammar, set, woke, lastSaid, plain) {
 }
 
 // woke: openWakeWord already heard the wake word ("Hey Jarvis"), so the whole sentence is the command.
-async function listenerHeard(uid, text, free, woke, grammar) {
+// ---------- only my voice: a voice print from five sentences (speaker.py makes the prints on the laptop) ----------
+// Only the numbers are kept, in data/voice-print.json, never a recording. VOICE_MATCH sets how alike a voice must be.
+const PRINT_FILE = path.join(DATA_DIR, 'voice-print.json'), MATCH = +process.env.VOICE_MATCH || 0;
+let voicePrints = {}; try { voicePrints = JSON.parse(fs.readFileSync(PRINT_FILE, 'utf8')); } catch {}
+const savePrints = () => fs.writeFileSync(PRINT_FILE, JSON.stringify(voicePrints), { mode: 0o600 });
+const okPrint = v => Array.isArray(v) && v.length >= 64 && v.length <= 1024 && v.every(x => typeof x === 'number' && isFinite(x)) ? v : null;
+const cosine = (a, b) => { let d = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i]; } return d / (Math.sqrt(x * y) || 1); };
+function voiceMatch(uid, print) { const p = voicePrints[uid]; return p && p.mean && print && p.mean.length === print.length ? cosine(p.mean, print) : null; }
+function learnVoice(uid, list) {
+  const n = list[0].length, mean = new Array(n).fill(0);
+  for (const v of list) for (let i = 0; i < n; i++) mean[i] += v[i] / list.length;
+  // How alike your own sentences are to each other sets how alike a new one must be (tested on the laptop: own
+  // sentences 0.67 to 0.78, other voices up to about 0.6), between 0.4 and 0.6. VOICE_MATCH in home-it.env overrides it.
+  const own = list.map((v, k) => { const rest = list.filter((_, j) => j !== k), m = v.map((_, i) => rest.reduce((a, r) => a + r[i], 0) / rest.length); return cosine(m, v); });
+  const need = Math.max(0.4, Math.min(0.6, Math.min(...own) - 0.08));
+  voicePrints[uid] = { mean: mean.map(x => Math.round(x * 1e5) / 1e5), n: list.length, need: Math.round(need * 100) / 100, at: Date.now() }; savePrints();
+  applyOp(uid, 'settings.set', { key: 'onlyMe', value: 'on' }); changed(uid);
+}
+
+// via: how the listener started the sentence. 'vosk' or 'oww' (it heard the wake word), 'answer' (Home it asked a
+// question), 'after-wake' (the sentence after a lone "Jar"). Older listeners send nothing.
+async function listenerHeard(uid, text, free, woke, grammar, via, print) {
+  const r = await heard(uid, text, free, woke, grammar, via, print);
+  if (!r.listen && !r.listening) unduck(uid, r.do && r.do.tvOff);
+  return r;
+}
+async function heard(uid, text, free, woke, grammar, via, print) {
   const set = stateOf(uid).settings, w = heardWait.get(uid) || {}, now = Date.now();
   heardWait.set(uid, w);
   if (!text || set.voice === 'off') return { ok: true, ignored: true };
+  const tv = tvOn(uid);
+  // Only my voice: a sentence that doesn't sound like the voice Home it learned is ignored (not while learning it)
+  if (set.onlyMe === 'on' && print && !(w.follow && w.follow.k === 'enroll' && w.follow.until > now)) {
+    const m = voiceMatch(uid, print);
+    if (m != null && m < (MATCH || voicePrints[uid].need || 0.5)) { console.log('voice: ignored, not your voice (' + m.toFixed(2) + ')', JSON.stringify(text)); return { ok: true, ignored: true, why: 'voice' }; }
+  }
+  // An answer to a question nobody asked any more (or the TV talking after it): needs the wake word like anything else
+  if (via === 'answer' && !(w.follow && w.follow.until > now) && !(w.confirm > now)) { woke = false; via = ''; }
+  // The listener woke on "Jar": whisper must have heard it too, at the very start. The TV saying "far" or "jaw"
+  // in the middle of a sentence wakes Vosk now and then; whisper hearing the whole clip catches that.
+  if (woke && (via === 'vosk' || via === 'oww') && !wakeHeard(text, set)) {
+    console.log('voice: ignored, no wake word in', JSON.stringify(text), tv ? '(TV on)' : '');
+    return { ok: true, ignored: true, why: 'wake' };
+  }
   if (w.confirm > now) {   // "Start the car?" waits for a yes, no wake word needed
     const said = CMD.wake(text, set.wake).rest, k = CMD.parse(said, voiceCtx(uid)).kind;
     // starting the car needs a clear "yes" (or "start it"), never just "okay" or "go" a noisy room might sound like
@@ -672,6 +745,14 @@ async function listenerHeard(uid, text, free, woke, grammar) {
     const k = CMD.parse(said, voiceCtx(uid)).kind;
     let phrase = null;
     if (k === 'cancel' || k === 'no') { w.follow = null; return finish(uid, w, { heard: said, say: 'Okay', do: {} }); }
+    // learning your voice: each sentence you say adds one print, five in all
+    if (f.k === 'enroll') {
+      if (!print) return finish(uid, w, { heard: said, say: 'I didn’t hear enough. Say it again, a bit longer.', do: {}, follow: f });
+      const list = f.prints.concat([print]);
+      if (list.length < 5) return finish(uid, w, { heard: said, say: list.length === 4 ? 'One more.' : 'Got it. ' + (5 - list.length) + ' more.', do: {}, follow: { k: 'enroll', prints: list } });
+      w.follow = null; learnVoice(uid, list);
+      return finish(uid, w, { heard: said, say: 'Done. I’ll only answer your voice now. To undo it, say: Jar, listen to everyone.', do: {} });
+    }
     // "Did you mean the alarms or the lights?" / "What should I turn off?" / "Which alarm?"
     if (['choose', 'vague', 'which-alarm', 'which-remind'].includes(f.k)) {
       const ctx = voiceCtx(uid), all = /\b(all|both|every|everything|all of them)\b/.test(said);
@@ -724,11 +805,16 @@ async function listenerHeard(uid, text, free, woke, grammar) {
     return { ok: true, ignored: true };
   }
   let words = best.words, parsed = best.c;
+  // With the TV on, only a clear, whole command counts: no guesses and no "did you mean" from TV talk
+  if (tv && woke && via && !(parsed && parsed.score != null) && !(parsed && ['car', 'yes', 'no', 'cancel', 'music', 'todo', 'remind'].includes(parsed.kind))) {
+    console.log('voice: ignored with the TV on', JSON.stringify(text));
+    return { ok: true, ignored: true, why: 'tv' };
+  }
   if (best.src === 'vosk') free = free || text;
   // The car never starts from a guess: both hearings must say so
   if (woke && grammar && parsed && parsed.kind === 'car' && parsed.act === 'start' && ![text, grammar].every(t => /\b(car|engine|elantra|hyundai)\b/.test(CMD.norm(t)))) { words = ''; parsed = null; }
   console.log('voice:', JSON.stringify({ whisper: text, vosk: grammar || '', used: words, from: best.src, kind: parsed ? parsed.intent || parsed.kind : '' }));
-  const r = await runVoice(uid, words, free, { parsed: parsed && parsed.kind !== 'unknown' ? parsed : null });
+  const r = await runVoice(uid, words, free, { parsed: parsed && parsed.kind !== 'unknown' ? parsed : null, print });
   return finish(uid, w, { heard: words, say: r.say || '', do: r.do || {}, follow: r.follow });
 }
 // Says the answer (Piper when it's running), tells the screens, and keeps a question open for its answer.
@@ -847,8 +933,8 @@ async function handle(req, res) {
     if (req.url === '/api/local/voice/words') { const set = stateOf(uid).settings; const wake = set.wake || 'jar'; return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), wake, wakeWords: CMD.WAKES[wake] || CMD.WAKES.jar, heyJarvis: wake === 'jarvis', on: set.voice !== 'off', screens: screensOf(uid) }); }
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
     const b = await readBody(req);
-    if (b.hearing === true) { tell(uid, 'voice', { listening: true }); return send(res, 200, { ok: true, screens: screensOf(uid) }); }   // whisper is taking in a sentence: screens glow
-    return send(res, 200, await listenerHeard(uid, H.text(b.text, 200), H.text(b.free, 200), b.woke === true, H.text(b.grammar, 200)));
+    if (b.hearing === true) { tell(uid, 'voice', { listening: true }); duck(uid); return send(res, 200, { ok: true, screens: screensOf(uid), tv: tvOn(uid) }); }   // whisper is taking in a sentence: screens glow
+    return send(res, 200, await listenerHeard(uid, H.text(b.text, 200), H.text(b.free, 200), b.woke === true, H.text(b.grammar, 200), H.text(b.via, 20), okPrint(b.print)));
   }
   const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;
   if (fromElsewhere(req, p)) return send(res, 403, { error: 'That came from another website, so it was stopped. Open Home it itself and try again.' });

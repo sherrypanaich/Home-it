@@ -210,6 +210,12 @@
   add('nextshift', ['when do i work [next]', 'when (is|s) [<the>] next shift', 'when am i working [next]', 'do i work [<day>]', 'am i working [<day>]'],
     v => /tomorrow/.test(v._s) ? { kind: 'ask', what: 'tomorrow' } : { kind: 'ask', what: 'nextshift' });
 
+  // ----- only my voice -----
+  add('voice.learn', ['<can> (learn|remember|get to know) my voice <pls>', '<can> only (listen|answer|respond) to (me|my voice) <pls>', '(set up|turn on) (voice match|voice print|my voice profile|only my voice)',
+    'only my voice [please]', 'voice match [on]'], () => ({ kind: 'voiceprint', act: 'learn' }));
+  add('voice.forget', ['<can> forget my voice <pls>', '<can> (listen|answer|respond) to (everyone|anyone|anybody|everybody) <pls>', '(turn off|stop|cancel) (voice match|voice print|only my voice)',
+    'voice match off', 'anyone can talk [to you]'], () => ({ kind: 'voiceprint', act: 'forget' }));
+
   // ----- talk -----
   add('help', ['help', 'what can (you|i) (do|say)', '(show|tell) me [the] commands', 'commands', 'how does this work'], () => ({ kind: 'help' }));
   add('cancel', ['(cancel|stop|never ?mind|forget it|nothing|no thanks|shut up|quiet|be quiet)', 'never mind [jar]', 'thats all', 'nothing else'], () => ({ kind: 'cancel' }));
