@@ -27,3 +27,20 @@ test('missing details become questions', () => {
   assert.equal(C.parse('reminder to call dad', ctx).need, 'time');
   assert.equal(C.parse('play station off', ctx).kind, 'ps5');
 });
+
+test('a sentence that only mentions the car, the TV or an alarm goes where it was meant to', () => {
+  const P = t => C.parse(C.norm(t), ctx);
+  for (const t of ['add car wash to shopping list', 'put car wash on my list', 'remind me to wash the car', 'add tv remote batteries to the shopping list', 'add alarm clock to shopping list', 'remind me to buy light bulbs'])
+    assert.equal(P(t).kind, 'todo', t + ' -> ' + JSON.stringify(P(t)));
+  assert.deepEqual([P('add car wash to shopping list').t, P('add car wash to shopping list').list], ['car wash', 'shop']);
+  // none of these may ask to start the car
+  for (const t of ['dont start the car', 'do not start the car', 'don’t warm up the car', 'cancel car start', 'never mind the car', 'is the car on', 'is the car running', 'how much gas is in the car', 'set a timer for 5 minutes for the car'])
+    assert.ok(!(P(t).kind === 'car' && P(t).act === 'start'), t + ' -> ' + JSON.stringify(P(t)));
+  assert.equal(P('dont start the car').kind, 'no'); assert.equal(P('cancel car start').kind, 'cancel'); assert.equal(P('is the car on').page, 'car');
+  assert.equal(P('set a timer for 5 minutes for the car').min, 5);
+  // and the real commands still are what they were
+  assert.equal(P('start the car').act, 'start'); assert.equal(P('warm up the car').act, 'start'); assert.equal(P('can you start the car').act, 'start');
+  assert.equal(P('lock the car').act, 'lock'); assert.equal(P('dont forget to lock the car').act, 'lock');
+  assert.equal(P('turn the car off').act, 'stop'); assert.equal(P('unlock the car').act, 'unlock');
+  assert.equal(P('put the lights on').kind, 'lights'); assert.equal(P('put the tv on').kind, 'tv'); assert.equal(P('add bohemian rhapsody to the queue').kind, 'music');
+});

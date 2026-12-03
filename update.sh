@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Keeps Home it up to date from GitHub. A timer runs this every 10 minutes (install.sh sets it up).
-# It only moves to a version that has been released (a tag like v1.1.0), never to work in progress.
+# It only moves to a version that has been released (a tag like v1.1.0 on the main branch), never to work in progress.
 # The new version is checked twice: its own tests first, then, after the restart, that the app answers.
 # If either check fails, the old version comes back and the bad one is not tried again.
 # Your data/ folder and home-it.env are never touched.
@@ -18,7 +18,15 @@ if [ -n "$BRANCH" ]; then
   git fetch --quiet origin "$BRANCH"; NEW="$(git rev-parse FETCH_HEAD)"; NAME="$BRANCH"
 else
   git fetch --quiet --tags origin
-  NAME="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)"
+  # A release is a version tag on the main branch: the newest of those is the one to run. A tag put on anything
+  # else (a draft, a branch someone pushed) is skipped, so only what landed on main can reach this computer.
+  MAIN="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+  git rev-parse --verify --quiet "$MAIN^{commit}" >/dev/null || MAIN=""
+  NAME=""
+  for t in $(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true); do
+    if [ -z "$MAIN" ] || git merge-base --is-ancestor "$t^{commit}" "$MAIN"; then NAME="$t"; break; fi
+    echo "Skipping $t: it is not on the main branch."
+  done
   [ -n "$NAME" ] || exit 0                                   # nothing released yet
   NEW="$(git rev-parse "$NAME^{commit}")"
 fi

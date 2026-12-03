@@ -20,7 +20,7 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
   const mine = uid => { const me = (all[uid] = all[uid] || { bulbs: [], schedules: [], sleep: null }); me.saved = me.saved || []; return me; };   // saved: your own scenes
   const live = new Map();   // mac -> { at, now, gone }
   let lastFind = 0, finding = null;
-  const fades = new Map();  // uid -> interval of a running wake-up fade
+  const fades = new Map();  // uid -> { timer, macs } of a running wake-up fade
 
   const text = (v, n = 30) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
   const roomsOf = me => [...new Set(me.bulbs.map(b => b.room).filter(Boolean))];
@@ -67,7 +67,9 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
   async function view(uid, fresh) {
     const me = mine(uid);
     const st = await Promise.all(me.bulbs.map(b => check(b, fresh)));
-    if (st.some(s => s.gone)) find(null).then(n => n !== 0 && changed(uid)).catch(() => {});   // a bulb may have a new address
+    // a bulb may have a new address: look, and tell the screens when one that wasn't answering is back
+    const lost = me.bulbs.filter((b, i) => st[i].gone).map(b => b.mac);
+    if (lost.length) find(null).then(() => lost.some(m => live.get(m) && !live.get(m).gone) && changed(uid)).catch(() => {});
     return { bulbs: me.bulbs.map((b, i) => ({ mac: b.mac, name: b.name, room: b.room, gone: st[i].gone, now: st[i].now, ip: b.ip, seen: st[i].okAt || 0 })),
       rooms: roomsOf(me), schedules: me.schedules, sleep: me.sleep && me.sleep.at > Date.now() ? me.sleep : null,
       saved: me.saved.map(x => ({ id: x.id, name: x.name, n: Object.keys(x.bulbs).length })),
@@ -112,7 +114,9 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
     const me = mine(uid), list = pick(me, target || 'all');
     if (!me.bulbs.length) throw new Error('No lights yet. Open Lights and tap Find my lights.');
     if (!list.length) throw new Error('I don’t know that light or room.');
-    if (want.on !== false && !want.keepFade) stopFade(uid);
+    // Anything you do to a light that is waking up ends the wake-up, turning it off included.
+    // ("Lights off" used to leave it running, so the lights came back on half a minute later.)
+    if (!want.keepFade) stopFade(uid, list);
     let miss = 0;
     await Promise.all(list.map(async b => {
       let w = want;
@@ -145,17 +149,22 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
   }
 
   // Wake-up: start dim and warm, end bright and cool over `minutes`.
-  function stopFade(uid) { const t = fades.get(uid); if (t) { clearInterval(t); fades.delete(uid); } }
+  function stopFade(uid, list) {
+    const f = fades.get(uid); if (!f) return;
+    if (list && !list.some(b => f.macs.has(b.mac))) return;   // other lights: the wake-up carries on
+    clearInterval(f.timer); fades.delete(uid);
+  }
   function fade(uid, target, minutes) {
     stopFade(uid);
-    const steps = Math.max(1, Math.round(minutes * 2)), t0 = Date.now();
+    const steps = Math.max(1, Math.round(minutes * 2)), t0 = Date.now(), every = +process.env.FADE_STEP_MS || 30e3;
+    const run = { timer: null, macs: new Set(pick(mine(uid), target || 'all').map(b => b.mac)) };
     let i = 0;
     const tick = () => {
       const f = Math.min(1, i / steps); i++;
       apply(uid, target, { on: true, dimming: Math.round(10 + 90 * f), temp: Math.round(2200 + 2800 * f), keepFade: true }).catch(() => {});
       if (f >= 1 || Date.now() - t0 > (minutes + 2) * 60e3) stopFade(uid);
     };
-    tick(); fades.set(uid, setInterval(tick, 30e3));
+    run.timer = setInterval(tick, every); run.timer.unref && run.timer.unref(); fades.set(uid, run); tick();
   }
 
   // Schedules: { id, at: 'HH:MM', days: [0..6] (Sunday = 0), target, act: 'on' | 'off' | 'wake' | want, fade }
@@ -242,7 +251,7 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
     return false;
   }
 
-  return { handle, apply, saveScene, runScene, want: cleanWant, sleepIn, fade, view, words, find, has: uid => mine(uid).bulbs.length > 0, COLORS, WHITES, SCENES: wiz.SCENES, runSchedules, stop: () => clearInterval(timer) };
+  return { handle, apply, saveScene, runScene, want: cleanWant, sleepIn, fade, view, words, find, has: uid => mine(uid).bulbs.length > 0, COLORS, WHITES, SCENES: wiz.SCENES, runSchedules, stop: () => { clearInterval(timer); for (const f of fades.values()) clearInterval(f.timer); fades.clear(); } };
 };
 module.exports.COLORS = COLORS;
 module.exports.WHITES = WHITES;

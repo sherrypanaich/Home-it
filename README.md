@@ -21,9 +21,9 @@ node server.js link-split YOURNAME   # run this in the Home it folder; it asks f
 node server.js link-budget YOURNAME
 ```
 
-To show a calendar you already keep (Apple, Google, Outlook), share it as a link and paste the `webcal://` or `https://` address under Settings, Apps. Home it reads it every 15 minutes and never writes to it.
+To show a calendar you already keep (Apple, Google, Outlook), share it as a link and paste the `webcal://` or `https://` address under Settings, Apps. Home it reads it every 15 minutes and never writes to it. The link has to be on the internet: one that points at this computer or your home network is not read, unless you set `CAL_PRIVATE=yes` in `home-it.env` because your calendar really lives there.
 
-Home it asks each app every few minutes, the same way an AI assistant would. The key is kept in `data/users.json` on your computer and never sent to a screen. `unlink-split` and `unlink-budget` undo it. See [CHANGELOG.md](CHANGELOG.md) for what's new.
+Home it asks each app every few minutes, the same way an AI assistant would. The key is kept in `data/users.json` on your computer, locked with this computer's own key (`data/secret.key`), and never sent to a screen. `unlink-split` and `unlink-budget` undo it. See [CHANGELOG.md](CHANGELOG.md) for what's new.
 
 ## Voice commands ("Jar, lights off")
 
@@ -72,11 +72,11 @@ Swipe to the **Car** page (or tap the Car card on Home, or the Car card on the p
 
 Snow or freezing rain adds 2 minutes and turns defrost on. Rain or fog turns defrost on. It never runs less than 2 or more than 8 minutes. Every start can be changed before you press, and "Your car" on the car page makes it warmer, cooler, shorter or longer every time, and says which seats and wheel your car can heat.
 
-To set it up, open the car page and type your MyHyundai (Bluelink Canada) email, password and 4-number PIN. The first time, Hyundai sends you a code by email or text. They are saved only in `data/car.json` on this computer (readable by your user only) and only sent to Hyundai. "Remove the car from Home it" deletes them.
+To set it up, open the car page and type your MyHyundai (Bluelink Canada) email, password and 4-number PIN. The first time, Hyundai sends you a code by email or text. They are saved only in `data/car.json` on this computer, locked with this computer's own key (`data/secret.key`) and readable by your user only, and only sent to Hyundai. "Remove the car from Home it" deletes them.
 
-The car page also shows locks, fuel and doors (read from what the car last reported, which doesn't wake it), with Lock and Unlock. Goodnight checks the car is locked first. On cold or hot days, a few minutes before you need to leave for a shift, the screen chimes and asks "Start the car?" so you can open the car page.
+The car page also shows locks, fuel and doors (read from what the car last reported, which doesn't wake it), with a Lock button. Home it never unlocks the car from the page or by voice: use your key or the MyHyundai app. Before a shift, Today shows when to leave, with the Start button beside it.
 
-Safety: you press and hold the button for a second to start (a tap does nothing), the car is never started by a timer, there are at most 3 starts an hour, a Stop button shows while it runs, and the last starts are listed with where they came from. If the PIN is wrong once, Home it stops and asks you to add the car again, so Bluelink never locks it. AI assistants cannot start the car. Don't use remote start in a closed garage.
+Safety: starting takes two taps a moment apart (one tap, or a quick double tap, does nothing), the car is never started by a timer, by voice "Jar, start the car" and a clear "yes" only get the Start button ready for your finger while "lock the car" and "turn the car off" are done straight away, there are at most 3 starts an hour, a Stop button shows while it runs, and the last starts are listed with where they came from. If the PIN is wrong once, Home it stops and asks you to add the car again, so Bluelink never locks it. AI assistants cannot start the car. Don't use remote start in a closed garage.
 
 This uses the same calls as the MyHyundai app, as the open-source [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) project documents them. It is not an official Hyundai API and can stop working if Hyundai changes it. The car needs an active Bluelink plan, must be locked, in Park, with the doors, hood and trunk shut.
 
@@ -166,7 +166,7 @@ node server.js mcp-revoke NAME     sign every assistant out
 
 ## Your data
 
-Everything is in the `data` folder: `db.json` (shifts, lists, events, settings) and `users.json` (accounts) and `oauth.json` (connected assistants), and `car.json` (your Bluelink sign-in, if you added the car). A copy of `db.json` is kept for each of the last 30 days in `data/backups`. Those copies sit on the same disk as the data, so set `BACKUP_COPY_DIR` in `home-it.env` to a USB stick or a folder that syncs somewhere else and each day's copy goes there too. Past shifts and events are kept for two years.
+Everything is in the `data` folder: `db.json` (shifts, lists, events, settings) and `users.json` (accounts) and `oauth.json` (connected assistants), and `car.json` (your Bluelink sign-in, if you added the car), and `secret.key` (the key that locks the car sign-in and your other apps' keys; lose it and you add the car and link the apps again). A copy of `db.json` is kept for each of the last 30 days in `data/backups`. Those copies sit on the same disk as the data, so set `BACKUP_COPY_DIR` in `home-it.env` to a USB stick or a folder that syncs somewhere else and each day's copy goes there too. Past shifts and events are kept for two years.
 
 ## Tests
 

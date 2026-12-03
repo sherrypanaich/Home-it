@@ -29,6 +29,10 @@ const look = display => {
   }
   for (const el of document.querySelectorAll('.hi-seg__item')) if (shown(el) && el.scrollWidth > el.clientWidth + 1) out.push('a choice’s words spill out of it: ' + say(el));
   for (const g of document.querySelectorAll('.hi-seg')) { const it = [...g.children].filter(shown).map(x => x.getBoundingClientRect()); for (let i = 1; i < it.length; i++) if (it[i].left < it[i - 1].right - 1) out.push('choices overlap: ' + say(g)); }
+  // a row squeezed until its words are cut off, or a card that must show whole (the hour-by-hour weather strip)
+  for (const el of document.querySelectorAll('.hi-notice, .pg__keep')) if (shown(el) && el.scrollHeight > el.clientHeight + 2) out.push('cut off at the bottom: ' + say(el));
+  // a Done button that stays put while the sheet scrolls must cover what scrolls under it, down to the sheet's edge
+  for (const k of document.querySelectorAll('.pg__lsheet .hi-sheet__keys')) { const sh = k.closest('.hi-sheet'); if (shown(k) && sh.scrollHeight > sh.clientHeight + 1 && k.getBoundingClientRect().bottom < sh.getBoundingClientRect().bottom - 3) out.push('the sheet shows through under ' + say(k)); }
   // on the display nothing scrolls, so a side column taller than the screen hides what is under it
   if (display) for (const el of document.querySelectorAll('.room__side, .money__side, .door__side, .pg__pick')) if (el.scrollHeight > el.clientHeight + 1) out.push('runs off the bottom: ' + say(el));
   return [...new Set(out)].slice(0, 6);

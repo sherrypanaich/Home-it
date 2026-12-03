@@ -126,6 +126,11 @@ test('adding the car: email, password, PIN, then the code Hyundai sends', async 
   assert.doesNotMatch(JSON.stringify(r.json), /car pw|1234|acc-1|ref-1/, 'no password, PIN or token goes to the screen');
   const file = path.join(DATA, 'car.json');
   assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'only this user can read the saved sign-in');
+  // and what is in it is locked with this computer's key: the password, PIN and tokens can't be read off the disk
+  const saved = fs.readFileSync(file, 'utf8');
+  assert.deepEqual(Object.keys(JSON.parse(saved)), ['sealed']); assert.match(JSON.parse(saved).sealed, /^v1:/);
+  assert.doesNotMatch(saved, /car pw|acc-1|ref-1|My Kona/);
+  assert.equal(fs.statSync(path.join(DATA, 'secret.key')).mode & 0o777, 0o600);
 });
 
 test('starting the car sends the weather plan, then follows it until it runs', async () => {
@@ -192,11 +197,17 @@ test('a wrong PIN stops before Bluelink locks it', async () => {
   assert.equal(r.json.linked, true); assert.equal(r.json.adding, null);
 });
 
-test('no more than 3 starts an hour', async () => {
-  for (let i = 0; i < 2; i++) {
-    assert.equal((await call('/api/car/start', {})).status, 200);
-    await until(async () => (await call('/api/car')).json.run.state === 'on');
-  }
+test('no more than 3 starts an hour, and none while the car is already running', async () => {
+  assert.equal((await call('/api/car/start', {})).status, 200);
+  await until(async () => (await call('/api/car')).json.run.state === 'on');
+  const asked = hy.started, again = await call('/api/car/start', {});
+  assert.equal(again.status, 409); assert.match(again.json.error, /already running/);
+  assert.equal(hy.started, asked, 'Hyundai isn’t asked to start a running car');
+  assert.equal((await call('/api/car')).json.log.length, 2, 'and it doesn’t use up one of the hour’s starts');
+  await call('/api/car/stop', {});
+  assert.equal((await call('/api/car/start', {})).status, 200);
+  await until(async () => (await call('/api/car')).json.run.state === 'on');
+  await call('/api/car/stop', {});
   const r = await call('/api/car/start', {});
   assert.equal(r.status, 429); assert.match(r.json.error, /3 starts in the last hour/);
   assert.equal((await call('/api/car')).json.log.length, 3);
@@ -215,6 +226,58 @@ test('fuel, doors and locks: read without waking the car, and lock from the scre
   assert.equal(r.json.status.locked, true); assert.equal(r.json.log[0].kind, 'lock');
   assert.ok(hy.locked);
   assert.equal((await call('/api/car/start', {})).status, 429, 'a lock is not a start, and the hour is still full of starts');
+});
+
+test('by voice: lock and turn off really reach the car, unlock and start never do, and an assistant can do none of it', async () => {
+  const sent = p => seen.filter(x => x.p === p).length;
+  hy.locked = false;
+  let r = await call('/api/voice', { text: 'lock the car' });
+  assert.equal(r.json.say, 'Locking the car');
+  assert.ok(hy.locked, 'Hyundai was asked to lock (it used to be said and never done)');
+  r = await until(async () => { const v = await call('/api/car'); return v.json.lock.state === 'done' && v; });
+  assert.deepEqual([r.json.log[0].kind, r.json.log[0].from], ['lock', 'voice']);
+  const stops = sent('rmtstp');
+  r = await call('/api/voice', { text: 'turn the car off' });
+  assert.equal(r.json.say, 'Turning the car off'); assert.equal(sent('rmtstp'), stops + 1);
+  assert.equal((await call('/api/car')).json.run.state, 'stopped');
+  // unlocking is never done by voice, and a start is only ever a question
+  const starts = hy.started;
+  r = await call('/api/voice', { text: 'unlock the car' });
+  assert.match(r.json.say, /can’t unlock the car by voice/); assert.equal(sent('drulck'), 0); assert.ok(hy.locked);
+  r = await call('/api/voice', { text: 'start the car' });
+  assert.deepEqual(r.json.do, { car: 'confirm' }); assert.equal(hy.started, starts);
+  r = await call('/api/voice', { text: 'dont start the car' });
+  assert.ok(!r.json.do || !r.json.do.car, 'a "don’t" is never a start'); assert.equal(hy.started, starts);
+  // an assistant's home_command goes through the same words, and is told no
+  const key = execFileSync('node', [SERVER, 'mcp-key', 'Sherry'], { env, encoding: 'utf8' }).match(/[A-Za-z0-9_-]{30,}/)[0];
+  const tool = async command => (await (await fetch(BASE + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'home_command', arguments: { command } } }) })).json()).result.content[0].text;
+  const locks = sent('drlck');
+  assert.match(await tool('lock the car'), /only be locked or turned off from the home screen or the phone/);
+  assert.match(await tool('turn the car off'), /only be locked or turned off from the home screen or the phone/);
+  assert.match(await tool('start the car'), /only be started from the home screen or the phone/);
+  assert.deepEqual([sent('drlck'), sent('rmtstp'), hy.started], [locks, stops + 1, starts], 'nothing reached the car');
+});
+
+// car.js by itself: Hyundai can't be reached for a moment while Home it waits to hear that the car started
+test('a network blip while waiting isn’t taken as "the car didn’t start"', async () => {
+  const BL = require('../bluelink'), keep = [BL.start, BL.status], was = process.env.CAR_POLL_MS;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'car-blip-'));
+  fs.writeFileSync(path.join(dir, 'car.json'), JSON.stringify({ u1: { car: { id: 'v', name: 'Kona' }, pin: '1234', prefs: {} } }));
+  process.env.CAR_POLL_MS = '5';
+  let asked = 0, last = null;
+  BL.start = async () => 'tx';
+  BL.status = async () => { asked++; if (asked <= 2) throw new BL.BluelinkError('Can’t reach Hyundai right now.', 'net'); return 'done'; };
+  try {
+    const handle = require('../car')({ DATA_DIR: dir, readBody: async () => ({}), send: (res, code, body) => { last = body; }, changed: () => {}, weatherFor: async () => null, settingsOf: () => ({}) });
+    await handle({ method: 'POST' }, {}, 'u1', '/api/car/start', 'POST');
+    await until(async () => { await handle({ method: 'GET', url: '/api/car' }, {}, 'u1', '/api/car', 'GET'); return last.run.state !== 'waiting'; });
+    assert.equal(last.run.state, 'on', 'it kept asking, and heard that the car is running');
+    assert.equal(asked, 3);
+    // a real "no" from Hyundai still ends it
+    BL.status = async () => 'failed';
+    await handle({ method: 'POST' }, {}, 'u1', '/api/car/stop', 'POST');
+  } finally { [BL.start, BL.status] = keep; if (was === undefined) delete process.env.CAR_POLL_MS; else process.env.CAR_POLL_MS = was; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('removing the car forgets the sign-in', async () => {
@@ -241,4 +304,23 @@ test('a cold night makes the warm-up longer, but nothing starts the car by itsel
   // the plan is only a plan: car.js has no clock, schedule or timer that could start the car
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'car.js'), 'utf8');
   assert.ok(!/setInterval|schedule/i.test(src.replace(/\/\/.*$/gm, '')), 'car.js has nothing that runs on a schedule');
+});
+
+test('a car sign-in saved by an older version is locked the first time it loads, and still reads', async () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'car-old-')), file = path.join(dir, 'car.json');
+  fs.writeFileSync(file, JSON.stringify({ u1: { email: 'me@example.com', password: 'plain car pw', pin: '4321', car: { id: 'v', name: 'Kona' }, prefs: {} } }));
+  const make = () => { let got; const handle = require('../car')({ DATA_DIR: dir, readBody: async () => ({}), send: (res, code, body) => { got = body; }, changed: () => {}, weatherFor: async () => ({ ok: false }), settingsOf: () => ({}) });
+    return async () => { await handle({ method: 'GET' }, {}, 'u1', '/api/car', 'GET'); return got; }; };
+  try {
+    const first = await make()();
+    assert.equal(first.linked, true); assert.equal(first.car.name, 'Kona');
+    const saved = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(saved, /plain car pw|4321|me@example\.com|Kona/, 'nothing readable is left in the file');
+    assert.match(JSON.parse(saved).sealed, /^v1:/);
+    const again = await make()();   // a restart reads the locked file back
+    assert.equal(again.linked, true); assert.equal(again.car.name, 'Kona');
+    // with the key gone, the sign-in can't be opened: the car just has to be added again, nothing crashes
+    fs.rmSync(path.join(dir, 'secret.key'));
+    assert.equal((await make()()).linked, false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

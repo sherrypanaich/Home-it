@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.4.0';
+const VERSION = '2.4.1';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -77,6 +77,10 @@ let db = load(DB_FILE, { people: {} }, backups());
 db.people = db.people || {};
 let users = load(USERS_FILE, { users: {}, sessions: {} }, [USERS_FILE + '.bak']);
 users.users = users.users || {}; users.sessions = users.sessions || {};
+// users.json keeps only the sha256 of each sign-in cookie (accounts.js), so a copy of the file can't sign anyone in.
+// A file from before that is changed over once, here, and nobody is signed out.
+const { sessionKey, sessionGet, sessionPut, sessionDrop, migrateSessions } = require('./accounts');
+const sessionsMoved = migrateSessions(users);
 let dbTimer = null, dbDirty = false;
 const flushDb = () => { if (dbTimer) { clearTimeout(dbTimer); dbTimer = null; } if (!dbDirty) return; dbDirty = false; save(DB_FILE, db); };
 const saveDb = () => { dbDirty = true; if (!dbTimer) dbTimer = setTimeout(flushDb, 400); };
@@ -147,14 +151,15 @@ const findUser = who => {
 const unesc = v => { try { return decodeURIComponent(v); } catch { return v; } };   // another app's odd cookie must not break sign-in
 const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=')).filter(p => p[0]).map(([k, ...v]) => [k, unesc(v.join('='))]));
 function sessionOf(req) {
-  const t = req && cookies(req).hi, s = t && users.sessions[t];
+  const s = req && sessionGet(users, cookies(req).hi);
   return s && s.exp > Date.now() && users.users[s.uid] ? s : null;
 }
 const secure = req => req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted;
 const setCookie = (req, res, val, maxAge) => res.setHeader('Set-Cookie', `hi=${val}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure(req) ? '; Secure' : ''}`);
 const newSession = (req, res, uid, days, extra = {}) => {
   const token = crypto.randomBytes(32).toString('hex');
-  users.sessions[token] = { uid, exp: Date.now() + days * 864e5, ...extra }; saveUsers();
+  for (const [k, x] of Object.entries(users.sessions)) if (x.exp < Date.now()) delete users.sessions[k];
+  sessionPut(users, token, { uid, exp: Date.now() + days * 864e5, at: Date.now(), ...extra }); saveUsers();
   setCookie(req, res, token, days * 86400);
 };
 const misses = new Map();
@@ -192,7 +197,19 @@ function fromElsewhere(req, p) {
 // Straight from this computer (the bedroom screen), not passed on by the tunnel or a proxy running on it.
 const FORWARD_HEADERS = ['x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded', 'cf-connecting-ip'];
 const isDirect = req => isLocal(req.socket.remoteAddress) && !FORWARD_HEADERS.some(k => req.headers[k] !== undefined);
-// Sign a person out: their sessions (all, or all but `keep`) and the live streams those sessions opened.
+// The bedroom screen stays signed in with no password and no PIN (on purpose: it's one tap). So what could lock you
+// out, give someone else a way in, or reach the car is done there only while your phone is on the home Wi-Fi
+// (devices.phoneNear): starting or unlocking the car, changing the car's sign-in or whose phone warms the passenger
+// seat, changing which phone counts as yours, and anything about how you sign in (password, email, sign-in code,
+// Google, invite links). Locking and stopping the car, lights, lists and the rest always work.
+async function kioskNeedsPhone(req, p, m, url) {
+  if (m === 'GET') return p === '/auth/google' && url.searchParams.get('mode') === 'link';
+  if (p.startsWith('/api/account/') || p === '/api/invite') return true;
+  if (p === '/api/away/settings') return (await readBody(req)).mac != null;
+  if (p === '/api/car/lock') return (await readBody(req)).on === false;
+  return /^\/api\/car\/(start|link|code-send|code|pick|forget|passenger)$/.test(p);
+}
+// Sign a person out: their sessions (all, or all but `keep`, the sha256 of the cookie to leave) and the live streams those sessions opened.
 // The bedroom screen is signed out too, so a new password really does lock everything; kiosk-link brings it back.
 const listeners = new Map();   // res -> uid
 const streamToken = new Map(); // res -> the session it was opened with
@@ -222,6 +239,8 @@ const SECURITY = {
 };
 function out(res, code, headers, body) {
   const req = res.req, h = { ...SECURITY, ...headers };
+  // Reached over https (the tunnel): the browser keeps to https for this address from now on, for half a year
+  if (req && secure(req)) h['Strict-Transport-Security'] = 'max-age=15552000';
   let buf = Buffer.isBuffer(body) ? body : Buffer.from(body == null ? '' : String(body));
   if (buf.length > 800 && /json|text|javascript|xml|svg|manifest/.test(h['Content-Type'] || '') && /\bgzip\b/.test(req?.headers?.['accept-encoding'] || '')) {
     buf = zlib.gzipSync(buf, { level: 6 }); h['Content-Encoding'] = 'gzip'; h.Vary = 'Accept-Encoding';
@@ -265,6 +284,17 @@ const accounts = require('./accounts')({ appName: 'Home it', envFile: 'home-it.e
   users: () => users, saveUsers, endSessions, docs: () => ({}), saveDb: () => {}, broadcast: () => {}, hashPw, findUser, setCookie, cookies, clientIp, misses,
   noteMiss, tooManyTries, nameFor, readBody, send, file, secure, SESSION_DAYS });
 
+// ---------- the keys Home it keeps: locked with this computer's key (vault.js) ----------
+const vault = require('./vault')(DATA_DIR);
+// The key for a linked app, as it's sent to that app. Kept locked in users.json; one from before that is plain.
+const linkKey = link => { if (!vault.isSealed(link.key)) return String(link.key || ''); try { return vault.open(link.key); } catch { return ''; } };
+// Lock the plain ones (once, when the app starts). True when something changed.
+function sealLinkKeys() {
+  let n = 0;
+  for (const u of Object.values(users.users)) for (const l of Object.values(u.apps || {})) if (l && l.key && !vault.isSealed(l.key)) { l.key = vault.seal(l.key); n++; }
+  return n > 0;
+}
+
 // ---------- money cards: Home it asks Split it and Budget it the way an assistant would (their /mcp address, with a key) ----------
 // Linked per person with `node server.js link-split NAME` / `link-budget NAME`. Asked at most every 5 minutes; the last answer is kept if an app is down.
 // tool: the headline. more: a second question whose answer fills the card's page, shown line by line.
@@ -273,7 +303,7 @@ const APPS = { split: { name: 'Split it', tool: 'get_balances', more: ['recent_e
 const moneyCache = new Map();   // uid:kind -> { at, card }
 async function askApp(link, tool, args = {}) {
   const r = await fetch(link.url.replace(/\/+$/, '') + '/mcp', { method: 'POST', signal: AbortSignal.timeout(8000),
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer ' + link.key },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer ' + linkKey(link) },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }) });
   if (!r.ok) throw new Error('answered ' + r.status);
   const j = await r.json(), out = j.result;
@@ -319,9 +349,12 @@ async function openApp(uid, a, req, { signedOut = false } = {}) {
   // On the bedroom screen (this computer), open the copy on this computer, where the screen's frame can sign in
   const base = local && links.isLoopback(req.headers.host) && links.isLoopback(new URL(local).host) ? local : a.url;
   if (!link || signedOut) return base;
+  // The one-time sign-in address only goes to the app that made it: the linked address, or the one set in
+  // home-it.env. An address typed in Settings that is neither opens the app's own sign-in page instead.
+  if (![local, links.byId(a.id)?.url].filter(Boolean).includes(links.origin(base))) return base;
   try {
     const r = await fetch(local + '/api/handoff', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + link.key }, body: '{}' });
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + linkKey(link) }, body: '{}' });
     const j = r.ok ? await r.json() : null;
     if (j && /^\/handoff\?t=[\w-]+$/.test(j.path || '')) return base + j.path;
   } catch {}
@@ -329,7 +362,7 @@ async function openApp(uid, a, req, { signedOut = false } = {}) {
 }
 
 // ---------- the car (car.js): Bluelink sign-in stays in data/car.json ----------
-const car = require('./car')({ DATA_DIR, readBody, send, changed, weatherFor: set => weatherFor(set), settingsOf: uid => stateOf(uid).settings, macNear: mac => devices.macNear(mac) });
+const car = require('./car')({ DATA_DIR, vault, readBody, send, changed, weatherFor: set => weatherFor(set), settingsOf: uid => stateOf(uid).settings, macNear: mac => devices.macNear(mac) });
 
 // ---------- lights, TV, PS5 and Away mode (lights.js, devices.js) ----------
 const lights = require('./lights')({ DATA_DIR, readBody, send, changed });
@@ -376,7 +409,7 @@ const alarms = require('./alarms')({ DATA_DIR, changed: uid => changed(uid), tic
 } });
 const whenWords = ms => { const d = new Date(ms), t = sayTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), day = H.ymd(d), td = today();
   return t + (day === td ? '' : day === H.addDays(td, 1) ? ' tomorrow' : ' on ' + dayName(d)); };
-const inWords = ms => { const m = Math.round((ms - Date.now()) / 60e3); return m < 60 ? m + ' minute' + (m === 1 ? '' : 's') : Math.floor(m / 60) + ' hour' + (m >= 120 ? 's' : '') + (m % 60 ? ' and ' + (m % 60) + ' minutes' : ''); };
+const inWords = ms => { const m = Math.round((ms - Date.now()) / 60e3), mins = n => n + ' minute' + (n === 1 ? '' : 's'); return m < 60 ? mins(m) : Math.floor(m / 60) + ' hour' + (m >= 120 ? 's' : '') + (m % 60 ? ' and ' + mins(m % 60) : ''); };
 const JOKES = ['Why did the scarecrow win an award? He was outstanding in his field.', 'I told my wifi we needed to talk. Now it won’t connect with me.', 'Why don’t eggs tell jokes? They’d crack each other up.',
   'What do you call a fake noodle? An impasta.', 'Why did the bicycle fall over? It was two tired.', 'I’m reading a book about anti-gravity. It’s impossible to put down.', 'What do you call cheese that isn’t yours? Nacho cheese.',
   'Why can’t a nose be twelve inches long? Then it would be a foot.', 'How does a penguin build its house? Igloos it together.', 'Why did the coffee file a police report? It got mugged.'];
@@ -402,7 +435,8 @@ function voiceCtx(uid) {
   return { rooms: w.rooms, lights: w.lights, lists: H.listKeys(s).map(k => ({ key: k, name: H.listName(s, k) })), scenes: lights.SCENES, music: spotify.words(uid) };
 }
 // Returns { say, do }: say is the sentence for the screen and the voice; do is for the screen (timer, page, car, goodnight).
-async function runVoice(uid, words, free) {
+// o.laptop: the words came from the Home it laptop's own microphone (its listener or its screen), not from an assistant.
+async function runVoice(uid, words, free, o = {}) {
   const c = CMD.parse(words, voiceCtx(uid)), s = stateOf(uid);
   // The always-on listener also sends what it heard without the word list ("free"), for song and artist names it doesn't know.
   if (c.kind === 'music' && (c.act === 'play' || c.act === 'queue') && free) {
@@ -434,7 +468,15 @@ async function runVoice(uid, words, free) {
         alarms.add(uid, 'timer', { inMin: c.min });
       }
       return { say: c.min ? 'Timer for ' + c.min + ' minute' + (c.min > 1 ? 's' : '') : 'Timer off', do: { timer: c.min } };
-    case 'car': return c.act === 'start' ? { say: 'Start the car? Say yes or tap Start.', do: { car: 'confirm' } } : { say: c.act === 'lock' ? 'Locking the car' : c.act === 'unlock' ? 'Unlock it on the Car page, for safety' : 'Turning the car off', do: { car: c.act === 'unlock' ? 'page' : c.act } };
+    case 'car': {
+      // Starting always asks first, and is finished with a finger on a screen. Unlocking is never done by voice.
+      if (c.act === 'start') return { say: 'Start the car? Say yes or tap Start.', do: { car: 'confirm' } };
+      if (c.act === 'unlock') return { say: 'I can’t unlock the car by voice. Use your key or the MyHyundai app' };
+      // Locking and turning the car off are done right here, so "Locking the car" is true the moment it's said.
+      // (They used to be left to the screen, which had stopped doing them: the car stayed unlocked or running.)
+      if (!o.laptop) return { say: '', do: { car: c.act } };   // an assistant: mcp.js says no
+      return { say: await tryIt(async () => { if (c.act === 'lock') { await car.lock(uid, true, 'voice'); return 'Locking the car'; } return car.stop(uid); }) };
+    }
     case 'page': return { say: '', do: { page: c.page } };
     case 'yes': case 'no': case 'cancel':
       if (c.kind === 'cancel' && alarms.isRinging(uid)) { const a = alarms.stop(uid); return { say: a.kind === 'alarm' ? 'Alarm off' : 'Okay', do: { cancel: true } }; }
@@ -519,7 +561,7 @@ async function runVoice(uid, words, free) {
         if (w && w.ok) bits.push(`${w.temp} degrees and ${skyWords(w.code)}, high ${w.hi}${w.rain >= 40 ? ', ' + w.rain + ' percent chance of rain or snow' : ''}`);
         if (v.phase === 'before' || v.phase === 'soon') bits.push('Work at ' + sayTime(v.shift.start) + ', leave by ' + sayTime(H.hhmm(v.leaveM)));
         else if (v.phase === 'working') bits.push('You’re at work until ' + sayTime(H.hhmm(v.endM)));
-        else bits.push('No work today');
+        else bits.push(v.phase === 'done' ? 'Work is done for today' : 'No work today');
         if (v.events.length) bits.push(v.events.map(e => e.t + (e.time ? ' at ' + sayTime(e.time) : '')).join(', '));
         const m = await moneyFor(uid).catch(() => ({}));
         if (!m.hidden) { const b = H.billList(s, m.budget && m.budget.bills, today(), 2).filter(x => !x.paid); if (b.length) bits.push(b.map(x => x.n).join(' and ') + (b.length > 1 ? ' are' : ' is') + ' due soon'); }
@@ -571,7 +613,7 @@ async function listenerHeard(uid, text, free, woke, grammar) {
       w.confirm = 0;
       const r = { heard: CMD.norm(text), say: sure ? 'Okay, tap Start on the screen' : 'Okay, the car stays off', do: sure ? { car: 'go' } : {} };
       if (k === 'yes' && !screensOf(uid)) r.say = 'Open Home it on a screen to start the car';
-      tell(uid, 'voice', r); return { ok: true, ...r, screens: screensOf(uid) };
+      return finish(uid, w, r);   // said in the same voice as every other answer (it used to be left to the screen's robot voice)
     }
   }
   // A question is waiting for its answer ("What time should I set the alarm for?"): no wake word needed
@@ -591,7 +633,7 @@ async function listenerHeard(uid, text, free, woke, grammar) {
       if (f.k === 'remind-what') { phrase = c.kind === 'remind' && !c.need ? p : null; if (!phrase) { w.follow = { k: 'remind-time', t: t.replace(/^(to|that|about)\s+/, ''), until: Date.now() + 15000 }; return finish(uid, w, { heard: t, say: 'When should I remind you?', do: {}, listen: true }); } break; }
       if (f.k === 'suggest') { phrase = p; break; }
     }
-    if (phrase) { w.follow = null; const r = await runVoice(uid, CMD.norm(phrase), free); return finish(uid, w, { heard: said, say: r.say || '', do: r.do || {}, follow: r.follow }); }
+    if (phrase) { w.follow = null; const r = await runVoice(uid, CMD.norm(phrase), free, { laptop: true }); return finish(uid, w, { heard: said, say: r.say || '', do: r.do || {}, follow: r.follow }); }
     if (!CMD.wake(text, set.wake).woke && f.k !== 'suggest' && !f.again) {   // didn't catch the answer: ask once more
       f.again = true; f.until = now + 15000;
       return finish(uid, w, { heard: said, say: f.k === 'alarm' ? 'Sorry, what time? Like 6 30 am.' : f.k === 'timer' ? 'Sorry, how long? Like 10 minutes.' : 'Sorry, when? Like at 5 pm, or in 20 minutes.', do: {}, listen: true });
@@ -614,14 +656,16 @@ async function listenerHeard(uid, text, free, woke, grammar) {
   // The car never starts from a guess: both hearings must say so
   const pc = CMD.parse(words, voiceCtx(uid));
   if (woke && grammar && pc.kind === 'car' && pc.act === 'start' && ![text, grammar].every(t => /\b(car|engine|elantra|hyundai)\b/.test(CMD.norm(t)))) words = '';
-  const r = await runVoice(uid, words, free);
+  const r = await runVoice(uid, words, free, { laptop: true });
   return finish(uid, w, { heard: words, say: r.say || '', do: r.do || {}, follow: r.follow });
 }
 // Says the answer (Piper when it's running), tells the screens, and keeps a question open for its answer.
 async function finish(uid, w, out) {
   const set = stateOf(uid).settings, now = Date.now();
-  if (out.do.car === 'confirm') { w.confirm = now + 12000; out.do = {}; }
-  if (out.do.car && out.do.car !== 'confirm' && !screensOf(uid)) out.say = 'Open Home it on a screen for the car';
+  if (out.do.car === 'confirm') {   // the screens get { car: 'go' } only after the yes
+    if (screensOf(uid)) { w.confirm = now + 12000; out.do = { car: 'confirm' }; }
+    else { out.say = 'Open Home it on a screen to start the car'; out.do = {}; }
+  }
   if (out.follow) { w.follow = Object.assign({}, out.follow, { until: now + 15000 }); out.listen = true; }
   delete out.follow;
   const screens = screensOf(uid);
@@ -639,6 +683,8 @@ async function finish(uid, w, out) {
 
 // ---------- a calendar link (Apple, Google, Outlook): read every 15 minutes, the next 60 days kept ----------
 const ICS = require('./ics');
+const SAFE = require('./safefetch');
+const CAL_PRIVATE = /^(1|yes|true|on)$/i.test((process.env.CAL_PRIVATE || '').trim());
 const calCache = new Map();   // uid -> { url, at, rows, state: 'ok' | 'wait' | 'fail', busy }
 function calFor(uid) {
   const url = stateOf(uid).settings.calUrl; if (!url) return { rows: [], state: '' };
@@ -651,10 +697,11 @@ async function refreshCal(uid, hit) {
   hit.busy = true; hit.at = Date.now();
   const before = JSON.stringify(hit.rows) + hit.state;
   try {
-    const r = await fetch(hit.url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'home-it' } });
+    // A typed link is never followed to this computer or the home network (safefetch.js), unless CAL_PRIVATE=yes says the calendar lives there
+    const r = await SAFE.getText(hit.url, { timeout: 15000, max: 8e6, allowPrivate: CAL_PRIVATE, headers: { 'User-Agent': 'home-it' } });
     if (!r.ok) throw new Error('calendar ' + r.status);
-    const text = await r.text();
-    if (!/BEGIN:VCALENDAR/.test(text) || text.length > 8e6) throw new Error('not a calendar');
+    const text = r.text;
+    if (!/BEGIN:VCALENDAR/.test(text)) throw new Error('not a calendar');
     hit.rows = ICS.read(text, today(), H.addDays(today(), 60)); hit.state = 'ok';
   } catch (e) { hit.state = hit.rows.length ? 'ok' : 'fail'; hit.at = Date.now() - 13 * 60e3; }   // try again in a couple of minutes
   hit.busy = false;
@@ -740,7 +787,8 @@ async function handle(req, res) {
   if (await mcp.handle(req, res)) return;   // AI assistants (mcp.js)
   const ses = sessionOf(req), uid = ses ? ses.uid : null;
   // Tells the updater (and anyone checking on the laptop) that the app is up and can read its data.
-  if (p === '/api/health' && m === 'GET') return send(res, 200, { ok: true, version: VERSION, backup: lastBackup });
+  // The version and backup details are for this computer only: the internet just hears that it's up.
+  if (p === '/api/health' && m === 'GET') return send(res, 200, isDirect(req) ? { ok: true, version: VERSION, backup: lastBackup } : { ok: true });
   if (PUBLIC_FILES.has(p)) return file(res, p.slice(1), null, p === '/sw.js' ? 'no-cache' : 'public, max-age=86400');
   if (p === '/home.js') return file(res, 'home.js', null, 'no-cache', __dirname);
   if (p === '/voice.js') return file(res, 'voice.js', null, 'no-cache');
@@ -762,16 +810,20 @@ async function handle(req, res) {
     return send(res, 200, { ok: true });
   }
   if (p === '/api/logout') {
-    const t = cookies(req).hi; if (t) { delete users.sessions[t]; saveUsers(); }
+    if (sessionDrop(users, cookies(req).hi)) saveUsers();
     setCookie(req, res, '', 0); res.writeHead(302, { Location: '/login' }); return res.end();
   }
   if (p === '/kiosk' && m === 'GET') {
     const k = sha(String(url.searchParams.get('t') || '')), hit = users.kiosk && users.kiosk[k];
+    // It signs a screen in for ten years, so it only works on this computer itself, never through the tunnel
+    if (!isDirect(req)) return send(res, 403, 'Open this link on the Home it computer itself (http://localhost).', 'text/plain; charset=utf-8');
     if (tooManyTries(req) || !hit || hit.exp < Date.now() || !users.users[hit.uid]) { noteMiss(req); return send(res, 404, 'That link has expired or was already used. Make a new one with: node server.js kiosk-link NAME', 'text/plain; charset=utf-8'); }
     delete users.kiosk[k];
     newSession(req, res, hit.uid, KIOSK_DAYS, { kiosk: true });
     res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }); return res.end();
   }
+  // The bedroom screen: what it does only while your phone is home (see kioskNeedsPhone)
+  if (ses && ses.kiosk && await kioskNeedsPhone(req, p, m, url)) { const n = await devices.phoneNear(uid); if (!n.near) return send(res, 403, { error: n.why }); }
   if (await accounts(req, res, url, uid)) return;   // invites, email, Google, password reset (accounts.js)
   if (!uid) {
     if (p.startsWith('/api/')) return send(res, 401, { error: 'signed out' });
@@ -802,10 +854,6 @@ async function handle(req, res) {
     if (ses.kiosk) { const n = await devices.phoneNear(uid); if (!n.near) return send(res, 200, { url: await openApp(uid, a, req, { signedOut: true }), msg: n.why }); }
     return send(res, 200, { url: await openApp(uid, a, req) });
   }
-  // The bedroom screen starts or unlocks the car only while your phone is home (locking and stopping always work)
-  if (ses.kiosk && m === 'POST' && (p === '/api/car/start' || (p === '/api/car/lock' && (await readBody(req, 4000)).on === false))) {
-    const n = await devices.phoneNear(uid); if (!n.near) return send(res, 403, { error: n.why });
-  }
   if (await car(req, res, uid, p, m)) return;   // start the car (car.js)
   if (await lights.handle(req, res, uid, p, m)) return;    // WiZ lights (lights.js)
   if (await devices.handle(req, res, uid, p, m)) return;   // TV, PS5, Away mode (devices.js)
@@ -830,7 +878,7 @@ async function handle(req, res) {
   if (p === '/api/voice' && m === 'POST') {
     const b = await readBody(req), heard = H.text(b.text, 200);
     if (!heard) return send(res, 400, { error: 'I didn’t hear anything.' });
-    const r = await runVoice(uid, heard);
+    const r = await runVoice(uid, heard, undefined, { laptop: true });
     return send(res, 200, { ok: true, heard: CMD.norm(heard), ...r });
   }
   if (p === '/api/voice/say' && m === 'POST') {   // the laptop screen asks for its answer in Piper's voice
@@ -871,7 +919,7 @@ async function handle(req, res) {
   if (p === '/api/assistant/signout' && m === 'POST') return send(res, 200, { ok: true, signedOut: mcp.revoke(uid) });
   if (p === '/api/events' && m === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
-    res.write('retry: 5000\n\n'); listeners.set(res, uid); streamToken.set(res, cookies(req).hi || null);
+    res.write('retry: 5000\n\n'); listeners.set(res, uid); streamToken.set(res, cookies(req).hi ? sessionKey(cookies(req).hi) : null);
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
     req.on('close', () => { clearInterval(ping); listeners.delete(res); streamToken.delete(res); });
     return;
@@ -916,7 +964,7 @@ function localCommand({ cmd, name, password, url, key }) {
   if (link) {
     if (!found) return { text: `No user called ${name}.` };
     const u = found[1], kind = link[2]; u.apps = u.apps || {};
-    if (link[1]) delete u.apps[kind]; else u.apps[kind] = { url: String(url), key: String(key) };
+    if (link[1]) delete u.apps[kind]; else u.apps[kind] = { url: String(url), key: vault.seal(String(key)) };
     for (const k of moneyCache.keys()) if (k.startsWith(found[0] + ':')) moneyCache.delete(k);
     saveUsers(); changed(found[0]);
     return { text: link[1] ? `${APPS[kind].name} is no longer shown on ${u.name}’s screen.` : `${APPS[kind].name} is linked. Its card shows on ${u.name}’s screen within a minute.` };
@@ -969,6 +1017,7 @@ if (require.main === module) {
     if (!Object.keys(users.users).length) console.log('No users yet. Add one with: node server.js add-user YOURNAME');
     if (+process.versions.node.split('.')[0] < 22) console.log(`Heads-up: this is Node ${process.version}. Home it is tested on Node 22 and 24; older ones no longer get security fixes.`);
     claimLock(); process.on('exit', dropLock);
+    try { if (sealLinkKeys() || sessionsMoved) saveUsers(); } catch (e) { console.error('Couldn’t lock the saved keys:', e.message); }
     backup(); setInterval(backup, 6 * 3600e3);
     http.createServer((req, res) => handle(req, res).catch(e => {
       if (!e.status) console.error(e);

@@ -144,7 +144,8 @@ async function status(acct, tx) {
   return signedIn(acct, async tok => {
     let r;
     try { r = await call('rmtsts', { deviceId: acct.deviceId, token: tok.access, vehicleId: acct.car.id, headers: { transactionId: tx, pAuth: await pinAuth(acct, tok) } }); }
-    catch (e) { if (EXPIRED.includes(e.code) || BAD_PIN.includes(e.code)) throw e; return 'failed'; }
+    // not reaching Hyundai ('net', 'shape') says nothing about the car: the caller keeps asking instead of calling it failed
+    catch (e) { if (EXPIRED.includes(e.code) || BAD_PIN.includes(e.code) || e.code === 'net' || e.code === 'shape') throw e; return 'failed'; }
     const t = r.json.result?.transaction || {};
     return t.apiResult === 'C' ? 'done' : t.apiResult === 'P' ? 'waiting' : 'failed';
   });

@@ -1,16 +1,26 @@
 // The car: start Sherry's Hyundai from the screen, with run time and heat picked from the weather (carplan.js).
-// Bluelink sign-in, PIN and tokens live only in data/car.json on this computer (readable by this user only).
+// Bluelink sign-in, PIN and tokens live only in data/car.json on this computer, locked with this computer's key
+// (vault.js) and readable by this user only.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const BL = require('./bluelink');
 const CP = require('./carplan');
 
-module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, settingsOf, macNear = async () => false }) {
+module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, settingsOf, macNear = async () => false, vault = require('./vault')(DATA_DIR) }) {
   const FILE = path.join(DATA_DIR, 'car.json');
-  let all = {};
-  try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
-  const save = () => { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all, null, 1), { mode: 0o600 }); fs.renameSync(tmp, FILE); try { fs.chmodSync(FILE, 0o600); } catch {} };
+  // The file is locked with this computer's key (vault.js): { sealed: "v1:..." }. A file from before that
+  // (plain) is read as it is and locked the first time it loads.
+  let all = {}, plain = false;
+  try {
+    const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    if (raw && vault.isSealed(raw.sealed)) all = JSON.parse(vault.open(raw.sealed));
+    else if (raw && typeof raw === 'object') { all = raw; plain = Object.keys(raw).length > 0; }
+  } catch (e) { if (e.code !== 'ENOENT') console.error('The saved car sign-in couldn’t be opened (' + e.message + '). Add the car again on the Car page.'); }
+  const save = () => { const tmp = FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(Object.keys(all).length ? { sealed: vault.seal(JSON.stringify(all)) } : {}), { mode: 0o600 });
+    fs.renameSync(tmp, FILE); try { fs.chmodSync(FILE, 0o600); } catch {} };
+  if (plain) { try { save(); } catch (e) { console.error('Couldn’t lock car.json:', e.message); } }
   const pending = new Map();   // uid -> { acct, otp, cars } while adding the car (never saved)
   const stats = new Map();     // uid -> { at, data, busy } what the car last told Hyundai
   const locks = new Map();     // uid -> { on, at, state: 'sending' | 'done' | 'failed', msg }
@@ -19,6 +29,7 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
   const POLL = +process.env.CAR_POLL_MS || 10000, GIVE_UP = 3 * 60e3;
   const GAP = process.env.CAR_GAP_MS != null ? +process.env.CAR_GAP_MS : 30e3, PER_HOUR = 3;   // Hyundai allows about 24 commands a day
 
+  const clock = ms => { const d = new Date(ms); return (d.getHours() % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (d.getHours() < 12 ? ' AM' : ' PM'); };
   const mask = e => String(e || '').replace(/^(.).*?(@.*)$/, '$1•••$2');
   const maskPhone = p => p ? '•••' + String(p).slice(-3) : '';
   const blocked = uid => { const t = tries.get(uid); return t && Date.now() - t.at < 15 * 60e3 && t.n >= 4; };
@@ -59,17 +70,56 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
     const t0 = Date.now();
     const tick = async () => {
       if (runs.get(uid) !== run || run.state !== 'waiting') return;
-      let s; try { s = await BL.status(acct, tx); } catch (e) { s = 'failed'; run.why = e.message; }
+      // Can't reach Hyundai for a moment (the Wi-Fi blinked): that says nothing about the car, so keep asking
+      let s; try { s = await BL.status(acct, tx); run.why = ''; } catch (e) { s = e.code === 'net' || e.code === 'shape' ? 'waiting' : 'failed'; run.why = e.message; }
       save();
       if (s === 'done') { run.state = 'on'; run.until = Date.now() + run.plan.minutes * 60e3; run.msg = 'The car is running. It turns itself off after ' + run.plan.minutes + ' minutes.'; }
-      else if (s === 'failed' || Date.now() - t0 > GIVE_UP) { run.state = 'failed'; run.msg = run.why || 'The car didn’t start. Check it is locked, the doors and hood are shut, and it isn’t already running.'; }
+      else if (s === 'failed') { run.state = 'failed'; run.msg = run.why || 'The car didn’t start. Check it is locked, the doors and hood are shut, and it isn’t already running.'; }
+      else if (Date.now() - t0 > GIVE_UP) { run.state = 'failed'; run.msg = run.why ? 'Home it lost touch with Hyundai, so it can’t tell whether the car started. Look outside or in the MyHyundai app.' : 'The car didn’t answer. Check it is locked, the doors and hood are shut, and it isn’t already running.'; }
       else return void setTimeout(tick, POLL);
       changed(uid);
     };
     setTimeout(tick, POLL);
   }
 
-  return async function handle(req, res, uid, p, m) {
+  // Locking, unlocking and turning the car off. The buttons on the screens come through here, and so does the
+  // laptop's voice ("Jar, lock the car"), so a spoken command really reaches the car instead of only being announced.
+  const oops = (msg, status) => Object.assign(new Error(msg), { status });
+  const ready = uid => { const acct = all[uid]; if (!acct?.car) throw oops('Add the car first.', 400); if (!acct.pin) throw oops('Add the car again with the right PIN.', 400); return acct; };
+  const whoFrom = from => from === 'phone' || from === 'voice' ? from : 'big screen';
+  async function lock(uid, on, from) {
+    const acct = ready(uid), l = locks.get(uid);
+    if (l && l.state === 'sending' && Date.now() - l.at < GIVE_UP) throw oops('Already asking the car. Give it a minute.', 409);
+    const hour = (acct.log || []).filter(x => Date.now() - x.at < 3600e3).length;
+    if (hour >= PER_HOUR * 2) throw oops('That’s a lot of car commands this hour. Bluelink allows only a few a day.', 429);
+    const job = { on, at: Date.now(), state: 'sending', msg: on ? 'Locking the car…' : 'Unlocking the car…' };
+    locks.set(uid, job); changed(uid);
+    let tx;
+    try { tx = await BL.lock(acct, on); save(); }
+    catch (e) { if (BL.BAD_PIN.includes(e.code)) { acct.pin = ''; save(); } job.state = 'failed'; job.msg = e.message; changed(uid); throw Object.assign(e, { status: 502 }); }
+    acct.log = [{ at: Date.now(), kind: on ? 'lock' : 'unlock', from: whoFrom(from) }, ...(acct.log || [])].slice(0, 30); save();
+    const t0 = Date.now(), tick = async () => {
+      if (locks.get(uid) !== job) return;
+      let r; try { r = await BL.status(acct, tx); } catch (e) { r = e.code === 'net' || e.code === 'shape' ? 'waiting' : 'failed'; }
+      if (r === 'waiting' && Date.now() - t0 < GIVE_UP) return void setTimeout(tick, POLL);
+      job.state = r === 'done' ? 'done' : 'failed';
+      job.msg = r === 'done' ? (on ? 'The car is locked.' : 'The car is unlocked.') : 'The car didn’t answer. Check it in the MyHyundai app.';
+      const hit = stats.get(uid); if (r === 'done' && hit?.data) hit.data.locked = on;
+      changed(uid);
+    };
+    setTimeout(tick, POLL);
+    return job.msg;
+  }
+  async function stop(uid) {
+    const acct = ready(uid), run = runs.get(uid);
+    try { await BL.stop(acct); save(); }
+    catch (e) { if (BL.BAD_PIN.includes(e.code)) { acct.pin = ''; save(); } throw Object.assign(e, { status: 502 }); }
+    runs.set(uid, { state: 'stopped', at: Date.now(), msg: 'Asked the car to turn off.', plan: run?.plan });
+    changed(uid);
+    return 'Turning the car off';
+  }
+
+  async function handle(req, res, uid, p, m) {
     if (!p.startsWith('/api/car')) return false;
     try {
       if (p === '/api/car' && m === 'GET') return send(res, 200, await view(uid)), true;
@@ -121,7 +171,7 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
       }
       if (p === '/api/car/cancel') { pending.delete(uid); return reply(res, uid, ''), true; }
       if (p === '/api/car/forget') {
-        delete all[uid]; save(); pending.delete(uid); runs.delete(uid); changed(uid);
+        delete all[uid]; save(); pending.delete(uid); runs.delete(uid); locks.delete(uid); stats.delete(uid); changed(uid);
         return reply(res, uid, 'Car removed from Home it'), true;
       }
       if (p === '/api/car/prefs') {
@@ -148,6 +198,7 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
       const run = runs.get(uid);
       if (p === '/api/car/start') {
         if (run && (run.state === 'sending' || run.state === 'waiting') && Date.now() - run.at < GIVE_UP) return fail(res, new Error('Already starting the car. Give it a minute.'), 409), true;
+        if (run && run.state === 'on' && run.until > Date.now()) return fail(res, new Error('The car is already running. It turns itself off at ' + clock(run.until) + '.'), 409), true;
         if (run && run.at && Date.now() - run.at < GAP) return fail(res, new Error('Wait a few seconds before trying again.'), 429), true;
         const hour = (acct.log || []).filter(x => !x.kind && Date.now() - x.at < 3600e3).length;
         if (hour >= PER_HOUR) return fail(res, new Error('That’s ' + PER_HOUR + ' starts in the last hour, the most Home it allows. Bluelink allows only a few a day.'), 429), true;
@@ -173,40 +224,13 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
         changed(uid);
         return reply(res, uid, 'Starting the car: ' + CP.words(plan)), true;
       }
-      if (p === '/api/car/lock') {
-        const on = b.on !== false, l = locks.get(uid);
-        if (l && l.state === 'sending' && Date.now() - l.at < GIVE_UP) return fail(res, new Error('Already asking the car. Give it a minute.'), 409), true;
-        const hour = (acct.log || []).filter(x => Date.now() - x.at < 3600e3).length;
-        if (hour >= PER_HOUR * 2) return fail(res, new Error('That’s a lot of car commands this hour. Bluelink allows only a few a day.'), 429), true;
-        const job = { on, at: Date.now(), state: 'sending', msg: on ? 'Locking the car…' : 'Unlocking the car…' };
-        locks.set(uid, job); changed(uid);
-        let tx;
-        try { tx = await BL.lock(acct, on); save(); }
-        catch (e) { if (BL.BAD_PIN.includes(e.code)) { acct.pin = ''; save(); } job.state = 'failed'; job.msg = e.message; changed(uid); return fail(res, e, 502), true; }
-        acct.log = [{ at: Date.now(), kind: on ? 'lock' : 'unlock', from: b.from === 'phone' ? 'phone' : 'big screen' }, ...(acct.log || [])].slice(0, 30); save();
-        const t0 = Date.now(), tick = async () => {
-          if (locks.get(uid) !== job) return;
-          let r; try { r = await BL.status(acct, tx); } catch { r = 'failed'; }
-          if (r === 'waiting' && Date.now() - t0 < GIVE_UP) return void setTimeout(tick, POLL);
-          job.state = r === 'done' ? 'done' : 'failed';
-          job.msg = r === 'done' ? (on ? 'The car is locked.' : 'The car is unlocked.') : 'The car didn’t answer. Check it in the MyHyundai app.';
-          const hit = stats.get(uid); if (r === 'done' && hit?.data) hit.data.locked = on;
-          changed(uid);
-        };
-        setTimeout(tick, POLL);
-        return reply(res, uid, job.msg), true;
-      }
-      if (p === '/api/car/stop') {
-        try { await BL.stop(acct); save(); }
-        catch (e) { if (BL.BAD_PIN.includes(e.code)) { acct.pin = ''; save(); } return fail(res, e, 502), true; }
-        runs.set(uid, { state: 'stopped', at: Date.now(), msg: 'Asked the car to turn off.', plan: run?.plan });
-        changed(uid);
-        return reply(res, uid, 'Turning the car off'), true;
-      }
+      if (p === '/api/car/lock') return reply(res, uid, await lock(uid, b.on !== false, b.from)), true;
+      if (p === '/api/car/stop') return reply(res, uid, await stop(uid)), true;
       return send(res, 404, { error: 'not found' }), true;
     } catch (e) {
       console.error('car:', p, 'failed:', e.code || '-', e.message);   // the step and Hyundai's answer, never the sign-in
-      return fail(res, e, e instanceof BL.BluelinkError ? 502 : 400), true;
+      return fail(res, e, e.status || (e instanceof BL.BluelinkError ? 502 : 400)), true;
     }
-  };
+  }
+  return Object.assign(handle, { lock, stop });
 };
