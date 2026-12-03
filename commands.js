@@ -4,8 +4,8 @@
 //   wake(text, word)     -> { woke, rest }   did the sentence start with the wake word?
 //   parse(text, ctx)     -> { kind, ... }    ctx: { rooms: [], lights: [{ mac, name }], lists: [{ key, name }], scenes: { id: name } }
 //
-// kinds: lights, sleep, todo, timer, alarm, remind, snooze, music, wakeword, goodnight, company, car, page, ask, fun, yes, no, cancel, help, unknown
-(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.CMD = make(); })(this, function () {
+// kinds: multi (several at once), clarify (asks which one), vague ("turn it off"), lights, sleep, todo, timer, alarm, remind, snooze, music, wakeword, goodnight, company, car, page, ask, fun, yes, no, cancel, help, unknown
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./intents')); else root.CMD = make(root.INTENTS); })(this, function (INTENTS) {
   'use strict';
 
   // The wake words Home it listens for. Offline speech hears "oye" a few different ways.
@@ -36,8 +36,13 @@
       if (ONES[w[i]] != null && !(w[i] === 'one' && /^(of|more|light|lamp)$/.test(w[i + 1] || ''))) { out.push(String(ONES[w[i]])); continue; }
       out.push(w[i]);
     }
-    return out.join(' ');
+    return fix(out.join(' '));
   }
+  // Words speech recognisers often get wrong for Home it ("tenon light" is "turn on light").
+  const FIXES = [[/\bten ?on\b/g, 'turn on'], [/\bturnoff\b/g, 'turn off'], [/\bturn of\b/g, 'turn off'], [/\bturned (on|off)\b/g, 'turn $1'],
+    [/\b(?:p ?s ?5|ps ?five|p s five|play ?station ?5|play ?station five)\b/g, 'ps5'], [/\bplay station\b/g, 'playstation'], [/\bt ?v\b/g, 'tv'],
+    [/\balarm clock\b/g, 'alarm'], [/\blights? bulbs?\b/g, 'lights'], [/\ban? alarms\b/g, 'alarms'], [/\b(\d{1,2}) (\d{2}) ?(a|p) ?m\b/g, '$1 $2 $3m'], [/\bo clock\b/g, 'oclock']];
+  function fix(s) { for (const [re, to] of FIXES) s = s.replace(re, to); return s.replace(/\s+/g, ' ').trim(); }
 
   function wake(text, word) {
     const s = norm(text), list = (WAKES[word] || WAKES.jar).slice().sort((a, b) => b.length - a.length);
@@ -201,7 +206,7 @@
     ctx = ctx || {};
     const s = norm(text);
     if (!s) return { kind: 'unknown', heard: '' };
-    const out = o => Object.assign({ heard: s }, o);
+    const out = o => Object.defineProperties(Object.assign({ heard: s }, o), { score: { value: o.score }, intent: { value: o.intent } });
 
     if (has(s, /^(cancel|stop|never ?mind|forget it|nothing|no thanks|shut up|quiet)$/)) return out({ kind: 'cancel' });
     if (has(s, /^(yes|yeah|yep|yup|sure|ok|okay|do it|go|go ahead|confirm|start it|yes please)( please)?$/)) return out({ kind: 'yes' });
@@ -212,6 +217,10 @@
     // the wake word itself: "change the wake word to jar"
     let wm = /\b(?:wake ?word|wake up word|call you|name you)\b.*\b(jar|jarvis|oye|computer|hey home)$/.exec(s);
     if (wm) return out({ kind: 'wakeword', word: wm[1] });
+
+    // Home it's sentence templates first (intents.js): the most specific sentence wins, and a tie asks which one
+    const hit = intentOf(s, ctx);
+    if (hit) return out(hit);
 
     // a ringing alarm or timer: "stop" ends it (handled where it rings), "snooze" gives 9 more minutes
     if (has(s, /^(snooze|snooze (it|the alarm|alarm)|(5|five|9|nine|10|ten) more minutes)$/)) return out({ kind: 'snooze' });
@@ -358,6 +367,34 @@
     return out({ kind: 'unknown' });
   }
 
+  function intentOf(s, ctx) {
+    if (!INTENTS) return null;
+    const m = INTENTS.match(s, ctx, K);
+    if (m.length) {
+      const top = m[0], other = m.find(x => x.score === top.score && topic(x.cmd) !== topic(top.cmd));
+      if (other) return Object.defineProperty({ kind: 'clarify', options: [top.cmd, other.cmd] }, 'score', { value: top.score });
+      return Object.defineProperties(Object.assign({}, top.cmd), { score: { value: top.score }, intent: { value: top.id } });   // hidden: only for choosing between hearings
+    }
+    // "turn off the lights and the tv": each part on its own, the first verb carried over
+    if (/ (and|then|and then|and also) /.test(s)) {
+      const parts = s.split(/ (?:and then|and also|and|then) /), verb = (/^(turn on|turn off|switch on|switch off|shut off|turn|switch|start|stop|pause|open|cancel|play)\b/.exec(parts[0]) || [''])[0];
+      const cmds = [];
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i].replace(/^also /, '');
+        const c = INTENTS.match(p, ctx, K)[0] || (i && verb ? INTENTS.match(verb + ' ' + p, ctx, K)[0] : null);
+        if (!c || c.cmd.kind === 'clarify' || c.cmd.kind === 'vague') return null;
+        cmds.push(c.cmd);
+      }
+      if (cmds.length > 1) return Object.defineProperty({ kind: 'multi', parts: cmds }, 'score', { value: parts.length + 1 });
+    }
+    return null;
+  }
+  // What a command is about, for "did you mean the alarms or the lights?"
+  const TOPICS = { alarm: 'the alarms', lights: 'the lights', sleep: 'the lights', tv: 'the TV', ps5: 'the PS5', music: 'the music', timer: 'the timer', remind: 'the reminders', alloff: 'everything',
+    car: 'the car', todo: 'your list', snooze: 'the alarm', goodnight: 'goodnight', away: 'away mode' };
+  function topic(c) { return c.kind === 'ask' ? 'ask:' + c.what : TOPICS[c.kind] || c.kind; }
+  function topicName(c) { return c.kind === 'ask' ? ({ alarms: 'your alarms', weather: 'the weather', bills: 'your bills', reminders: 'your reminders', inbox: 'your inbox', time: 'the time' }[c.what] || 'that') : TOPICS[c.kind] || c.kind; }
+
   // What "help" says, and what the voice settings show as examples.
   const EXAMPLES = ['Lights off', 'Play some music', 'Wake me up at 6 30', 'What’s the weather tomorrow', 'Remind me in 20 minutes to check the oven', 'What bills are due',
     'Bedroom lights 30 percent', 'Make the lights blue', 'Movie mode', 'Lights off in 20 minutes', 'Play my chill playlist on the TV', 'Next song', 'Turn the music up', 'What’s playing',
@@ -395,8 +432,10 @@
     for (const r of (ctx && ctx.rooms) || []) extra.push(...norm(r).split(' '));
     for (const l of (ctx && ctx.lists) || []) extra.push(...norm(l.name).split(' '));
     for (const n of (ctx && ctx.music) || []) extra.push(...norm(n).split(' '));   // playlist and artist names from Spotify
-    return [...new Set(base.concat(extra).filter(w => w && !/^\d+$/.test(w)))];
+    const NOT_IN_VOSK = new Set(['jaar', 'jarr', 'jarvas', 'oclock', 'oyea', 'oyeh']);   // the speech model doesn't know these, and says so every time
+    return [...new Set(base.concat(extra).filter(w => w && !/^\d+$/.test(w) && !NOT_IN_VOSK.has(w)))];
   }
 
-  return { norm, wake, parse, vocab, closest, WAKES, WAKE_NAMES, EXAMPLES, COLORS, PAGES };
+  const K = { norm, clockIn, SCENE_WORDS, WHITES, COLORS, TV_APPS };
+  return { norm, wake, parse, vocab, closest, topicName, clockIn, WAKES, WAKE_NAMES, EXAMPLES, COLORS, PAGES };
 });
