@@ -1,5 +1,21 @@
 # What's new in Home it
 
+## v2.5.0 · Draft
+
+**What's waiting in Split it and Budget it now shows on your Inbox.** One place to see what needs you, wherever it lives.
+
+### New
+- **Waiting in your other apps.** When Split it and Budget it are linked, the Inbox has a new section with what they say needs you: money a housemate says they sent that you haven't confirmed, a bill whose amount needs typing in, a chore that's your turn, charges you moved over from Budget it that are waiting to be split (once Split it has its To split list), new bank charges to check, a budget that's gone over, and Budget it's alerts. Each has an Open button that takes you to the app, already signed in. Nothing to tick: an item leaves by itself once it's done in the app.
+- **Counted in "needs you".** They're part of the number on the Inbox tab and on Today, and when there's room on Today they show under Needs you with an arrow instead of a tick.
+- **One money answer for your assistant.** A new `money_today` tool gives Muse or Claude your safe-to-spend, who owes whom, bills due in the next two weeks and what's waiting in both apps, in one answer. `whats_due` lists what's waiting too. Both only read; changing anything is still done through Split it's or Budget it's own connector.
+
+### Improved
+- **Private when you want it.** Company mode hides all of this along with the rest of your money, and Hide amounts turns the figures in these lines into dots.
+- **Works with the Split it you have now.** The current Split it answers in sentences, and Home it reads those. A newer Split it sends the same list as numbers, which Home it uses when it's there.
+
+### Fixed
+- **A long Inbox scrolls.** With more than about six things on the Inbox, the rows on the bedroom screen were squeezed into the card and ran into each other. The list scrolls now.
+
 ## v2.4.0 · December 3, 2026
 
 **Know what's answering, save your own scenes, and a warmer car after a cold night.** Plus the small things that were off on the bedroom screen and the phone.

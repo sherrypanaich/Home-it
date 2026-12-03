@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.4.0';
+const VERSION = '2.5.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -293,6 +293,9 @@ async function moneyFor(uid) {
       // Budget it's bills and subscriptions, for the Inbox page and the "Rent due Friday" line on Home
       if (kind === 'budget') try { const b = await askApp(link, 'list_bills'); card.bills = H.parseBills(b.text, b.data); } catch {}
       try { card.more = { title, lines: (await askApp(link, tool, args)).text.split('\n').map(l => l.replace(/^[-•]\s*/, '').trim()).filter(Boolean).slice(0, 8).map(l => l.slice(0, 140)) }; } catch {}
+      // What's waiting on you in that app (a payment to confirm, a bill amount, your chore, new charges), for the Inbox.
+      // An older app without that question just leaves the list empty.
+      try { const n = await askApp(link, 'what_needs_me'); card.needs = H.appNeeds(kind, n.text, n.data, today()); } catch { card.needs = []; }
       moneyCache.set(key, { at: Date.now(), card }); res[kind] = card;
     } catch (e) { res[kind] = hit ? { ...hit.card, stale: true } : { ok: false }; }
   }));

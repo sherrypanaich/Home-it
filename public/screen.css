@@ -65,6 +65,10 @@ html, body { background: var(--surface-000); }
 body { min-height: 100vh; transition: background-color var(--time-base) var(--ease-out); }
 button.hi-voice { cursor: pointer; text-align: left; }
 .hi-check.is-late .hi-check__meta { color: var(--alert-ink); }
+/* A row from Split it or Budget it: an arrow instead of a tick, because a tap opens that app */
+.hi-check--go .hi-check__box { border-color: var(--line); color: var(--ink-muted); }
+.hi-check--go .hi-check__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg__appcap { margin-top: var(--space-5); }
 .hi-agenda.is-done .hi-agenda__title { color: var(--ink-muted); text-decoration: line-through; }
 .hi-scrim { position: fixed; inset: 0; z-index: 40; }
 .hi-sheet { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
@@ -175,6 +179,8 @@ html.is-offline [data-light], html.is-offline [data-tv], html.is-offline [data-p
 .pg__meters { display: grid; gap: var(--space-4); padding-top: var(--space-2); }
 .pg__iconhead { display: flex; align-items: center; gap: var(--space-3); }
 .pg__scroll { overflow-y: auto; }
+/* a long list scrolls; without this its rows were squeezed into the column's height and ran into each other */
+.pg__scroll > * { flex-shrink: 0; }
 .pg__nkeys { display: flex; gap: var(--space-2); margin-left: auto; flex: none; }
 .pg__wrap { min-height: 0; display: grid; }
 .pg__date { margin-top: var(--space-2); }

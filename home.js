@@ -316,6 +316,48 @@
     return { ...b, line: b.n + (b.a != null ? ' ' + cents(b.a) : '') + ' ' + when };
   }
 
+  // ---------- what needs you in Split it and Budget it ----------
+  // Their own "what needs me" answers, sent along by the server and never saved here: they clear themselves once the
+  // thing is done in the app. Each row: { app: 'split' | 'budget', kind, t: the line to show, note }.
+  // Newer apps send the list as data. Split it before 2.5 only sent sentences, which are read line by line.
+  //   Split it:  { payments: [{ from, amount, date, group }], bills: [{ title, date, group }], chores: [{ title, due, group }] }
+  //   Budget it: { newCharges: 3, budgets: [{ name, state: 'over' | 'near', left }], alerts: [{ kind, title }] }
+  function appNeeds(kind, textIn, data, today) {
+    const out = [], num = v => typeof v === 'number' && isFinite(v), list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, 20) : [];
+    const day = d => !okDate(d) ? '' : d === today ? 'today' : d === addDays(today, 1) ? 'tomorrow' : fmtDate(d);
+    const add = (k, t, ...notes) => { t = text(t, 80); if (t) out.push({ app: kind, kind: k, t, note: notes.map(n => text(n, 60)).filter(Boolean).join(' · ') }); };
+    const pay = (from, amount, date, group) => add('pay', 'Confirm ' + (amount ? amount + ' ' : 'money ') + 'from ' + (text(from, 30) || 'someone'), okDate(date) ? 'They say they paid you ' + day(date) : 'They say they paid you', group);
+    const bill = (title, date, group) => add('bill', 'Type in the ' + (text(title, 40) || 'bill') + ' amount', okDate(date) ? 'The bill for ' + fmtDate(date) : '', group);
+    const chore = (title, due, group) => add('chore', text(title, 60) || 'Chore', 'Your turn' + (okDate(due) ? (due < today ? ', was due ' + fmtDate(due) : ', due ' + day(due)) : ''), group);
+    if (kind === 'split') {
+      if (data && [data.payments, data.bills, data.chores].some(Array.isArray)) {
+        // charges moved over from Budget it to divide later: one row, however many there are
+        const ts = list(data.toSplit);
+        if (ts.length === 1) add('tosplit', 'Split ' + (text(ts[0].title, 40) || 'a charge'), num(ts[0].amount) ? cents(ts[0].amount) : '', 'Waiting in To split');
+        else if (ts.length) add('tosplit', 'Split ' + ts.length + ' charges', 'Waiting in To split');
+        for (const p of list(data.payments)) pay(p.from, num(p.amount) ? cents(p.amount) : '', p.date, p.group);
+        for (const b of list(data.bills)) bill(b.title, b.date, b.group);
+        for (const c of list(data.chores)) chore(c.title, c.due, c.group);
+      } else {
+        const unq = v => { try { return String(JSON.parse(v)); } catch { return String(v || '').replace(/^"|"$/g, ''); } };
+        for (const l of String(textIn || '').split('\n').slice(0, 60)) {
+          let m;
+          if ((m = /^Confirm: (.+?) says they paid you (\$[\d,]+(?:\.\d+)?) on (\d{4}-\d\d-\d\d)(?: \[("(?:[^"\\]|\\.)*")\])?\./.exec(l))) pay(m[1], m[2], m[3], m[4] ? unq(m[4]) : '');
+          else if ((m = /^Bill amount needed: ("(?:[^"\\]|\\.)*") for (\d{4}-\d\d-\d\d) \[("(?:[^"\\]|\\.)*")\]/.exec(l))) bill(unq(m[1]), m[2], unq(m[3]));
+          else if ((m = /^Chore: ("(?:[^"\\]|\\.)*") is your turn, due (\d{4}-\d\d-\d\d) \[("(?:[^"\\]|\\.)*")\]/.exec(l))) chore(unq(m[1]), m[2], unq(m[3]));
+        }
+      }
+    }
+    if (kind === 'budget' && data && typeof data === 'object') {
+      const n = num(data.newCharges) ? Math.round(data.newCharges) : 0;
+      if (n > 0) add('charges', 'Check ' + n + ' new charge' + (n === 1 ? '' : 's'), 'From your bank');
+      for (const b of list(data.budgets)) if (b.state === 'over' && text(b.name)) add('over', text(b.name, 40) + ' is over budget', num(b.left) && b.left < 0 ? 'By ' + cents(Math.round(-b.left * 100) / 100) : '');
+      for (const a of list(data.alerts)) add('alert', (a.kind === 'big' ? 'Big charge: ' : '') + text(a.title, 70));
+    }
+    return out.slice(0, 12);
+  }
+  const APP_NAMES = { split: 'Split it', budget: 'Budget it' };
+
   // ---------- changes ----------
   class Bad extends Error { constructor(m) { super(m); this.status = 400; } }
   const bad = m => { throw new Bad(m); };
@@ -578,6 +620,6 @@
     return out;
   }
 
-  return { lightGroups, KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
+  return { lightGroups, KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, appNeeds, APP_NAMES, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
     shiftMins, shiftsOn, week, months, nextShift, KEEP_DAYS, normalize, dayView, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
 });
