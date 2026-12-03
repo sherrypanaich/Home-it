@@ -94,7 +94,10 @@
     return V.dark ? 'night' : 'day';
   }
   function sleeping(){
-    if (MODE !== 'display' || ui.sheet) return false;
+    if (MODE !== 'display') return false;
+    // A sheet keeps the screen up while it's in use: an alarm ringing, a timer counting, or a touch in the last two minutes.
+    // (Before, any sheet left open kept the bright screen on all night.)
+    if (ui.sheet && (ui.sheet === 'ring' || (ui.sheet === 'timer' && TM && (TM.paused != null || Date.now() - TM.end < 5 * 60e3)) || Date.now() - ui.idleAt < 2 * 60e3)) return false;
     if (Date.now() < ui.peek) return false;
     return Date.now() < ui.goodnight || V.night;
   }
@@ -293,7 +296,7 @@
       + '<section class="door__now"><p class="hi-caption">' + esc(dayCaption()) + '</p><p class="door__clock">' + c[0] + '<small>' + c[1] + '</small></p><h1 class="door__hello">' + esc(hello()) + '</h1>'
       + (pills.length ? '<div class="door__pills">' + pills.join('') + '</div>' : '') + (showWx ? dayArc() : '')
       + (w && showWx ? '<div class="door__weather pg__tap" role="button" tabindex="0" data-page="weather" aria-label="Weather, tap for more">' + reading('Outside', deg(w.temp), s[1] + ', feels ' + deg(w.feels)) + reading('Today', deg(w.hi) + '<span class="hi-reading__unit">/ ' + deg(w.lo) + '</span>', w.rain != null ? w.rain + '% chance of rain' : '') + '</div>' : '<div class="door__weather"></div>')
-      + '<div class="door__voice">' + voiceHint(CAR && CAR.linked ? 'start the car' : lights().length ? 'lights off' : 'set a timer for ten minutes') + '</div></section>'
+      + '<div class="door__voice">' + voiceHint(lights().length ? 'lights off' : 'set a timer for ten minutes') + '</div></section>'
       + '<section class="hi-card door__day">' + (showAg ? '<div class="door__head"><p class="hi-caption">Today</p>' + headLink('week', rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked', 'Week') + '</div>'
       + '<div class="door__list">' + (rows.length ? shownRows.map(agendaRow).join('') + (more > 0 ? '<p class="door__more">' + more + ' more later</p>' : '') : '<p class="door__quiet">No shift and no plans today.</p>') + '</div>' : '')
       + (need.length ? '<div class="door__head"><p class="hi-caption">Needs you</p>' + headLink('inbox', need.length > needShown.length ? needShown.length + ' of ' + need.length : String(need.length), 'Inbox') + '</div><div class="door__list">' + needShown.map(inboxRow).join('') + '</div>' : '')
@@ -598,7 +601,7 @@
     var hours = hs.length ? '<div class="hi-hours">' + hs.map(function(h, i){ var k = sky(h.code, true), hr = +h.t.slice(0, 2);
       return '<div class="hi-hour' + (i === 0 ? ' is-now' : '') + '"><span class="hi-hour__t">' + (i === 0 ? 'Now' : (hr % 12 || 12) + (i === 1 || hr === 0 || hr === 12 ? (hr < 12 ? ' AM' : ' PM') : '')) + '</span>' + ico(k[0]) + '<span class="hi-hour__deg">' + deg(h.temp) + '</span><span class="hi-hour__wet">' + (h.rain >= 20 ? h.rain + '%' : '&nbsp;') + '</span></div>'; }).join('') + '</div>' : '<p class="pg__quiet">No hour by hour forecast right now.</p>';
     var days = (WX.days || []).slice(0, 6).map(function(d){ var k = sky(d.code, true); return moneyRow(k[0], '', H.DAYS_LONG[H.dow(d.date)], k[1] + (d.rain >= 30 ? ' · ' + d.rain + '% chance' : ''), deg(d.hi) + ' / ' + deg(d.lo)); }).join('');
-    var right = '<div class="hi-page__col">' + card('Next 12 hours', cap(snow ? 'Chance of snow' : 'Chance of rain'), hours) + card('Next days', '', days, '', 'wd') + '</div>';
+    var right = '<div class="hi-page__col">' + card('Next 12 hours', cap(snow ? 'Chance of snow' : 'Chance of rain'), hours, 'pg__keep') + card('Next days', '', days, '', 'wd') + '</div>';
     return pageFrame('Weather', esc(WX.city || S.settings.city || '') + (WX.stale ? ' · showing the last forecast' : ''), btn('quiet', 'Change city', 'data-act="set" data-v="general"', 'map-pin'), cols('340px 1fr', left + right));
   }
 
@@ -621,7 +624,7 @@
     var sub = esc([c.year, c.name || c.model].filter(Boolean).join(' ')) + (t ? ' · checked ' + esc(agoText(t.at)) : ui.carAsk ? ' · asking the car…' : '');
     var now1 = t ? '<div class="pg__fuel">' + reading('Fuel', t.fuel != null ? t.fuel + '<span class="hi-reading__unit">%</span>' : '–', t.range != null ? 'About ' + t.range + ' km' : '')
         + (t.fuel != null ? meter('Tank', t.fuel + '%', t.fuel, probs.indexOf('Fuel is low') >= 0 ? 'alert' : '') : '') + '</div>'
-        + ready(t.locked !== false, t.locked === false ? 'Unlocked' : 'Locked', l && l.state !== 'done' ? l.msg : t.locked === false ? 'Lock it before bed' : '', '', t.locked === false ? btn('primary', 'Lock', 'data-act="carlock" data-v="1"' + (lockBusy ? ' disabled' : ''), 'lock-key', true) : '')
+        + ready(t.locked !== false, t.locked === false ? 'Unlocked' : t.locked == null ? 'Locks' : 'Locked', l && l.state !== 'done' ? l.msg : t.locked === false ? 'Lock it before bed' : t.locked == null ? 'The car hasn’t said. Lock it to be sure.' : '', t.locked == null ? 'is-waiting' : '', t.locked === false ? btn('primary', 'Lock', 'data-act="carlock" data-v="1"' + (lockBusy ? ' disabled' : ''), 'lock-key', true) : '')
         + ready(!t.doorsOpen && !t.trunkOpen && !t.hoodOpen, 'Doors, trunk and hood', t.doorsOpen || t.trunkOpen || t.hoodOpen ? probs.filter(function(p){ return /open/.test(p); }).join(', ') : 'All closed')
         + ready(!t.tires, t.tires ? 'Check the tire pressure' : 'Tires', t.tires ? 'One or more tires are low' : 'Pressure is fine')
         + (t.washer ? ready(false, 'Washer fluid is low', 'Top it up soon') : '')
@@ -809,11 +812,11 @@
   }
 
   // ---------- alarms and reminders (kept by the laptop, they ring with the screen dark) ----------
-  function whenText(ms){ var d = new Date(ms), t = H.fmtTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), td = H.ymd(new Date()), day = H.ymd(d);
+  function ringWhen(ms){ var d = new Date(ms), t = H.fmtTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), td = H.ymd(new Date()), day = H.ymd(d);
     return t + (day === td ? ' today' : day === H.addDays(td, 1) ? ' tomorrow' : ' ' + d.toLocaleDateString('en-CA', { weekday: 'long' })); }
   function setAlarms(){
     var A = (ALARMS || []).filter(function(a){ return a.kind !== 'timer'; });
-    var list = A.length ? A.map(function(a){ return moneyRow(a.kind === 'alarm' ? 'alarm' : 'bell-ringing', '', a.kind === 'alarm' ? 'Alarm, ' + whenText(a.at) : a.t, a.kind === 'alarm' ? (a.music ? 'With music' : 'Rings on this screen, or the laptop says it') : 'Reminder, ' + whenText(a.at), '')
+    var list = A.length ? A.map(function(a){ return moneyRow(a.kind === 'alarm' ? 'alarm' : 'bell-ringing', '', a.kind === 'alarm' ? 'Alarm, ' + ringWhen(a.at) : a.t, a.kind === 'alarm' ? (a.music ? 'With music' : 'Rings on this screen, or the laptop says it') : 'Reminder, ' + ringWhen(a.at), '')
       .replace('</div></div>', '</div>' + iconBtn('trash', 'Remove', 'data-act="aldel" data-v="' + esc(a.id) + '"', true) + '</div>'); }).join('') : '<p class="pg__quiet">No alarms or reminders. Say “' + esc(wakeWord()) + ', wake me up at 6:30” or “remind me in 20 minutes to check the oven”.</p>';
     var form = '<form class="set__form" data-act-form="aladd"><label class="hi-field"><span class="hi-field__label">Alarm at</span><input class="hi-field__input hi-field__input--time pg__time" type="time" data-f="alat" value="' + esc(fv('alat', '07:00')) + '"></label>'
       + (MUSIC && MUSIC.linked ? setting('With music', 'Plays Spotify too', swHtml(fv('almu', false), 'With music', 'data-act="f" data-k="almu" data-v="' + !fv('almu', false) + '"')) : '')
@@ -829,8 +832,6 @@
     if (window.Voice && d.first) Voice.say('', d.say);
     if (!ringBeep) ringBeep = setInterval(beep, 2500); beep();
   }
-  function beep(){ try { var c = new (window.AudioContext || window.webkitAudioContext)(), t = c.currentTime, g = c.createGain(); g.connect(c.destination); g.gain.value = .12;
-    [0, .18, .36].forEach(function(o){ var s = c.createOscillator(); s.frequency.value = 880; s.connect(g); s.start(t + o); s.stop(t + o + .12); }); setTimeout(function(){ c.close(); }, 900); } catch(e){} }
   function ringSheet(){
     var d = ui.ring || {};
     return '<div class="hi-scrim"></div><div class="hi-sheet mu__ring" role="alertdialog" aria-modal="true" aria-label="' + esc(d.say || 'Ringing') + '"><span class="hi-disc hi-disc--alert">' + ico(d.kind === 'alarm' ? 'alarm' : 'bell-ringing') + '</span>'
@@ -1047,6 +1048,7 @@
     view();
     if (ui.page && !PAGEFN[ui.page]) ui.page = null;
     var asleep = sleeping(), idle = !asleep && idleNow();
+    if (asleep) ui.sheet = null;   // a sheet nobody touched for a while closes when the night clock comes up
     root.setAttribute('data-theme', asleep ? 'sleep' : themeFor());
     // remember focus, caret and scroll positions, so a redraw never takes away what the person is doing
     var a = document.activeElement, fk = a && a.dataset && a.tagName === 'INPUT' ? (a.dataset.f ? '[data-f="' + a.dataset.f + '"]' : a.dataset.setting ? '[data-setting="' + a.dataset.setting + '"]' : a.name ? '[name="' + a.name + '"]' : null) : null, sel = null;
@@ -1057,6 +1059,7 @@
     else html = pg ? pg() : ui.screen === 'room' ? pRoom() : ui.screen === 'money' ? pMoney() : ui.screen === 'more' ? pMore() : pToday();
     stage.innerHTML = html;
     var sh = document.getElementById('sheet'), want = asleep || idle ? '' : sheetHtml(), was = sh.hidden ? '' : sh.dataset.k;
+    if (!want && ui.sheet && !asleep && !idle) ui.sheet = null;   // what the sheet was about is gone (a to-do ticked from the phone, a light forgotten)
     sh.innerHTML = want; sh.hidden = !want; sh.dataset.k = want ? ui.sheet : '';
     if (fk){ var el = document.querySelector(fk); if (el){ el.focus(); try { if (sel && sel[0] != null) el.setSelectionRange(sel[0], sel[1]); } catch(e){} } }
     else if (want && was !== ui.sheet && (ui.sheet === 'todo' || ui.sheet === 'newlist') && !(MODE === 'display' && !ui.osk && matchMedia('(pointer: coarse)').matches)){ var f1 = sh.querySelector('input'); if (f1) f1.focus(); }
@@ -1210,6 +1213,16 @@
     var to = H.mins(S.settings.nightTo || '07:00'), m = nowM(), wait = ((to - m) + 1440) % 1440 || 1440;
     ui.goodnight = Date.now() + Math.min(wait, 720) * 60e3; ui.peek = 0; store.set('goodnight', String(ui.goodnight)); render();
   }
+  // "Jar, start the car": the voice brings up the Start button, and after a clear "yes" gets it ready ("Tap again to start").
+  // It never presses it: the car starts only with a finger on the screen.
+  function carVoice(yes){
+    if (!CAR || !CAR.linked) return;
+    if (MODE === 'display') ui.peek = Math.max(ui.peek, Date.now() + 60e3);   // wake the night clock so Start can be seen
+    ui.sheet = null;
+    if (ui.page !== 'car' && !(MODE === 'display' && !ui.page && ui.screen === 'today' && document.querySelector('#stage [data-car="start"]'))) openPage('car');
+    if (yes){ ui.carArm = Date.now(); setTimeout(render, 5100); }
+    render();
+  }
   function carTap(act){
     if (act === 'stop') return busy('car', function(){ return api('api/car/stop', {}).then(function(j){ toast(j.msg); loadCar(); }); });
     var since = Date.now() - ui.carArm;
@@ -1302,6 +1315,7 @@
     }
   });
   document.addEventListener('keydown', function(e){
+    ui.idleAt = Date.now();   // typing counts as using the screen
     if (e.key === 'Escape' && ui.sheet){ ui.sheet = null; render(); return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.getAttribute && e.target.getAttribute('role') === 'button' && e.target.tagName !== 'BUTTON'){ e.preventDefault(); e.target.click(); return; }
     if (e.key === 'Enter' && e.target.dataset && e.target.dataset.f && !e.target.form){ var b = e.target.closest('.hi-sheet, .pg__form'); var go1 = b && b.querySelector('.hi-btn--primary[data-act]'); if (go1){ e.preventDefault(); go1.click(); } }
@@ -1323,7 +1337,7 @@
     var mq = /[?&]music=([^&#]*)/.exec(location.search);
     if (mq){ try { history.replaceState(null, '', location.pathname + '#settings'); } catch(e){} ui.set = 'music'; store.set('set', 'music'); setTimeout(function(){ toast(decodeURIComponent(mq[1].replace(/\+/g, ' '))); openPage('settings'); }, 600); }
     if (window.Voice) Voice.init({ api: api, toast: toast, esc: esc, demo: DEMO, phone: MODE === 'phone', settings: function(){ return S ? S.settings : {}; }, kiosk: function(){ return !!(ME && ME.kiosk); }, laptop: function(){ return DEMO || !!(ME && ME.laptop); },
-      run: function(d){ if (d.goodnight) sleepNow(); if (d.page && ['today', 'room', 'money'].indexOf(d.page) >= 0) go(d.page); else if (d.page === 'lights' || d.page === 'devices') go('room'); else if (d.page && PAGEFN[d.page]) openPage(d.page); if (d.car === 'go' || d.car === 'confirm') carTap('start'); loadLights(); loadDevices(); },
+      run: function(d){ if (d.goodnight) sleepNow(); if (d.page && ['today', 'room', 'money'].indexOf(d.page) >= 0) go(d.page); else if (d.page === 'lights' || d.page === 'devices') go('room'); else if (d.page && PAGEFN[d.page]) openPage(d.page); if (d.car === 'confirm' || d.car === 'go') carVoice(d.car === 'go'); loadLights(); loadDevices(); },
       demoRun: function(){ return { say: 'Voice works on the laptop' }; } });
     if (DEMO){ loadMusic(); loadAlarms(); window.HI_DEMO_START({ take: function(j){ take(j); }, set: function(k, v){ if (k === 'WX') WX = v; if (k === 'MONEY') MONEY = v; if (k === 'LIGHTS') LIGHTS = v; if (k === 'DEV') DEV = v; if (k === 'CAR') CAR = v; render(); } }); }
     else {

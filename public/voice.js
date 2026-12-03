@@ -68,8 +68,8 @@
     if (confirm && Date.now() < confirm.until){   // waiting for "yes": no wake word needed
       var said = C.wake(t, set.wake).rest, k = C.parse(said).kind;
       // a clear yes only for the car: never "okay" or "go"
-      if (k === 'yes' && /\b(yes|start it)\b/.test(said)){ var f = confirm.yes; confirm = null; bubble(t, 'Okay'); speak('Okay'); f(); return; }
-      if (k === 'no' || k === 'cancel'){ confirm = null; bubble(t, 'Okay, not doing it'); speak('Okay'); return; }
+      if (k === 'yes' && /\b(yes|start it)\b/.test(said)){ var f = confirm.yes; confirm = null; bubble(t, 'Okay, tap Start on the screen'); speak('Okay, tap Start on the screen'); f(); return; }
+      if (k === 'no' || k === 'cancel'){ confirm = null; bubble(t, 'Okay, the car stays off'); speak('Okay, the car stays off'); return; }
     }
     if (direct){ var w0 = C.wake(t, set.wake); if (w0.woke && w0.rest) t = w0.rest; }
     if (!direct){

@@ -175,6 +175,10 @@ html.is-offline [data-light], html.is-offline [data-tv], html.is-offline [data-p
 .pg__meters { display: grid; gap: var(--space-4); padding-top: var(--space-2); }
 .pg__iconhead { display: flex; align-items: center; gap: var(--space-3); }
 .pg__scroll { overflow-y: auto; }
+/* a column that scrolls keeps each thing at its own height (they used to be squeezed until their words were cut off) */
+.pg__scroll > * { flex-shrink: 0; }
+/* a card whose whole content must show (the hour-by-hour strip): its neighbour scrolls instead */
+.pg__keep { flex: none; }
 .pg__nkeys { display: flex; gap: var(--space-2); margin-left: auto; flex: none; }
 .pg__wrap { min-height: 0; display: grid; }
 .pg__date { margin-top: var(--space-2); }
@@ -285,7 +289,9 @@ html[data-mode="display"] .pg__pick .hi-pick { flex: none; min-height: 46px; pad
 .pg__apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .pg__lsheet { max-height: 92vh; overflow-y: auto; }
 [data-scroll="ib"] > .pg__add { margin-bottom: var(--space-4); }
-.pg__lsheet .hi-sheet__keys { position: sticky; bottom: 0; background: inherit; padding-top: var(--space-3); }
+/* Done stays at the bottom of the sheet and covers what scrolls under it, right down to the sheet's edge */
+.pg__lsheet .hi-sheet__keys { position: sticky; bottom: calc(var(--space-5) * -1); margin-bottom: calc(var(--space-5) * -1); padding: var(--space-3) 0 var(--space-5); background: inherit; grid-template-columns: 1fr; z-index: 1; }
+@media (max-width: 520px) { .pg__lsheet .hi-sheet__keys { --pad: max(var(--space-5), env(safe-area-inset-bottom)); bottom: calc(var(--pad) * -1); margin-bottom: calc(var(--pad) * -1); padding-bottom: var(--pad); } }
 
 /* more tabs: Inbox, Week and Car sit next to Today, Room and Money */
 .hi-nav__item { position: relative; }

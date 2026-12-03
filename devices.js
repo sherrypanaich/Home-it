@@ -100,6 +100,8 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
   async function goAway(uid, why) {
     const me = mine(uid), a = me.away, did = [];
     a.state = 'away'; a.since = Date.now(); a.why = why;
+    // Said or pressed while the phone is still here: stay away until the phone has left, instead of "coming home" a minute later
+    a.hold = why !== 'phone';
     if (lights && lights.has(uid)) { try { await lights.apply(uid, 'all', { on: false }); did.push('lights off'); a.lightsWereOff = true; } catch {} }
     if (me.tv) { try { if (await TV.power(me.tv.ip) === 'on') { keep(uid, await TV.turnOff(me.tv)); did.push('TV off'); } } catch {} }
     note(a, (why === 'phone' ? 'You left. ' : 'Away. ') + (did.length ? did.join(', ') : 'Nothing was on')); save(); changed(uid);
@@ -107,7 +109,7 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
   }
   async function comeHome(uid, why) {
     const me = mine(uid), a = me.away; if (a.state === 'home') return 'You’re home';
-    a.state = 'home'; a.since = Date.now(); let lit = false;
+    a.state = 'home'; a.since = Date.now(); a.hold = false; let lit = false;
     if (why === 'phone' && a.welcome && a.lightsWereOff && await isDark(uid) && lights && lights.has(uid)) { try { await lights.apply(uid, 'all', { on: true, dimming: 60, temp: 2700 }); lit = true; } catch {} }
     a.lightsWereOff = false;
     note(a, 'Home' + (lit ? '. Lights on' : '')); save(); changed(uid);
@@ -137,17 +139,34 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
       });
     });
   }
-  // Is this Wi-Fi address (any phone, not only the owner's) on the home Wi-Fi right now? One fresh look.
-  // The car asks, to warm the passenger seat only when that person is home.
+  // Is this Wi-Fi address answering on the home Wi-Fi right now? A fresh look that waits for a real answer.
+  // After the knock, the laptop asks each address "are you there?". An address it remembers from earlier shows as
+  // DELAY, then PROBE, while it is still asking, and only turns REACHABLE when the device answers (FAILED when it
+  // doesn't, about 8 seconds later). DELAY and PROBE used to count as "here", so a phone that had left an hour ago
+  // still passed. Now only an answer counts: this waits until the laptop has one, yes or no.
+  const SURE = new Set(['REACHABLE', 'PERMANENT']), ASKING = new Set(['DELAY', 'PROBE', 'INCOMPLETE']);
+  const NEAR_MAX = +process.env.NEAR_MAX_MS || (NB ? 400 : 9000), NEAR_QUIET = process.env.NEAR_QUIET_MS != null ? +process.env.NEAR_QUIET_MS : (NB ? 0 : 3500), NEAR_STEP = +process.env.NEAR_STEP_MS || (NB ? 20 : 500);
+  async function answering(mac) {
+    await knock();
+    for (const t0 = Date.now();;) {
+      const mine = (await readNeigh()).filter(x => x.mac === mac);
+      if (mine.some(x => SURE.has(x.state))) return true;
+      const waited = Date.now() - t0;
+      // nothing still being asked (and a new address has had time to answer): it isn't here
+      if (waited >= NEAR_MAX || (waited >= NEAR_QUIET && !mine.some(x => ASKING.has(x.state)))) return false;
+      await new Promise(r => setTimeout(r, NEAR_STEP));
+    }
+  }
+  // Any phone, not only the owner's. The car asks, to warm the passenger seat only when that person is home.
   async function macNear(mac) {
     mac = String(mac || '').toLowerCase(); if (!mac) return false;
-    try {
-      await knock(); if (!NB) await new Promise(r => setTimeout(r, +process.env.NEAR_SETTLE_MS || 3000));
-      return (await readNeigh()).some(x => x.mac === mac && HERE.has(x.state));
-    } catch { return false; }
+    try { return await answering(mac); } catch { return false; }
   }
 
+  // Away mode's own minute-by-minute look is gentler: a phone that is asleep can be slow to answer, and one slow answer
+  // shouldn't count as leaving. So "still being asked" counts as here for Away mode, but never for the car or the money apps.
   const HERE = new Set(['REACHABLE', 'DELAY', 'PROBE', 'PERMANENT']);
+  const GONE_MS = process.env.AWAY_GONE_MS != null ? +process.env.AWAY_GONE_MS : 3 * 60e3;   // not seen this long = out of the house
   let watching = false;
   async function watch() {
     if (watching) return; watching = true;
@@ -158,7 +177,9 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
       const nb = await readNeigh();
       for (const [uid, me] of want) {
         const a = me.away, here = nb.some(x => x.mac === a.mac && HERE.has(x.state));
-        if (here) { a.seen = Date.now(); if (a.state === 'away') await comeHome(uid, 'phone'); }
+        if (nb.some(x => x.mac === a.mac && SURE.has(x.state))) a.sure = Date.now();   // it really answered: what the car check goes by
+        if (here) { a.seen = Date.now(); if (a.state === 'away' && !a.hold) await comeHome(uid, 'phone'); }
+        else if (a.hold && Date.now() - a.seen > GONE_MS) a.hold = false;   // the phone has left; when it's back, so are you
         else if (a.state === 'home' && a.seen && Date.now() - a.seen > a.after * 60e3 && Date.now() - a.since > a.after * 60e3) await goAway(uid, 'phone');
       }
       save();
@@ -168,15 +189,15 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
 
   // Is the person's phone on the home Wi-Fi right now? The bedroom screen asks before it unlocks or starts the car,
   // or opens a money app signed in, so a screen left on can't be used while you're out.
-  // Seen by the Away mode watcher in the last 3 minutes counts; otherwise one fresh look (a few seconds).
+  // The phone really answering the Away mode watcher in the last 3 minutes counts; otherwise one fresh look
+  // (a second or two when the phone answers at once, up to about 9 when the laptop has to ask around).
   // No phone saved yet counts as not nearby: set it once in Away mode ("This is my phone").
   async function phoneNear(uid) {
     const a = mine(uid).away;
     if (!a.mac) return { near: false, why: 'Save your phone in Away mode first (open Home it on your phone and tap This is my phone).' };
-    if (a.auto && a.seen && Date.now() - a.seen < 3 * 60e3) return { near: true };
-    await knock(); if (!NB) await new Promise(r => setTimeout(r, +process.env.NEAR_SETTLE_MS || 3000));
-    const here = (await readNeigh()).some(x => x.mac === a.mac && HERE.has(x.state));
-    if (here) { a.seen = Date.now(); save(); return { near: true }; }
+    if (a.auto && a.sure && Date.now() - a.sure < 3 * 60e3) return { near: true };
+    let here = false; try { here = await answering(a.mac); } catch {}
+    if (here) { a.seen = a.sure = Date.now(); save(); return { near: true }; }
     return { near: false, why: `Your phone (${a.phone || 'phone'}) isn’t on the home Wi-Fi right now. Wake it up and try again.` };
   }
 
@@ -205,7 +226,7 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
         if (b.mac != null) {
           const mac = String(b.mac).trim().toLowerCase().replace(/-/g, ':');
           if (mac && !/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) bad('A Wi-Fi address looks like 3a:1f:9c:22:7b:e0.');
-          a.mac = mac; a.phone = mac ? String(b.phone || 'your phone').slice(0, 30) : ''; a.seen = mac ? Date.now() : 0;
+          a.mac = mac; a.phone = mac ? String(b.phone || 'your phone').slice(0, 30) : ''; a.seen = mac ? Date.now() : 0; a.sure = 0;
           if (mac && b.auto == null) a.auto = true;
         }
         save(); return reply(a.auto && a.mac ? 'Away mode on: watching for ' + a.phone : 'Saved'), true;
@@ -216,7 +237,7 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
         if (req.headers['x-forwarded-for'] || /^127\./.test(ip) || ip === '::1') bad('Open Home it on your phone while it’s on the home Wi-Fi, then tap this again. Or type the phone’s Wi-Fi address.');
         const hit = (await readNeigh()).find(x => x.ip === ip);
         if (!hit) bad('Couldn’t see this phone on the network. Type its Wi-Fi address instead.');
-        const a = me.away; a.mac = hit.mac; a.phone = String(b.phone || 'your phone').slice(0, 30); a.seen = Date.now(); a.auto = true;
+        const a = me.away; a.mac = hit.mac; a.phone = String(b.phone || 'your phone').slice(0, 30); a.seen = a.sure = Date.now(); a.auto = true;
         save(); return reply('Away mode on: watching for ' + a.phone), true;
       }
     } catch (e) { return send(res, e.status || 502, { error: e.message }), true; }

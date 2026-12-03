@@ -409,7 +409,7 @@ const alarms = require('./alarms')({ DATA_DIR, changed: uid => changed(uid), tic
 } });
 const whenWords = ms => { const d = new Date(ms), t = sayTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), day = H.ymd(d), td = today();
   return t + (day === td ? '' : day === H.addDays(td, 1) ? ' tomorrow' : ' on ' + dayName(d)); };
-const inWords = ms => { const m = Math.round((ms - Date.now()) / 60e3); return m < 60 ? m + ' minute' + (m === 1 ? '' : 's') : Math.floor(m / 60) + ' hour' + (m >= 120 ? 's' : '') + (m % 60 ? ' and ' + (m % 60) + ' minutes' : ''); };
+const inWords = ms => { const m = Math.round((ms - Date.now()) / 60e3), mins = n => n + ' minute' + (n === 1 ? '' : 's'); return m < 60 ? mins(m) : Math.floor(m / 60) + ' hour' + (m >= 120 ? 's' : '') + (m % 60 ? ' and ' + mins(m % 60) : ''); };
 const JOKES = ['Why did the scarecrow win an award? He was outstanding in his field.', 'I told my wifi we needed to talk. Now it won’t connect with me.', 'Why don’t eggs tell jokes? They’d crack each other up.',
   'What do you call a fake noodle? An impasta.', 'Why did the bicycle fall over? It was two tired.', 'I’m reading a book about anti-gravity. It’s impossible to put down.', 'What do you call cheese that isn’t yours? Nacho cheese.',
   'Why can’t a nose be twelve inches long? Then it would be a foot.', 'How does a penguin build its house? Igloos it together.', 'Why did the coffee file a police report? It got mugged.'];
@@ -435,7 +435,8 @@ function voiceCtx(uid) {
   return { rooms: w.rooms, lights: w.lights, lists: H.listKeys(s).map(k => ({ key: k, name: H.listName(s, k) })), scenes: lights.SCENES, music: spotify.words(uid) };
 }
 // Returns { say, do }: say is the sentence for the screen and the voice; do is for the screen (timer, page, car, goodnight).
-async function runVoice(uid, words, free) {
+// o.laptop: the words came from the Home it laptop's own microphone (its listener or its screen), not from an assistant.
+async function runVoice(uid, words, free, o = {}) {
   const c = CMD.parse(words, voiceCtx(uid)), s = stateOf(uid);
   // The always-on listener also sends what it heard without the word list ("free"), for song and artist names it doesn't know.
   if (c.kind === 'music' && (c.act === 'play' || c.act === 'queue') && free) {
@@ -467,7 +468,15 @@ async function runVoice(uid, words, free) {
         alarms.add(uid, 'timer', { inMin: c.min });
       }
       return { say: c.min ? 'Timer for ' + c.min + ' minute' + (c.min > 1 ? 's' : '') : 'Timer off', do: { timer: c.min } };
-    case 'car': return c.act === 'start' ? { say: 'Start the car? Say yes or tap Start.', do: { car: 'confirm' } } : { say: c.act === 'lock' ? 'Locking the car' : c.act === 'unlock' ? 'Unlock it on the Car page, for safety' : 'Turning the car off', do: { car: c.act === 'unlock' ? 'page' : c.act } };
+    case 'car': {
+      // Starting always asks first, and is finished with a finger on a screen. Unlocking is never done by voice.
+      if (c.act === 'start') return { say: 'Start the car? Say yes or tap Start.', do: { car: 'confirm' } };
+      if (c.act === 'unlock') return { say: 'I can’t unlock the car by voice. Use your key or the MyHyundai app' };
+      // Locking and turning the car off are done right here, so "Locking the car" is true the moment it's said.
+      // (They used to be left to the screen, which had stopped doing them: the car stayed unlocked or running.)
+      if (!o.laptop) return { say: '', do: { car: c.act } };   // an assistant: mcp.js says no
+      return { say: await tryIt(async () => { if (c.act === 'lock') { await car.lock(uid, true, 'voice'); return 'Locking the car'; } return car.stop(uid); }) };
+    }
     case 'page': return { say: '', do: { page: c.page } };
     case 'yes': case 'no': case 'cancel':
       if (c.kind === 'cancel' && alarms.isRinging(uid)) { const a = alarms.stop(uid); return { say: a.kind === 'alarm' ? 'Alarm off' : 'Okay', do: { cancel: true } }; }
@@ -552,7 +561,7 @@ async function runVoice(uid, words, free) {
         if (w && w.ok) bits.push(`${w.temp} degrees and ${skyWords(w.code)}, high ${w.hi}${w.rain >= 40 ? ', ' + w.rain + ' percent chance of rain or snow' : ''}`);
         if (v.phase === 'before' || v.phase === 'soon') bits.push('Work at ' + sayTime(v.shift.start) + ', leave by ' + sayTime(H.hhmm(v.leaveM)));
         else if (v.phase === 'working') bits.push('You’re at work until ' + sayTime(H.hhmm(v.endM)));
-        else bits.push('No work today');
+        else bits.push(v.phase === 'done' ? 'Work is done for today' : 'No work today');
         if (v.events.length) bits.push(v.events.map(e => e.t + (e.time ? ' at ' + sayTime(e.time) : '')).join(', '));
         const m = await moneyFor(uid).catch(() => ({}));
         if (!m.hidden) { const b = H.billList(s, m.budget && m.budget.bills, today(), 2).filter(x => !x.paid); if (b.length) bits.push(b.map(x => x.n).join(' and ') + (b.length > 1 ? ' are' : ' is') + ' due soon'); }
@@ -604,7 +613,7 @@ async function listenerHeard(uid, text, free, woke, grammar) {
       w.confirm = 0;
       const r = { heard: CMD.norm(text), say: sure ? 'Okay, tap Start on the screen' : 'Okay, the car stays off', do: sure ? { car: 'go' } : {} };
       if (k === 'yes' && !screensOf(uid)) r.say = 'Open Home it on a screen to start the car';
-      tell(uid, 'voice', r); return { ok: true, ...r, screens: screensOf(uid) };
+      return finish(uid, w, r);   // said in the same voice as every other answer (it used to be left to the screen's robot voice)
     }
   }
   // A question is waiting for its answer ("What time should I set the alarm for?"): no wake word needed
@@ -624,7 +633,7 @@ async function listenerHeard(uid, text, free, woke, grammar) {
       if (f.k === 'remind-what') { phrase = c.kind === 'remind' && !c.need ? p : null; if (!phrase) { w.follow = { k: 'remind-time', t: t.replace(/^(to|that|about)\s+/, ''), until: Date.now() + 15000 }; return finish(uid, w, { heard: t, say: 'When should I remind you?', do: {}, listen: true }); } break; }
       if (f.k === 'suggest') { phrase = p; break; }
     }
-    if (phrase) { w.follow = null; const r = await runVoice(uid, CMD.norm(phrase), free); return finish(uid, w, { heard: said, say: r.say || '', do: r.do || {}, follow: r.follow }); }
+    if (phrase) { w.follow = null; const r = await runVoice(uid, CMD.norm(phrase), free, { laptop: true }); return finish(uid, w, { heard: said, say: r.say || '', do: r.do || {}, follow: r.follow }); }
     if (!CMD.wake(text, set.wake).woke && f.k !== 'suggest' && !f.again) {   // didn't catch the answer: ask once more
       f.again = true; f.until = now + 15000;
       return finish(uid, w, { heard: said, say: f.k === 'alarm' ? 'Sorry, what time? Like 6 30 am.' : f.k === 'timer' ? 'Sorry, how long? Like 10 minutes.' : 'Sorry, when? Like at 5 pm, or in 20 minutes.', do: {}, listen: true });
@@ -647,14 +656,16 @@ async function listenerHeard(uid, text, free, woke, grammar) {
   // The car never starts from a guess: both hearings must say so
   const pc = CMD.parse(words, voiceCtx(uid));
   if (woke && grammar && pc.kind === 'car' && pc.act === 'start' && ![text, grammar].every(t => /\b(car|engine|elantra|hyundai)\b/.test(CMD.norm(t)))) words = '';
-  const r = await runVoice(uid, words, free);
+  const r = await runVoice(uid, words, free, { laptop: true });
   return finish(uid, w, { heard: words, say: r.say || '', do: r.do || {}, follow: r.follow });
 }
 // Says the answer (Piper when it's running), tells the screens, and keeps a question open for its answer.
 async function finish(uid, w, out) {
   const set = stateOf(uid).settings, now = Date.now();
-  if (out.do.car === 'confirm') { w.confirm = now + 12000; out.do = {}; }
-  if (out.do.car && out.do.car !== 'confirm' && !screensOf(uid)) out.say = 'Open Home it on a screen for the car';
+  if (out.do.car === 'confirm') {   // the screens get { car: 'go' } only after the yes
+    if (screensOf(uid)) { w.confirm = now + 12000; out.do = { car: 'confirm' }; }
+    else { out.say = 'Open Home it on a screen to start the car'; out.do = {}; }
+  }
   if (out.follow) { w.follow = Object.assign({}, out.follow, { until: now + 15000 }); out.listen = true; }
   delete out.follow;
   const screens = screensOf(uid);
@@ -867,7 +878,7 @@ async function handle(req, res) {
   if (p === '/api/voice' && m === 'POST') {
     const b = await readBody(req), heard = H.text(b.text, 200);
     if (!heard) return send(res, 400, { error: 'I didn’t hear anything.' });
-    const r = await runVoice(uid, heard);
+    const r = await runVoice(uid, heard, undefined, { laptop: true });
     return send(res, 200, { ok: true, heard: CMD.norm(heard), ...r });
   }
   if (p === '/api/voice/say' && m === 'POST') {   // the laptop screen asks for its answer in Piper's voice
