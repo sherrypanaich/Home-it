@@ -20,6 +20,9 @@
 - **More**: quick links to every page, hide amounts, Company, Settings, and a link to the classic screen.
 - Kinder loading and offline notices, and every remove asks for a second tap.
 
+### Removed
+- **The Luffy and Hancock guides** and their art, everywhere: the classic screens, the phone, and the sign-in and join pages.
+
 ### Security
 - Other websites can't make a signed-in browser change anything in Home it.
 - One address can't fill the list of connected assistants.

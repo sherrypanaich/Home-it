@@ -36,7 +36,7 @@ test('nothing is shown without signing in', async () => {
   assert.equal(home.status, 302); assert.equal(home.headers.get('location'), '/login');
   assert.equal((await call('/login', null, { anon: true })).status, 200);
   assert.equal((await call('/home.js', null, { anon: true })).status, 200);
-  assert.equal((await call('/art/luffy-happy.webp', null, { anon: true })).status, 200);
+  assert.equal((await call('/art/luffy-happy.webp', null, { anon: true })).status, 302);   // the old character art is gone
   assert.equal((await call('/../server.js', null, { anon: true })).status, 302);
 });
 

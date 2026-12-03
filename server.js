@@ -473,7 +473,6 @@ async function handle(req, res) {
   // Tells the updater (and anyone checking on the laptop) that the app is up and can read its data.
   if (p === '/api/health' && m === 'GET') return send(res, 200, { ok: true, version: VERSION, backup: lastBackup });
   if (PUBLIC_FILES.has(p)) return file(res, p.slice(1), null, p === '/sw.js' ? 'no-cache' : 'public, max-age=86400');
-  if (/^\/art\/[a-z0-9-]+\.(webp|png)$/.test(p)) return file(res, p.slice(1), null, 'public, max-age=604800');
   if (p === '/home.js') return file(res, 'home.js', null, 'no-cache', __dirname);
   if (p === '/carplan.js') return file(res, 'carplan.js', null, 'no-cache', __dirname);
   if (p === '/car-ui.js') return file(res, 'car-ui.js', null, 'no-cache');

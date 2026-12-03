@@ -11,7 +11,6 @@ It is one small Node.js app with no dependencies. Your data stays on your own co
 - **To-do lists**: Today, Later and Shopping, with things that repeat daily or weekly.
 - **Weather** for your town (Open-Meteo, no key needed).
 - **Follows the clock**: light by day, dark after sunset, fully dark at night, a big clock when left alone.
-- **Guides**: Luffy or Hancock comment on your day.
 - **Full screen**: opens as an app on the laptop at startup. It can also be opened from a phone if you choose to share it.
 
 The Split it and Budget it cards show live numbers once you link those apps (both are optional):
@@ -134,7 +133,7 @@ It needs the laptop to be reachable at an https address (see the phone screen ab
 
 ## Settings
 
-Most things are in the app under Settings: which cards show, the guide, colours, travel time to work, hourly pay, night hours, the idle clock and your town.
+Most things are in the app under Settings: which cards show, colours, travel time to work, hourly pay, night hours, the idle clock and your town.
 
 Optional server settings go in `home-it.env` (copy `home-it.env.example`): the port, your time zone, and the same sign-in extras as Split it (email links through Resend, Google sign-in).
 
@@ -163,4 +162,4 @@ node --test test/*.test.js
 
 ## Licence
 
-MIT. The guide art in `public/art` is included with permission.
+MIT.

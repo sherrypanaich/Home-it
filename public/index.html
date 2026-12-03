@@ -108,7 +108,6 @@ svg.ic{width:1.25em;height:1.25em;flex:none;stroke:currentColor;fill:none;stroke
 .tl li.now::after{content:"NEXT";margin-left:auto;font-size:.68rem;font-weight:800;background:var(--hl);color:#14112A;border-radius:6px;padding:1px 6px;align-self:center}
 .tom{margin-top:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:800;width:62%}
 .tom .pill{background:rgba(255,255,255,.16);color:var(--panel-ink);border-color:rgba(255,255,255,.65)}
-/* the guide stands inside the panel */
 .fig{position:absolute;right:14px;bottom:0;width:186px;display:flex;flex-direction:column;align-items:center;gap:0;pointer-events:none}
 .fig button{all:unset;cursor:pointer;pointer-events:auto;display:block;line-height:0;border-radius:12px}
 .fig img{height:218px;width:auto;display:block;filter:drop-shadow(4px 4px 0 rgba(20,17,42,.55))}
@@ -910,7 +909,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
       <div class="l" id="iline"></div>
       <div class="otmr" id="itmr" hidden><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6"/></svg><span></span></div>
       <div class="iwx" id="iwx" hidden></div>
-      <img id="iimg" alt="">
     </div>
 
     <div class="backdrop" id="backdrop" hidden data-close aria-label="Back to the home screen"></div>
@@ -920,8 +918,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
       <div class="setg" data-g="main">
         <div class="row"><span class="name">Colours</span>
           <div class="seg" id="lookpick" role="group" aria-label="Colours"><button data-v="auto">Follows the time of day</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
-        <div class="row"><span class="name">Your guide</span>
-          <div class="seg" id="guidepick" role="group" aria-label="Guide"><button data-v="luffy">Luffy</button><button data-v="hancock">Hancock</button></div></div>
         <div class="row"><div><div class="name">Keyboard on the screen</div><div class="st">Shows keys to tap when you touch a typing box</div></div><button class="sw" id="kbsw" aria-pressed="false" aria-label="Keyboard on the screen"></button></div>
         <div class="row"><div><div class="name">Getting to work takes</div><div class="st">Used to tell you when to leave</div></div><select id="set-travel" aria-label="How long it takes to get to work"></select></div>
         <div class="row"><form id="rateform"><label>What you earn an hour ($), to estimate your pay<input class="kb" id="set-rate" type="text" inputmode="decimal" maxlength="7" placeholder="17.50" autocomplete="off"></label><button class="btn">Save</button></form></div>
@@ -1212,9 +1208,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     if (ibs.open) strip += '<button data-goinbox class="' + (ibs.late || ibs.hi ? 'late' : '') + '"><svg viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg>' + ibs.open + ' need' + (ibs.open === 1 ? 's' : '') + ' you' + (ibs.late ? ' · ' + ibs.late + ' late' : '') + '</button>';
     if (ibs.bill && !V.company) strip += '<button data-goinbox class="bill"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>' + esc(ibs.bill.line) + '</button>';
     if (strip && v.phase !== 'soon'){ strip = '<div class="ibstrip">' + strip + '</div>'; h = h.indexOf('<ul class="tl">') >= 0 ? h.replace('<ul class="tl">', strip + '<ul class="tl">') : h + strip; }
-    var g = H.guide(S, v), name = g.who === 'luffy' ? 'Luffy' : 'Hancock';
-    el.innerHTML = h + '<div class="tadd"><button class="btn sm evbtn" id="tdbtn">+ To-do</button><button class="btn sm evbtn" id="evbtn">+ Event</button></div>'
-      + '<div class="fig"><div class="bubble">' + esc(g.line).replace(/(\d+ to-dos?)/, '<span style="white-space:nowrap">$1</span>') + '</div><button id="figbtn" aria-label="Switch guide"><img src="art/' + g.who + '-' + g.mood + '.webp" alt="' + name + ', ' + g.mood + '"></button></div>';
+    el.innerHTML = h + '<div class="tadd"><button class="btn sm evbtn" id="tdbtn">+ To-do</button><button class="btn sm evbtn" id="evbtn">+ Event</button></div>';
   }
 
   // ---------- to-dos ----------
@@ -1754,8 +1748,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     var s = S.settings, h = '';
     settingsTab();
     CARDS.forEach(function(c){ h += '<div class="row"><span class="name">' + c[1] + '</span><button class="sw" data-toggle="' + c[0] + '" aria-pressed="' + (s.hide.indexOf(c[0]) < 0) + '" aria-label="Show ' + c[1] + '"></button></div>'; });
-    $('toggles').innerHTML = h;
-    pick($('guidepick'), s.guide); pick($('lookpick'), s.look);
+    $('toggles').innerHTML = h; pick($('lookpick'), s.look);
     $('set-travel').innerHTML = opts([0,5,10,15,20,25,30,35,40,45,50,60,75,90,120].map(function(n){ return [n, n + ' min']; }), s.travel);
     $('set-nightFrom').innerHTML = opts(times(30), s.nightFrom); $('set-nightTo').innerHTML = opts(times(30), s.nightTo);
     $('set-idle').innerHTML = opts([[0,'Never'],[5,'After 5 min'],[10,'After 10 min'],[20,'After 20 min'],[30,'After 30 min'],[60,'After an hour']], s.idle);
@@ -1876,7 +1869,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
         var k = WX && WX.ok ? sky(WX.code, WX.day) : null;
         $('iwx').hidden = !k;
         if (k) $('iwx').innerHTML = SKY[k[0]] + '<span class="disp">' + WX.temp + '°</span><span>' + k[1] + '<small>feels ' + WX.feels + '° · high ' + WX.hi + '° · low ' + WX.lo + '°</small></span>';
-        var g = H.guide(S, v), src = 'art/' + g.who + '-calm.webp'; if ($('iimg').getAttribute('src') !== src) $('iimg').src = src;
       }
     }
     ui.okey = ok;
@@ -1995,7 +1987,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     if (e.target.closest('[data-goinbox]')) return goPage('inbox');
     var ev = e.target.closest('[data-ev]'); if (ev) return op('event.toggle', { id: ev.dataset.ev, date: V.date }, true);
     if (e.target.closest('#evbtn')) return show('eventsheet');
-    if (e.target.closest('#figbtn')) op('settings.set', { key:'guide', value: S.settings.guide === 'luffy' ? 'hancock' : 'luffy' }, true);
   });
   on('days', 'click', function(e){ var b = e.target.closest('button'); if (b) openShift(b.dataset.date); });
   on('addshift', 'click', function(){ openShift(ui.weekOff ? H.weekStart(H.addDays(H.ymd(now()), 7 * ui.weekOff)) : null); });
@@ -2107,7 +2098,6 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   });
   on('settabs', 'click', function(e){ var b = e.target.closest('button'); if (b){ ui.setg = b.dataset.v; hideKb(); settingsTab(); $('sheet').scrollTop = 0; } });
   on('toggles', 'click', function(e){ var b = e.target.closest('button'); if (b) op('card.toggle', { card: b.dataset.toggle }, true); });
-  on('guidepick', 'click', function(e){ var b = e.target.closest('button'); if (b) op('settings.set', { key:'guide', value: b.dataset.v }, true); });
   on('wakepick', 'click', function(e){ var b = e.target.closest('button'); if (b) op('settings.set', { key:'wake', value: b.dataset.v }, true); });
   on('vsw', 'click', function(){ op('settings.set', { key:'voice', value: S.settings.voice === 'off' ? 'on' : 'off' }); });
   on('talksw', 'click', function(){ op('settings.set', { key:'talk', value: S.settings.talk === 'off' ? 'on' : 'off' }); });

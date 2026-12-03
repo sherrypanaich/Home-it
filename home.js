@@ -24,7 +24,7 @@
     shifts: [],     // one-off: { id, date, start, end, place }
     rules: [],      // weekly: { id, dow, start, end, place, from, until?, skip: [dates] }
     events: [],     // { id, date, time?, t, d?, rep?: 'weekly'|'monthly'|'yearly', done?: the day a repeating one was last ticked }
-    settings: { guide: 'luffy', travel: 25, rate: 0, nightFrom: '23:30', nightTo: '07:00', idle: 10, look: 'auto',
+    settings: { travel: 25, rate: 0, nightFrom: '23:30', nightTo: '07:00', idle: 10, look: 'auto',
       city: 'Belleville, Ontario', lat: 44.1628, lon: -77.3832, splitUrl: '', budgetUrl: '', calUrl: '', company: '', hide: [], voice: 'on', wake: 'oye', talk: 'on' },
     day: ''         // the last day the lists were tidied for
   });
@@ -157,49 +157,6 @@
     };
   }
 
-  // ---------- the guide: one line about the day, picked by simple rules ----------
-  const LINES = {
-    luffy: {
-      off: ['Day off! Let’s do something fun!', 'No shift today. The whole day is yours!', 'Free day! Eat well and take it easy.'],
-      before: ['Nothing to do before work. Eat something good!', 'All clear until work. Take it easy!'],
-      beforePlan: ['First up: {thing} at {at}. Then work!', 'Don’t forget {thing} at {at}!'],
-      beforeTodo: ['{n} before work. Start with {thing}!', '{n} left. Knock out {thing} first!'],
-      soon: ['Tick off your things, then go go go!', 'Almost time! Grab your stuff and run!'],
-      working: ['You’ve got this! Nothing waiting at home.', 'Keep going! Tonight is all yours.'],
-      workingTodo: ['You’ve got this! {n} can wait until after.', 'Keep going! {n} left for later, no rush.'],
-      done: ['Shift done! Rest up, you earned it.', 'Work’s over. Time to eat!'],
-      cleared: ['List cleared! That calls for a feast!', 'Everything’s done! Amazing!'],
-      night: ['Sleep well. I’ll keep watch.']
-    },
-    hancock: {
-      off: ['No shift today. Spend it as you please.', 'A day off. You deserve nothing less.'],
-      before: ['Nothing to do before work. Enjoy the quiet.', 'Your morning is free. Use it well.'],
-      beforePlan: ['First, {thing} at {at}. Then work.', 'Do not forget {thing} at {at}.'],
-      beforeTodo: ['{n} before work. Begin with {thing}.', '{n} left. See to {thing} first.'],
-      soon: ['Check your things, then go. Do not keep them waiting.', 'It is nearly time. Gather your things.'],
-      working: ['Carry yourself well. Nothing waits at home.', 'They are lucky to have you. Tonight is yours.'],
-      workingTodo: ['Carry yourself well. {n} can wait until after.', 'They are lucky to have you. {n} left for later.'],
-      done: ['Your shift is done. You have earned your rest.', 'Work is finished. Now, relax.'],
-      cleared: ['Every task finished. As expected of you.', 'Nothing left to do. Splendid.'],
-      night: ['Rest now. Tomorrow will wait.']
-    }
-  };
-  const MOOD = { off: 'calm', before: 'happy', soon: 'worried', working: 'happy', done: 'calm', cleared: 'celebrate', night: 'calm' };
-  // What the guide says is something the card does not already show: the next plan, or how many to-dos are left.
-  const brief = t => { t = String(t); return t.length > 24 ? t.slice(0, 23).trim() + '…' : t; };
-  function guide(s, v) {
-    const list = s.lists.today, open = list.filter(x => !x.d), cleared = list.length > 0 && !open.length;
-    const key = v.night ? 'night' : v.phase === 'soon' ? 'soon' : cleared ? 'cleared' : v.phase;
-    const who = LINES[s.settings.guide] ? s.settings.guide : 'luffy';
-    const plan = key === 'before' ? (v.events || []).filter(e => !e.d && e.time && mins(e.time) >= v.nowM && mins(e.time) < v.leaveM).sort((x, y) => mins(x.time) - mins(y.time))[0] : null;
-    const sub = plan ? 'beforePlan' : open.length && key === 'before' ? 'beforeTodo' : open.length && key === 'working' ? 'workingTodo' : key;
-    const set = LINES[who][sub], first = open.filter(x => !x.due)[0] || open[0];
-    const line = set[(+v.date.slice(8) + v.date.charCodeAt(6)) % set.length]
-      .replace('{n}', open.length + (open.length === 1 ? ' to-do' : ' to-dos'))
-      .replace('{thing}', plan ? brief(plan.t) : first ? '“' + brief(first.t) + '”' : '')
-      .replace('{at}', plan ? fmtTime(plan.time) : '');
-    return { who, mood: MOOD[key], line };
-  }
 
   // ---------- events: one-off, or repeating every week, month or year from their first day ----------
   const REPS = ['weekly', 'monthly', 'yearly'];
@@ -371,7 +328,6 @@
     return { start: a.start, end: a.end, place: text(a.place, 40) || 'Work' };
   };
   const SETTINGS = {
-    guide: v => ['luffy', 'hancock'].includes(v) ? v : bad('Pick Luffy or Hancock.'),
     look: v => ['auto', 'light', 'dark'].includes(v) ? v : bad('Pick auto, light or dark.'),
     travel: v => { v = Math.round(+v); return v >= 0 && v <= 240 ? v : bad('Travel time is 0 to 240 minutes.'); },
     rate: v => { v = Math.round(+v * 100) / 100; return v >= 0 && v <= 1000 ? v : bad('That hourly rate doesn’t look right.'); },
@@ -600,5 +556,5 @@
   }
 
   return { KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
-    shiftMins, shiftsOn, week, months, nextShift, KEEP_DAYS, normalize, dayView, guide, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
+    shiftMins, shiftsOn, week, months, nextShift, KEEP_DAYS, normalize, dayView, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
 });

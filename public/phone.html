@@ -270,7 +270,6 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
   <section id="p-more" class="pane" hidden>
     <div class="card">
       <h2 class="h2">SETTINGS</h2>
-      <div class="line">Guide<div class="seg" id="guidepick"><button data-v="luffy">Luffy</button><button data-v="hancock">Hancock</button></div></div>
       <div class="line">Travel time to work<select id="set-travel" style="width:auto"></select></div>
       <form id="rateform" style="flex-direction:row;align-items:flex-end"><label>Hourly pay ($)<input id="set-rate" type="text" inputmode="decimal" maxlength="7" autocomplete="off"></label><button class="btn">Save</button></form>
       <div class="line"><div>Company<small>Hides the money cards on the big screen until tomorrow</small></div><button class="sw" id="company" aria-pressed="false" aria-label="Company mode"></button></div>
@@ -361,10 +360,8 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     else if (v.phase === 'working'){ big = 'At work'; sub = x.place + ' until ' + tm(H.hhmm(v.endM)); chip = H.fmtDur((v.endM - v.nowM + 1440) % 1440) + ' to go'; }
     else if (v.phase === 'done'){ big = 'Shift done'; sub = span(x.start, endOf(x)); chip = shiftLine(v); }
     else { big = 'Day off'; sub = v.events.length ? v.events.length + ' thing' + (v.events.length === 1 ? '' : 's') + ' planned' : 'Nothing on the schedule'; chip = shiftLine(v); }
-    var g = H.guide(S, Object.assign({}, v, { night:false }));   // nobody holding a phone is asleep
     $('hero').className = 'card hero' + (v.phase === 'soon' ? ' soon' : '');
-    $('hero').innerHTML = '<div class="eb">' + (v.phase === 'before' || v.phase === 'soon' ? 'Today’s shift' : 'Today') + '</div><div class="big disp">' + esc(big) + '</div><div>' + esc(sub) + '</div><div class="chip">' + esc(chip) + '</div><div class="say">“' + esc(g.line) + '”</div>'
-      + '<img src="art/' + g.who + '-' + g.mood + '.webp" alt="' + (g.who === 'luffy' ? 'Luffy' : 'Hancock') + ', ' + g.mood + '">';
+    $('hero').innerHTML = '<div class="eb">' + (v.phase === 'before' || v.phase === 'soon' ? 'Today’s shift' : 'Today') + '</div><div class="big disp">' + esc(big) + '</div><div>' + esc(sub) + '</div><div class="chip">' + esc(chip) + '</div>';
     var h = '';
     v.events.slice().sort(function(a, b){ return (a.time || '').localeCompare(b.time || ''); }).forEach(function(e){ h += e.cal ? '<li><span class="it" style="cursor:default"><span class="t">' + esc(e.t) + '</span><span class="tagp">' + (e.time ? tm(e.time) : 'Calendar') + '</span></span></li>'
       : '<li><button class="it" data-ev="' + esc(e.id) + '" aria-pressed="' + !!e.d + '"><span class="box"></span><span class="t">' + esc(e.t) + '</span>' + (e.time ? '<span class="tagp">' + tm(e.time) + '</span>' : '') + '</button></li>'; });
@@ -497,7 +494,6 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
   }
   function renderMore(v){
     var s = S.settings;
-    document.querySelectorAll('#guidepick button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.v === s.guide); });
     $('set-travel').innerHTML = opts([0,5,10,15,20,25,30,35,40,45,50,60,75,90,120].map(function(n){ return [n, n + ' min']; }), s.travel);
     if (document.activeElement !== $('set-rate')) $('set-rate').value = s.rate || '';
     if (document.activeElement !== $('set-calUrl')) $('set-calUrl').value = s.calUrl || '';
@@ -602,7 +598,6 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
       return op('event.del', { id: b.dataset.rmev }, true).then(function(){ if (old) toast('Removed “' + old.t + '”', function(){ op('event.add', { t: old.t, date: old.date, time: old.time || undefined, rep: old.rep || undefined }, true); }); }); }
     var ed = e.target.closest('[data-edev]'); if (ed){ var ev = S.events.filter(function(x){ return x.id === ed.dataset.edev; })[0]; if (ev){ eventForm(ev); renderEvents(); window.scrollTo(0, 0); } }
   });
-  on('guidepick', 'click', function(e){ var b = e.target.closest('button'); if (b) op('settings.set', { key:'guide', value: b.dataset.v }, true); });
   on('set-travel', 'change', function(){ op('settings.set', { key:'travel', value: this.value }); });
   on('rateform', 'submit', function(e){ e.preventDefault(); op('settings.set', { key:'rate', value: $('set-rate').value.replace(/[$,\s]/g, '') || 0 }); });
   on('calform', 'submit', function(e){ e.preventDefault(); op('settings.set', { key:'calUrl', value: $('set-calUrl').value.trim() }); });
