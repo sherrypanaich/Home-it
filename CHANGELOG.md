@@ -2,6 +2,9 @@
 
 ## v2.1.1 · December 3, 2026
 
+### Improved
+- **Lights in the same room are one light.** When two or more lights share a room, Room and Today show a single tile with the room's name, such as Bedroom. One tap turns them all on or off, and one slider sets their brightness together. Each light can still be renamed or moved to another room in Settings.
+
 ### Fixed
 - **Lights and TV are found again when their address changes.** Some routers don't pass "who's there?" messages between devices, so after a bulb was set up again, or the router handed out new addresses, Home it kept saying the lights weren't answering. Home it now also asks each address on the home network by itself, and finds the TV again by its Wi-Fi address.
 
