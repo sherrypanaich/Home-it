@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# apps: start, stop, update and link Split it, Budget it and Home it together, on one computer.
+#
+#   ./apps start              start all three (or name some: ./apps start split-it home-it)
+#   ./apps stop | restart     the same, the other way
+#   ./apps status             which are running, and where to open them
+#   ./apps link YOURNAME      link them for you: Home it shows your Split it and Budget it money and opens them
+#                             already signed in, and Budget it can send charges to Split it. Run it again any time.
+#   ./apps update             get the newest version of each and restart it
+#   ./apps logs split-it      the app's latest messages (Ctrl+C to stop watching)
+#   ./apps install            first time only: build and start all three in Docker from compose.yaml
+#
+# It finds each app by itself: a Docker container with the app's name, a systemd user service, or a folder in
+# your home folder (~/split-it, ~/budget-it, ~/home-it). To say where one is, write it in apps.conf next to
+# this file (see apps.conf.example). Works with the bash on Linux and on a Mac.
+set -u
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ -f "$HERE/apps.conf" ] && . "$HERE/apps.conf"
+ALL="split-it budget-it home-it"
+COMPOSE="$HERE/compose.yaml"
+
+say() { printf '%s\n' "$@"; }
+nice() { case "$1" in split-it) echo "Split it";; budget-it) echo "Budget it";; home-it) echo "Home it";; esac; }
+var() { echo "$1" | tr 'a-z-' 'A-Z_'; }                      # split-it -> SPLIT_IT
+conf() { eval "printf '%s' \"\${$1:-}\""; }                  # the value of a setting from apps.conf, or nothing
+port() { local p; p="$(conf "$(var "$1")_PORT")"; [ -n "$p" ] && { echo "$p"; return; }
+  case "$1" in split-it) echo 8080;; budget-it) echo 8090;; home-it) echo 8100;; esac; }
+# Where people open it (shown by status, and what Home it is linked to): apps.conf's SPLIT_IT_URL..., or this computer
+url() { local u; u="$(conf "$(var "$1")_URL")"; [ -n "$u" ] && { echo "${u%/}"; return; }; echo "http://localhost:$(port "$1")"; }
+known() { case " $ALL " in *" $1 "*) return 0;; esac; say "No app called $1. The apps are: $ALL"; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Where an app is: docker:NAME, service:NAME, folder:PATH or none
+where() {
+  local w d; w="$(conf "$(var "$1")")"; [ -n "$w" ] && { echo "$w"; return; }
+  if have docker && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$1"; then echo "docker:$1"; return; fi
+  if have systemctl && systemctl --user cat "$1.service" >/dev/null 2>&1; then echo "service:$1"; return; fi
+  for d in "$HOME/$1" "$HOME/$(repo "$1")" "$HERE/../../$1" "$HERE/../../$(repo "$1")"; do
+    [ -f "$d/server.js" ] && { echo "folder:$(cd "$d" && pwd)"; return; }
+  done
+  [ "$1" = home-it ] && [ -f "$HERE/../server.js" ] && { echo "folder:$(cd "$HERE/.." && pwd)"; return; }
+  echo none
+}
+repo() { case "$1" in budget-it) echo Budget-it;; home-it) echo Home-it;; *) echo "$1";; esac; }
+# The folder a service or folder install runs from (for its commands and for updates)
+dir() {
+  local w d; w="$(where "$1")"
+  case "$(kind "$w")" in
+    folder) spot "$w";;
+    service) d="$(conf "$(var "$1")_DIR")"; [ -z "$d" ] && d="$(systemctl --user show -p WorkingDirectory --value "$(spot "$w")" 2>/dev/null)"; echo "${d:-$HOME/$1}";;
+  esac
+}
+kind() { echo "${1%%:*}"; }
+spot() { echo "${1#*:}"; }
+
+# Is it answering? (any answer at all from its address on this computer counts)
+up() {
+  local w; w="$(where "$1")"
+  if [ "$(kind "$w")" = docker ] && [ "$(docker inspect -f '{{.State.Running}}' "$(spot "$w")" 2>/dev/null)" != true ]; then return 1; fi
+  if have curl; then curl -s -o /dev/null -m 3 "http://127.0.0.1:$(port "$1")/login" && return 0; fi
+  [ "$(kind "$w")" = docker ] && return 0   # running, maybe reachable only through Docker's own network (Coolify)
+  return 1
+}
+
+# node server.js ARGS... inside the app, wherever it is. Extra settings go in RUN_ENV ("A=1 B=2").
+run() {
+  local app="$1" w; shift; w="$(where "$app")"
+  case "$(kind "$w")" in
+    docker) local e="" kv; for kv in ${RUN_ENV:-}; do e="$e -e $kv"; done
+            docker exec -i $e "$(spot "$w")" node server.js "$@";;
+    service|folder) ( cd "$(dir "$app")" && env ${RUN_ENV:-} node server.js "$@" );;
+    *) say "$(nice "$app") isn’t installed here."; return 1;;
+  esac
+}
+
+act() {   # act start|stop|restart APP
+  local what="$1" app="$2" w; w="$(where "$app")"
+  case "$(kind "$w")" in
+    docker) docker "$what" "$(spot "$w")" >/dev/null && say "$(nice "$app"): ${what}ed";;
+    service) systemctl --user "$what" "$(spot "$w")" && say "$(nice "$app"): ${what}ed";;
+    folder) local dir pidf; dir="$(spot "$w")"; pidf="$dir/data/apps.pid"; mkdir -p "$dir/data"
+      if [ "$what" != start ] && [ -f "$pidf" ]; then kill "$(cat "$pidf")" 2>/dev/null; rm -f "$pidf"; [ "$what" = stop ] && say "$(nice "$app"): stopped"; sleep 1; fi
+      if [ "$what" != stop ]; then
+        if up "$app"; then say "$(nice "$app"): already running"; return; fi
+        ( cd "$dir" && PORT="$(port "$app")" nohup node server.js >>"$dir/data/apps.log" 2>&1 & echo $! >"$pidf" )
+        say "$(nice "$app"): started (messages go to $dir/data/apps.log)"
+      fi;;
+    *) if [ "$what" = start ] && have docker && [ -f "$COMPOSE" ]; then docker compose -f "$COMPOSE" up -d "$app" && return; fi
+       say "$(nice "$app") isn’t installed here. Run ./apps install, or see README.md in this folder.";;
+  esac
+}
+
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  start|stop|restart)
+    list="${*:-$ALL}"; for a in $list; do known "$a"; act "$cmd" "$a"; done
+    [ "$cmd" = stop ] || { sleep 2; "$0" status; };;
+  status)
+    for a in $ALL; do w="$(where "$a")"
+      if [ "$w" = none ]; then printf '  %-10s not installed\n' "$(nice "$a")"
+      elif up "$a"; then printf '  %-10s running    %s\n' "$(nice "$a")" "$(url "$a")"
+      else printf '  %-10s stopped    (%s)\n' "$(nice "$a")" "$w"; fi
+    done;;
+  logs)
+    a="${1:-}"; [ -n "$a" ] || { say "Which one? ./apps logs split-it"; exit 1; }; known "$a"; w="$(where "$a")"
+    case "$(kind "$w")" in
+      docker) docker logs --tail 50 -f "$(spot "$w")";;
+      service) journalctl --user -u "$(spot "$w")" -n 50 -f;;
+      folder) tail -n 50 -f "$(spot "$w")/data/apps.log";;
+      *) say "$(nice "$a") isn’t installed here.";;
+    esac;;
+  update)
+    if have docker && [ -f "$COMPOSE" ] && docker compose -f "$COMPOSE" ps -q 2>/dev/null | grep -q .; then
+      docker compose -f "$COMPOSE" build --pull && docker compose -f "$COMPOSE" up -d
+    fi
+    for a in $ALL; do w="$(where "$a")"
+      case "$(kind "$w")" in
+        folder) git -C "$(spot "$w")" pull --ff-only && act restart "$a";;
+        service) d="$(dir "$a")"; [ -d "$d/.git" ] && git -C "$d" pull --ff-only && act restart "$a";;
+        docker) docker compose -f "$COMPOSE" ps --services 2>/dev/null | grep -qx "$a" || say "$(nice "$a"): updated by whatever started its container (Coolify updates from GitHub by itself)";;
+      esac
+    done;;
+  link)
+    who="$*"; [ -n "$who" ] || { say "Whose apps? ./apps link YOURNAME  (the name you sign in with, the same in all three)"; exit 1; }
+    for a in $ALL; do up "$a" || { say "$(nice "$a") isn’t running. Start it first: ./apps start"; exit 1; }; done
+    # One key for your other apps in each of Split it and Budget it (making a new one replaces the last one)
+    key() { run "$1" mcp-key "$who" --apps </dev/null | sed -n 's/^  \([A-Za-z0-9_.-]\{20,\}\)[[:space:]]*$/\1/p' | head -n1; }
+    ks="$(key split-it)"; kb="$(key budget-it)"
+    [ -n "$ks" ] && [ -n "$kb" ] || { say "Couldn’t make the keys. Is “$who” a person in all three apps? (add-user in the one that’s missing)"; exit 1; }
+    # Home it asks the other two from this computer, so it uses their addresses here (SPLIT_IT_LOCAL in apps.conf to change)
+    sl="$(conf SPLIT_IT_LOCAL)"; sl="${sl:-http://localhost:$(port split-it)}"
+    bl="$(conf BUDGET_IT_LOCAL)"; bl="${bl:-http://localhost:$(port budget-it)}"
+    RUN_ENV="APP_URL=$sl APP_KEY=$ks" run home-it link-split "$who" </dev/null
+    RUN_ENV="APP_URL=$bl APP_KEY=$kb" run home-it link-budget "$who" </dev/null
+    printf '%s\n' "$ks" | run budget-it link-split "$who" | sed 's/^.*): //'
+    say "" "Done. Open Home it: your Split it and Budget it cards fill in within a minute, and Your apps (the four squares) opens them signed in.";;
+  install)
+    have docker || { say "This needs Docker (docker.com). Without it, install each app by its README instead."; exit 1; }
+    docker compose -f "$COMPOSE" up -d --build || exit 1
+    say "" "All three are starting. Next:" \
+      "  docker exec -it split-it node server.js add-user YOURNAME" \
+      "  docker exec -it budget-it node server.js add-user YOURNAME" \
+      "  docker exec -it home-it node server.js add-user YOURNAME" \
+      "  ./apps link YOURNAME";;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//';;
+esac
