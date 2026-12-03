@@ -105,10 +105,8 @@ test.before(async () => {
 });
 test.after(() => { proc.kill(); fakeWx.close(); fakeBl.close(); fs.rmSync(DATA, { recursive: true, force: true }); });
 
-test('the car pages need signing in, the scripts do not', async () => {
+test('the car pages need signing in', async () => {
   const anon = await fetch(BASE + '/api/car'); assert.equal(anon.status, 401);
-  assert.equal((await fetch(BASE + '/carplan.js')).status, 200);
-  assert.equal((await fetch(BASE + '/car-ui.js')).status, 200);
 });
 
 test('adding the car: email, password, PIN, then the code Hyundai sends', async () => {

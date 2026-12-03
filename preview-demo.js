@@ -17,9 +17,9 @@
     { mac: 'a1', name: 'Ceiling', room: 'Bedroom', gone: false, now: { on: true, dimming: 60 } },
     { mac: 'a2', name: 'Bed lamp', room: 'Bedroom', gone: false, now: { on: false, dimming: 40 } },
     { mac: 'a3', name: 'Desk lamp', room: 'Bedroom', gone: false, now: { on: true, dimming: 80 } },
-    { mac: 'a4', name: 'LED strip', room: 'Desk', gone: true, now: null }], rooms: ['Bedroom', 'Desk'],
+    { mac: 'a4', name: 'LED strip', room: 'Desk', gone: true, now: null }], rooms: ['Bedroom', 'Desk'], scenes: { 1: 'Ocean', 2: 'Romance', 3: 'Sunset', 4: 'Party', 5: 'Fireplace', 6: 'Cozy', 9: 'Wake up', 10: 'Bedtime', 14: 'Relax', 15: 'Focus', 16: 'Reading', 18: 'TV time', 20: 'Spring', 21: 'Summer' }, sleep: null,
     schedules: [{ id: 's1', at: '06:40', days: [1, 2, 3, 4, 5], target: 'room:Bedroom', act: 'wake', fade: 15 }] };
-  var DEV = { tv: { name: 'Samsung TV', power: 'standby', allowed: true }, ps5: { name: 'PS5', state: 'rest' },
+  var DEV = { tv: { name: 'Samsung TV', power: 'standby', allowed: true, ps5Input: 'KEY_HDMI2' }, apps: [{ id: 'netflix', name: 'Netflix' }, { id: 'youtube', name: 'YouTube' }, { id: 'prime', name: 'Prime Video' }, { id: 'disney', name: 'Disney+' }, { id: 'crave', name: 'Crave' }, { id: 'spotify', name: 'Spotify' }], ps5: { name: 'PS5', state: 'rest' },
     away: { auto: true, after: 20, phone: 'Sherry’s phone', hasPhone: true, state: 'home', since: 0, welcome: true } };
   var CAR = { linked: true, car: { name: 'Kona', model: 'Kona', year: 2022 }, email: 's•••@gmail.com', prefs: { seats: true, wheel: true, vented: false, warmer: 0, extra: 0 },
     plan: { minutes: 6, temp: 22, defrost: true, rear: true, wheel: true, seats: 'medium' }, run: null,
@@ -49,9 +49,12 @@
           if (path === 'api/op'){ var m = H.apply(S, body.op, body.args, { today: today, now: Date.now(), rid: function(p){ return p + Math.random().toString(36).slice(2, 9); } }); return ok(view(m)); }
           if (path === 'api/lights/set'){ setBulbs(body.target, body); return ok({ ok: true, msg: body.on === false ? 'Off' : 'On' }); }
           if (path === 'api/lights' ) return ok(LIGHTS);
+          if (path === 'api/lights/sleep'){ LIGHTS.sleep = { at: Date.now() + body.minutes * 60e3, target: body.target }; hooks.set('LIGHTS', LIGHTS); return ok({ ok: true, msg: 'Off in ' + body.minutes + ' min (preview)' }); }
+          if (path === 'api/lights/sleep-cancel'){ LIGHTS.sleep = null; hooks.set('LIGHTS', LIGHTS); return ok({ ok: true, msg: 'Timer off' }); }
+          if (path === 'api/devices/tv-set'){ DEV.tv.ps5Input = body.ps5Input; hooks.set('DEV', DEV); return ok({ ok: true, msg: 'Saved' }); }
           if (path === 'api/lights/find' || path === 'api/devices/find') return ok({ ok: true, msg: 'Looked again (preview)' });
           if (path === 'api/devices') return ok(DEV);
-          if (path === 'api/tv'){ if (body.act === 'on' || body.act === 'off') DEV.tv.power = body.act === 'on' ? 'on' : 'standby'; hooks.set('DEV', DEV); return ok({ ok: true, msg: { on: 'TV on', off: 'TV off', volup: 'Louder', voldown: 'Quieter', mute: 'Mute pressed' }[body.act] + ' (preview)' }); }
+          if (path === 'api/tv'){ if (body.act === 'on' || body.act === 'off') DEV.tv.power = body.act === 'on' ? 'on' : 'standby'; if (body.act === 'app' || body.act === 'input') DEV.tv.power = 'on'; hooks.set('DEV', DEV); return ok({ ok: true, msg: ({ on: 'TV on', off: 'TV off', volup: 'Louder', voldown: 'Quieter', mute: 'Mute pressed', app: 'Opening ' + body.arg, input: 'Switched to ' + String(body.arg).replace('KEY_HDMI', 'HDMI ') })[body.act] + ' (preview)' }); }
           if (path === 'api/ps5'){ DEV.ps5.state = body.act === 'on' ? 'on' : 'rest'; if (body.act === 'on') DEV.tv.power = 'on'; hooks.set('DEV', DEV); return ok({ ok: true, msg: 'PS5 ' + (body.act === 'on' ? 'waking up' : 'resting') + ' (preview)' }); }
           if (path === 'api/away'){ DEV.away.state = body.on ? 'away' : 'home'; DEV.away.since = Date.now(); if (body.on){ setBulbs('all', { on: false }); DEV.tv.power = 'standby'; } hooks.set('DEV', DEV); return ok({ ok: true, msg: body.on ? 'Away: lights off, TV off (preview)' : 'Welcome home (preview)' }); }
           if (path === 'api/away/settings'){ if (body.auto != null) DEV.away.auto = !!body.auto; if (body.after != null) DEV.away.after = body.after; if (body.welcome != null) DEV.away.welcome = !!body.welcome; hooks.set('DEV', DEV); return ok({ ok: true, msg: 'Saved' }); }

@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.0.1';
+const VERSION = '2.1.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -474,11 +474,7 @@ async function handle(req, res) {
   if (p === '/api/health' && m === 'GET') return send(res, 200, { ok: true, version: VERSION, backup: lastBackup });
   if (PUBLIC_FILES.has(p)) return file(res, p.slice(1), null, p === '/sw.js' ? 'no-cache' : 'public, max-age=86400');
   if (p === '/home.js') return file(res, 'home.js', null, 'no-cache', __dirname);
-  if (p === '/carplan.js') return file(res, 'carplan.js', null, 'no-cache', __dirname);
-  if (p === '/car-ui.js') return file(res, 'car-ui.js', null, 'no-cache');
   if (p === '/voice.js') return file(res, 'voice.js', null, 'no-cache');
-  if (p === '/home-ui.js') return file(res, 'home-ui.js', null, 'no-cache');
-  if (p === '/inbox-ui.js') return file(res, 'inbox-ui.js', null, 'no-cache');
   // Home it 2: the screens drawn with the Home iT design system (public/ds holds its tokens, styles, script and fonts)
   if (p === '/screen.js' || p === '/screen.css') return file(res, p.slice(1), null, 'no-cache');
   if (/^\/ds\/(tokens\.css|bundle\.css|bundle\.js)$/.test(p)) return file(res, p.slice(1), null, 'no-cache');
@@ -516,9 +512,8 @@ async function handle(req, res) {
   if (!me.lastSeen || Date.now() - me.lastSeen > 3600e3) { me.lastSeen = Date.now(); saveUsers(); }
   if (p === '/' || p === '/index.html') return file(res, 'screen.html', null, 'private, no-cache');   // the bedside display
   if (p === '/phone') return file(res, 'remote.html', null, 'private, no-cache');   // the phone's own screen
-  // The classic screens keep every feature until each one has moved to the new look
-  if (p === '/classic') return file(res, 'index.html', null, 'private, no-cache');
-  if (p === '/classic-phone') return file(res, 'phone.html', null, 'private, no-cache');
+  // The old screens are gone; old bookmarks land on the new ones
+  if (p === '/classic' || p === '/classic-phone') { res.writeHead(302, { Location: p === '/classic' ? '/' : '/phone' }); return res.end(); }
   if (p === '/api/state' && m === 'GET') return send(res, 200, viewFor(uid, req));
   if (p === '/api/op' && m === 'POST') {
     const { op, args } = await readBody(req);
