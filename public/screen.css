@@ -284,3 +284,9 @@ button.hi-agenda { width: 100%; border: 0; background: none; color: inherit; fon
 .pg__lsheet { max-height: 92vh; overflow-y: auto; }
 [data-scroll="ib"] > .pg__add { margin-bottom: var(--space-4); }
 .pg__lsheet .hi-sheet__keys { position: sticky; bottom: 0; background: inherit; padding-top: var(--space-3); }
+
+/* more tabs: Inbox, Week and Car sit next to Today, Room and Money */
+.hi-nav__item { position: relative; }
+.nav__badge { position: absolute; top: 6px; right: calc(50% - 22px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--glow); color: var(--on-glow); font: 700 11px/18px var(--font-sans); letter-spacing: 0; text-align: center; }
+.hi-nav--rail .hi-nav__item { height: 66px; min-height: 66px; }
+.hi-nav:not(.hi-nav--rail) .hi-nav__item { min-width: 0; padding-left: 2px; padding-right: 2px; font-size: 11px; letter-spacing: 0; }

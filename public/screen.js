@@ -95,12 +95,16 @@
   }
 
   // ---------- pieces ----------
-  var NAV = [['today', 'house-simple', 'Today'], ['room', 'lightbulb', 'Room'], ['money', 'wallet', 'Money']];
+  var NAV = [['today', 'house-simple', 'Today'], ['room', 'lightbulb', 'Room'], ['money', 'wallet', 'Money'], ['inbox', 'bell-ringing', 'Inbox'], ['week', 'calendar-blank', 'Week']];
+  // Tabs that open a page instead of a home screen
+  var TAB_PAGES = { inbox: ['inbox'], week: ['week', 'pay'] };
+  function curTab(){ if (!ui.page) return ui.screen; var root = ui.stack.length ? ui.stack[0] : ui.page; for (var k in TAB_PAGES) if (TAB_PAGES[k].indexOf(root) >= 0) return k; return ''; }
+  function tabBadge(k){ if (k !== 'inbox') return ''; var n = needsYou().length; return n ? '<span class="nav__badge" aria-label="' + n + ' need you">' + (n > 9 ? '9+' : n) + '</span>' : ''; }
   function nav(rail){
     var items = NAV.concat(MODE === 'phone' ? [['more', 'sliders-horizontal', 'More']] : []);
     var a = items.map(function(x){
-      var cur = x[0] === ui.screen;
-      return '<a class="hi-nav__item' + (cur ? ' is-current' : '') + '" href="#' + x[0] + '" data-go="' + x[0] + '"' + (cur ? ' aria-current="page"' : '') + '>' + ico(x[1], cur ? 'fill' : '') + x[2] + '</a>';
+      var cur = x[0] === curTab();
+      return '<a class="hi-nav__item' + (cur ? ' is-current' : '') + '" href="#' + x[0] + '" data-go="' + x[0] + '"' + (cur ? ' aria-current="page"' : '') + '>' + ico(x[1], cur ? 'fill' : '') + x[2] + tabBadge(x[0]) + '</a>';
     }).join('');
     if (rail) a += '<span class="hi-nav__spacer"></span><a class="hi-nav__item" href="#more" data-sheet="more">' + ico('sliders-horizontal') + 'More</a>';
     return '<nav class="hi-nav' + (rail ? ' hi-nav--rail' : '') + '" aria-label="Screens">' + a + '</nav>';
@@ -421,7 +425,8 @@
   function back(){ ui.page = ui.stack.pop() || null; ui.f = {}; ui.sheet = null; ui.arm = ''; render(); }
   function placeName(){ return { today: 'Today', room: 'Room', money: 'Money', more: 'More' }[ui.screen] || 'Today'; }
   function pageFrame(title, sub, keys, body){
-    var head = '<button class="hi-btn hi-btn--quiet hi-btn--icon" type="button" data-back aria-label="Back to ' + esc(ui.stack.length ? PAGES[ui.stack[ui.stack.length - 1]] : placeName()) + '">' + ico('caret-left') + '</button>'
+    var isTab = !ui.stack.length && TAB_PAGES[curTab()];
+    var head = (isTab ? '' : '<button class="hi-btn hi-btn--quiet hi-btn--icon" type="button" data-back aria-label="Back to ' + esc(ui.stack.length ? PAGES[ui.stack[ui.stack.length - 1]] : placeName()) + '">' + ico('caret-left') + '</button>')
       + '<div class="pg__titles"><h1 class="hi-page__title">' + esc(title) + '</h1>' + (sub ? '<p class="hi-page__sub">' + sub + '</p>' : '') + '</div>';
     if (MODE === 'display') return '<div class="hi-page">' + nav(true) + '<div class="hi-page__body"><header class="hi-page__head">' + head + (keys ? '<div class="hi-page__keys">' + keys + '</div>' : '') + '</header>' + body + '</div></div>';
     return '<div class="p p--page"><header class="pp__head">' + head + '</header>' + (keys ? '<div class="pp__keys">' + keys + '</div>' : '') + body + nav() + '</div>';
@@ -971,7 +976,9 @@
     root.classList.toggle('is-offline', !!ui.offline);
     oskShow();
   }
-  function go(screen){ ui.screen = screen; store.set('screen', screen); ui.sheet = null; ui.page = null; ui.stack = []; ui.f = {}; render(); if (MODE === 'phone') window.scrollTo(0, 0); }
+  function go(screen){
+    if (TAB_PAGES[screen]){ ui.sheet = null; ui.stack = []; ui.page = null; openPage(screen); return; }
+    ui.screen = screen; store.set('screen', screen); ui.sheet = null; ui.page = null; ui.stack = []; ui.f = {}; render(); if (MODE === 'phone') window.scrollTo(0, 0); }
 
   // ---------- taps on the detail pages and sheets (data-act) ----------
   function post(path, body){ return api(path, body || {}).then(function(j){ if (j && j.msg) toast(j.msg); return j; }); }
@@ -1216,7 +1223,7 @@
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
     }
     setInterval(tick, 1000);
-    window.addEventListener('hashchange', function(){ var h = location.hash.slice(1); if (h && h !== ui.screen && ['today', 'room', 'money', 'more'].indexOf(h) >= 0) go(h); });
+    window.addEventListener('hashchange', function(){ var h = location.hash.slice(1); if (h && h !== ui.screen && ['today', 'room', 'money', 'more', 'inbox', 'week'].indexOf(h) >= 0) go(h); });
   }
   start();
 })();
