@@ -14,12 +14,12 @@
       more: { title: 'Budgets this month', lines: ['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] } }
   };
   var LIGHTS = { bulbs: [
-    { mac: 'a1', name: 'Ceiling', room: 'Bedroom', gone: false, now: { on: true, dimming: 60 } },
-    { mac: 'a2', name: 'Bed lamp', room: 'Bedroom', gone: false, now: { on: false, dimming: 40 } },
-    { mac: 'a3', name: 'Desk lamp', room: 'Bedroom', gone: false, now: { on: true, dimming: 80 } },
-    { mac: 'a4', name: 'LED strip', room: 'Desk', gone: true, now: null }], rooms: ['Bedroom', 'Desk'], scenes: { 1: 'Ocean', 2: 'Romance', 3: 'Sunset', 4: 'Party', 5: 'Fireplace', 6: 'Cozy', 9: 'Wake up', 10: 'Bedtime', 14: 'Relax', 15: 'Focus', 16: 'Reading', 18: 'TV time', 20: 'Spring', 21: 'Summer' }, sleep: null,
+    { mac: 'a1', name: 'Ceiling', room: 'Bedroom', ip: '192.168.0.28', seen: Date.now(), gone: false, now: { on: true, dimming: 60 } },
+    { mac: 'a2', name: 'Bed lamp', room: 'Bedroom', ip: '192.168.0.29', seen: Date.now(), gone: false, now: { on: false, dimming: 40 } },
+    { mac: 'a3', name: 'Desk lamp', room: 'Bedroom', ip: '192.168.0.31', seen: Date.now(), gone: false, now: { on: true, dimming: 80 } },
+    { mac: 'a4', name: 'LED strip', room: 'Desk', ip: '192.168.0.33', seen: Date.now() - 5 * 3600e3, gone: true, now: null }], rooms: ['Bedroom', 'Desk'], saved: [{ id: 'c1', name: 'Movie', n: 3 }, { id: 'c2', name: 'Reading', n: 3 }], scenes: { 1: 'Ocean', 2: 'Romance', 3: 'Sunset', 4: 'Party', 5: 'Fireplace', 6: 'Cozy', 9: 'Wake up', 10: 'Bedtime', 14: 'Relax', 15: 'Focus', 16: 'Reading', 18: 'TV time', 20: 'Spring', 21: 'Summer' }, sleep: null,
     schedules: [{ id: 's1', at: '06:40', days: [1, 2, 3, 4, 5], target: 'room:Bedroom', act: 'wake', fade: 15 }] };
-  var DEV = { tv: { name: 'Samsung TV', power: 'standby', allowed: true, ps5Input: 'KEY_HDMI2' }, apps: [{ id: 'netflix', name: 'Netflix' }, { id: 'youtube', name: 'YouTube' }, { id: 'prime', name: 'Prime Video' }, { id: 'disney', name: 'Disney+' }, { id: 'crave', name: 'Crave' }, { id: 'spotify', name: 'Spotify' }], ps5: { name: 'PS5', state: 'rest' },
+  var DEV = { tv: { name: 'Samsung TV', ip: '192.168.0.30', seen: Date.now(), power: 'standby', allowed: true, ps5Input: 'KEY_HDMI2' }, apps: [{ id: 'netflix', name: 'Netflix' }, { id: 'youtube', name: 'YouTube' }, { id: 'prime', name: 'Prime Video' }, { id: 'disney', name: 'Disney+' }, { id: 'crave', name: 'Crave' }, { id: 'spotify', name: 'Spotify' }], ps5: { name: 'PS5', state: 'rest' },
     away: { auto: true, after: 20, phone: 'Sherry’s phone', hasPhone: true, state: 'home', since: 0, welcome: true } };
   var CAR = { linked: true, car: { name: 'Kona', model: 'Kona', year: 2022 }, email: 's•••@gmail.com', prefs: { seats: true, wheel: true, vented: false, warmer: 0, extra: 0 },
     plan: { minutes: 6, temp: 22, defrost: true, rear: true, wheel: true, seats: 'medium' }, run: null,

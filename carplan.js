@@ -37,6 +37,14 @@
     const bits = [r.why + ' (feels ' + Math.round(f) + '°)'];
     if (snow) { r.minutes += 2; r.defrost = true; r.rear = true; bits.push('snow or ice, so extra time and defrost'); }
     else if (wet && !r.cool) { r.defrost = true; bits.push(code === 45 || code === 48 ? 'foggy, so defrost' : 'wet, so defrost'); }
+    // A car that sat through a cold night is colder than the air is now: frost on the glass, a cold cabin.
+    // nightLo is the lowest temperature of the last 10 hours. This only changes how the car warms up; nothing starts it but you.
+    const lo = wx.nightLo == null ? NaN : +wx.nightLo;
+    if (Number.isFinite(lo) && lo <= 2 && lo <= f - 4 && !r.cool) {
+      r.minutes += 2; r.defrost = true; r.rear = true;
+      if (lo <= 0) { r.wheel = true; if (r.seats === 'off') r.seats = 'low'; if (r.temp < 22) r.temp = 22; }
+      bits.push('it was ' + Math.round(lo) + '° overnight, so extra time and defrost');
+    }
     r.why = bits.join(', ') + '.';
     return finish(r, p);
   }

@@ -10,14 +10,14 @@ const path = require('path');
 const COLORS = { red: [255, 0, 0], orange: [255, 110, 0], yellow: [255, 200, 0], green: [0, 255, 40], teal: [0, 200, 160], cyan: [0, 220, 255],
   blue: [0, 60, 255], purple: [140, 0, 255], violet: [170, 60, 255], pink: [255, 60, 160], magenta: [255, 0, 200], white: null };
 const WHITES = { candle: 2200, warm: 2700, soft: 3000, neutral: 4000, cool: 5000, daylight: 6500 };
-const ROOM_MAX = 12, BULB_MAX = 40, SCHED_MAX = 20;
+const ROOM_MAX = 12, BULB_MAX = 40, SCHED_MAX = 20, SAVED_MAX = 12;
 
 module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = require('./wiz'), now = () => new Date() }) {
   const FILE = path.join(DATA_DIR, 'lights.json');
   let all = {};
   try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
   const save = () => { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all, null, 1), { mode: 0o600 }); fs.renameSync(tmp, FILE); };
-  const mine = uid => (all[uid] = all[uid] || { bulbs: [], schedules: [], sleep: null });
+  const mine = uid => { const me = (all[uid] = all[uid] || { bulbs: [], schedules: [], sleep: null }); me.saved = me.saved || []; return me; };   // saved: your own scenes
   const live = new Map();   // mac -> { at, now, gone }
   let lastFind = 0, finding = null;
   const fades = new Map();  // uid -> interval of a running wake-up fade
@@ -49,7 +49,7 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
           const had = me.bulbs.find(b => b.mac === f.mac);
           if (had) { had.ip = f.ip; if (f.port) had.port = f.port; else delete had.port; }
           else if (uid && me.bulbs.length < BULB_MAX) { me.bulbs.push({ mac: f.mac, ip: f.ip, ...(f.port ? { port: f.port } : {}), name: 'Light ' + (me.bulbs.length + 1), room: '' }); added++; }
-          live.set(f.mac, { at: Date.now(), now: f.now, gone: false });
+          live.set(f.mac, { at: Date.now(), okAt: Date.now(), now: f.now, gone: false });
         }
       }
       save(); return added;
@@ -60,17 +60,51 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
   async function check(b, fresh) {
     const c = live.get(b.mac);
     if (!fresh && c && Date.now() - c.at < 5000) return c;
-    try { const st = await wiz.get(b); const v = { at: Date.now(), now: st, gone: false }; live.set(b.mac, v); return v; }
-    catch { const v = { at: Date.now(), now: c && c.now || null, gone: true }; live.set(b.mac, v); return v; }
+    try { const st = await wiz.get(b); const v = { at: Date.now(), okAt: Date.now(), now: st, gone: false }; live.set(b.mac, v); return v; }
+    catch { const v = { at: Date.now(), okAt: c && c.okAt || 0, now: c && c.now || null, gone: true }; live.set(b.mac, v); return v; }
   }
 
   async function view(uid, fresh) {
     const me = mine(uid);
     const st = await Promise.all(me.bulbs.map(b => check(b, fresh)));
     if (st.some(s => s.gone)) find(null).then(n => n !== 0 && changed(uid)).catch(() => {});   // a bulb may have a new address
-    return { bulbs: me.bulbs.map((b, i) => ({ mac: b.mac, name: b.name, room: b.room, gone: st[i].gone, now: st[i].now })),
+    return { bulbs: me.bulbs.map((b, i) => ({ mac: b.mac, name: b.name, room: b.room, gone: st[i].gone, now: st[i].now, ip: b.ip, seen: st[i].okAt || 0 })),
       rooms: roomsOf(me), schedules: me.schedules, sleep: me.sleep && me.sleep.at > Date.now() ? me.sleep : null,
+      saved: me.saved.map(x => ({ id: x.id, name: x.name, n: Object.keys(x.bulbs).length })),
       scenes: wiz.SCENES, colors: Object.keys(COLORS), whites: WHITES };
+  }
+
+  // ---------- your own scenes: the lights exactly as they are now, under a name you pick ----------
+  async function saveScene(uid, name) {
+    const me = mine(uid), n = text(name, 24);
+    if (!n) bad('Give the scene a name.');
+    if (!me.bulbs.length) bad('No lights yet.');
+    const st = await Promise.all(me.bulbs.map(b => check(b, true))), bulbs = {};
+    me.bulbs.forEach((b, i) => {
+      const now = st[i].now; if (st[i].gone || !now) return;
+      bulbs[b.mac] = !now.on ? { on: false } : { on: true, ...(now.dimming != null ? { dimming: Math.max(10, Math.min(100, now.dimming)) } : {}),
+        ...(now.scene && wiz.SCENES[now.scene] ? { scene: now.scene } : now.temp ? { temp: now.temp } : now.r != null ? { r: now.r, g: now.g, b: now.b } : {}) };
+    });
+    if (!Object.keys(bulbs).length) bad('The lights aren’t answering, so there is nothing to save.');
+    const had = me.saved.find(x => x.name.toLowerCase() === n.toLowerCase());
+    if (had) { had.name = n; had.bulbs = bulbs; }
+    else { if (me.saved.length >= SAVED_MAX) bad('That is a lot of scenes. Remove one first.'); me.saved.push({ id: 'c' + Math.random().toString(36).slice(2, 9), name: n, bulbs }); }
+    save(); changed(uid);
+    return (had ? 'Updated ' : 'Saved ') + n;
+  }
+  async function runScene(uid, idOrName) {
+    const me = mine(uid), key = String(idOrName || '').toLowerCase();
+    const sc = me.saved.find(x => x.id === idOrName) || me.saved.find(x => x.name.toLowerCase() === key) || bad('That scene is gone.');
+    stopFade(uid);
+    const list = me.bulbs.filter(b => sc.bulbs[b.mac]); let miss = 0;
+    await Promise.all(list.map(async b => {
+      const w = sc.bulbs[b.mac], go = () => wiz.set(b, w);
+      try { await go(); } catch { try { await find(null, true); await go(); } catch { miss++; return; } }
+      live.set(b.mac, { at: Date.now(), okAt: Date.now(), now: { ...w }, gone: false });
+    }));
+    changed(uid);
+    if (!list.length || miss === list.length) bad('The lights aren’t answering. Are they switched on at the wall?');
+    return sc.name + (miss ? ' (' + miss + ' didn’t answer)' : '');
   }
 
   // Do something to some bulbs. Returns a short sentence for the screen (and for the voice to say).
@@ -91,7 +125,7 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
       const c = live.get(b.mac) || {}; const prev = c.now || {};
       const next = w.on === false ? { ...prev, on: false } : { on: true, dimming: w.dimming != null ? Math.max(10, Math.min(100, w.dimming)) : prev.dimming,
         ...(w.scene ? { scene: w.scene } : w.r != null ? { r: w.r, g: w.g, b: w.b } : w.temp ? { temp: w.temp } : { scene: prev.scene, temp: prev.temp, r: prev.r, g: prev.g, b: prev.b }) };
-      live.set(b.mac, { at: Date.now(), now: next, gone: false });
+      live.set(b.mac, { at: Date.now(), okAt: Date.now(), now: next, gone: false });
     }));
     changed(uid);
     if (miss === list.length) throw new Error(list.length === 1 ? 'That light isn’t answering. Is it switched on at the wall?' : 'The lights aren’t answering. Are they switched on at the wall?');
@@ -200,12 +234,15 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
         save(); return reply('Schedule saved'), true;
       }
       if (p === '/api/lights/schedule-toggle') { const s = me.schedules.find(x => x.id === b.id) || bad('That schedule is gone.'); s.off = !s.off; save(); return reply(s.off ? 'Schedule paused' : 'Schedule on'), true; }
+      if (p === '/api/lights/scene-save') return reply(await saveScene(uid, b.name), true), true;
+      if (p === '/api/lights/scene-run') return reply(await runScene(uid, String(b.id || b.name || ''))), true;
+      if (p === '/api/lights/scene-del') { me.saved = me.saved.filter(x => x.id !== b.id); save(); return reply('Scene removed'), true; }
       if (p === '/api/lights/schedule-del') { me.schedules = me.schedules.filter(x => x.id !== b.id); save(); return reply('Schedule removed'), true; }
     } catch (e) { return send(res, e.status || 502, { error: e.message }), true; }
     return false;
   }
 
-  return { handle, apply, want: cleanWant, sleepIn, fade, view, words, find, has: uid => mine(uid).bulbs.length > 0, COLORS, WHITES, SCENES: wiz.SCENES, runSchedules, stop: () => clearInterval(timer) };
+  return { handle, apply, saveScene, runScene, want: cleanWant, sleepIn, fade, view, words, find, has: uid => mine(uid).bulbs.length > 0, COLORS, WHITES, SCENES: wiz.SCENES, runSchedules, stop: () => clearInterval(timer) };
 };
 module.exports.COLORS = COLORS;
 module.exports.WHITES = WHITES;

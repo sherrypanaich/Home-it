@@ -671,12 +671,12 @@
   }
 
   // Settings: a menu on the left, one group of settings at a time on the right
-  var SETS = [['lights', 'lightbulb', 'Lights'], ['devices', 'television-simple', 'TV, PS5 and away'], ['home', 'squares-four', 'Home screen and night'], ['car', 'car-profile', 'Car'], ['voice', 'microphone', 'Voice and look'], ['general', 'sliders-horizontal', 'General']];
+  var SETS = [['lights', 'lightbulb', 'Lights'], ['devices', 'television-simple', 'TV, PS5 and away'], ['health', 'heartbeat', 'Device health'], ['home', 'squares-four', 'Home screen and night'], ['car', 'car-profile', 'Car'], ['voice', 'microphone', 'Voice and look'], ['general', 'sliders-horizontal', 'General']];
   function pSettings(){
     var cur = ui.set || 'lights';
     var pick = '<nav class="hi-card pg__pick" aria-label="Settings">' + SETS.map(function(s){ var on = s[0] === cur; return '<button class="hi-pick' + (on ? ' is-current' : '') + '" type="button" data-act="set" data-v="' + s[0] + '"' + (on ? ' aria-current="page"' : '') + '>' + ico(s[1], on ? 'fill' : '') + esc(s[2]) + '</button>'; }).join('')
       + '<div class="pg__pickfoot"><a class="hi-btn hi-btn--quiet hi-btn--sm" href="api/logout">Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div></nav>';
-    var body = cur === 'lights' ? setLights() : cur === 'devices' ? setDevices() : cur === 'home' ? setHome() : cur === 'car' ? setCar() : cur === 'voice' ? setVoice() : setGeneral();
+    var body = cur === 'lights' ? setLights() : cur === 'devices' ? setDevices() : cur === 'health' ? setHealth() : cur === 'home' ? setHome() : cur === 'car' ? setCar() : cur === 'voice' ? setVoice() : setGeneral();
     return pageFrame('Settings', ME.name ? 'Signed in as ' + esc(ME.name) : '', '', cols('260px 1fr', pick + body, 'pg__set'));
   }
   function setLights(){
@@ -711,6 +711,23 @@
       + setting('Go away automatically', w.hasPhone ? 'When your phone has been gone this long' : 'Add your phone first', swHtml(w.auto, 'Automatic away', 'data-awayauto'))
       + (w.auto ? setting('Away after', '', stepperHtml('after', w.after || 20, 'min', 5, 120, 5, 'Away after', 'awayafter')) : '')
       + setting('Welcome home light', 'Lights come on when you’re back after dark', swHtml(w.welcome, 'Welcome home light', 'data-act="welcome"')), '', 'sa');
+    return cols('1fr 1fr', c1 + c2);
+  }
+  // Device health: every light, the TV and the PS5, whether it answers right now, when it last did, and where it is on the Wi-Fi
+  function setHealth(){
+    var D = DEV || {}, rows = [], quiet = 0;
+    var when = function(t){ if (!t) return 'Hasn’t answered since Home it started'; var d = new Date(t), same = d.toDateString() === new Date(now()).toDateString(); return 'Last answered ' + (same ? '' : d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) + ', ') + H.fmtTime(H.hhmm(d.getHours() * 60 + d.getMinutes())); };
+    var row = function(icon, name, ok, okWord, t, ip, restOk){
+      if (!ok && !restOk) quiet++;
+      rows.push(moneyRow(ok ? icon : restOk ? icon : 'wifi-slash', ok || restOk ? '' : 'alert', name, (ok ? okWord : restOk ? okWord + ' · ' + when(t) : 'Not answering · ' + when(t)) + (ip ? ' · ' + (ok ? 'at ' : 'was at ') + ip : ''), ''));
+    };
+    bulbs().forEach(function(x){ row('lightbulb', x.name + (x.room ? ' · ' + x.room : ''), !x.gone, 'Answering now', x.seen, x.ip); });
+    // a TV or PlayStation that is switched off doesn't answer, and that is normal, so it isn't counted as a problem
+    if (D.tv) row('television-simple', D.tv.name || 'Samsung TV', D.tv.power === 'on' || D.tv.power === 'standby', D.tv.power === 'on' ? 'On' : D.tv.power === 'standby' ? 'Standby, answering' : 'Off or not answering', D.tv.seen, D.tv.ip, true);
+    if (D.ps5) row('game-controller', D.ps5.name || 'PlayStation 5', D.ps5.state === 'on' || D.ps5.state === 'rest', D.ps5.state === 'on' ? 'On' : D.ps5.state === 'rest' ? 'Resting, answering' : 'Off or not answering', D.ps5.seen, D.ps5.ip, true);
+    var head = !rows.length ? '' : notice(quiet ? 'wifi-slash' : 'check', quiet ? 'alert' : 'cool', quiet ? (quiet > 1 ? quiet + ' lights aren’t answering' : '1 light isn’t answering') : 'Everything that should answer does', quiet ? 'Check the switch on the wall, then Find again. Home it also looks again by itself.' : 'Checked just now.');
+    var c1 = card('Lights, TV and PlayStation', btn('secondary', 'Find again', 'data-act="hfind"', 'arrows-clockwise', true), head + (rows.join('') || '<p class="pg__quiet">' + (LIGHTS === null ? 'Looking for your devices…' : 'Nothing found yet. Find again looks for WiZ lights, a Samsung TV and a PlayStation on your Wi-Fi.') + '</p>'), '', 'sh');
+    var c2 = card('If addresses keep changing', '', '<p class="pg__quiet">Your router hands each device an address and can change it. Home it finds a device again when that happens, but it takes a moment and a light can look offline meanwhile.</p><p class="pg__quiet">To stop it for good, open the router’s page and reserve an address for each device listed here (often called “DHCP reservation” or “static lease”), and for this laptop.</p>');
     return cols('1fr 1fr', c1 + c2);
   }
   var TODAY_CARDS = [['today', 'calendar-blank', 'Agenda', 'Today’s shifts and plans'], ['todo', 'check-circle', 'To-do', 'Your to-dos for today'], ['forecast', 'sun', 'Weather and daylight', ''], ['coming', 'clock', 'Coming up', 'The next few days'], ['room', 'lightbulb', 'Still on', 'Lights and devices left on'], ['split', 'wallet', 'Money', 'On the phone’s Today']];
@@ -925,6 +942,8 @@
         + '<div class="hi-field"><span class="hi-field__label">White</span><div class="hi-chips">' + WHITES.map(function(w){ return '<button class="hi-chip" type="button" data-act="lset" data-k="temp" data-v="' + w[0] + '">' + w[1] + '</button>'; }).join('') + '</div></div>'
         + '<div class="hi-field"><span class="hi-field__label">Colour</span><div class="pg__swatches">' + Object.keys(SWATCH).map(function(c){ return '<button class="pg__swatch" type="button" style="background:' + SWATCH[c] + '" aria-label="' + c + '" data-act="lset" data-k="color" data-v="' + c + '"></button>'; }).join('') + '</div></div>'
         + (scenes.length ? '<div class="hi-field"><span class="hi-field__label">Scenes</span><div class="hi-chips">' + scenes.map(function(id){ return '<button class="hi-chip" type="button" data-act="lset" data-k="scene" data-v="' + id + '">' + esc(L.scenes[id]) + '</button>'; }).join('') + '<button class="hi-chip" type="button" data-act="f" data-k="allsc" data-v="' + !fv('allsc', false) + '">' + (fv('allsc', false) ? 'Fewer' : 'More') + '</button></div></div>' : '')
+        + '<div class="hi-field"><span class="hi-field__label">Your scenes</span>' + ((L.saved || []).length ? '<div class="hi-chips">' + L.saved.map(function(x){ return fv('scrm', false) ? '<button class="hi-chip" type="button" data-act="scdel" data-v="' + esc(x.id) + '" aria-label="Remove ' + esc(x.name) + '">' + ico('trash', '', 'hi-ico--sm') + esc(x.name) + '</button>' : '<button class="hi-chip" type="button" data-act="scrun" data-v="' + esc(x.id) + '">' + esc(x.name) + '</button>'; }).join('') + '<button class="hi-chip" type="button" data-act="f" data-k="scrm" data-v="' + !fv('scrm', false) + '">' + (fv('scrm', false) ? 'Done removing' : 'Remove one') + '</button></div>' : '')
+          + '<form class="pg__inline" data-act-form="scsave"><label class="hi-field"><input class="hi-field__input" data-f="scname" value="' + esc(fv('scname', '')) + '" placeholder="Movie, Reading, Dinner" aria-label="Name for a new scene" maxlength="24" autocomplete="off"><span class="hi-field__hint">Set the lights how you like them, then save them under a name. Same name again replaces it.</span></label><button class="hi-btn hi-btn--secondary">Save</button></form></div>'
         + '<div class="hi-field"><span class="hi-field__label">Turn off later</span><div class="hi-chips">' + [15, 30, 60].map(function(m){ return '<button class="hi-chip" type="button" data-act="lsleep" data-v="' + m + '">In ' + m + ' min</button>'; }).join('') + '</div></div>' + sleepLine(),
         btn('primary', 'Done', 'data-close', 'check'), 'pg__lsheet');
     }
@@ -1057,6 +1076,8 @@
       if (!b.days.length) return toast('Pick at least one day.');
       post('api/lights/schedule', b).then(function(){ ui.f = {}; loadLights(); }, oops);
     },
+    scrun: function(t, d){ post('api/lights/scene-run', { id: d.v }).then(loadLights, oops); },
+    scdel: function(t, d){ post('api/lights/scene-del', { id: d.v }).then(function(){ if (((LIGHTS || {}).saved || []).length <= 1) ui.f.scrm = false; loadLights(); }, oops); },
     lset: function(t, d){ var b = { target: fv('lt', 'all') }; b[d.k] = d.k === 'color' ? d.v : +d.v; post('api/lights/set', b).then(loadLights, oops); },
     lsleep: function(t, d){ post('api/lights/sleep', { target: fv('lt', 'all'), minutes: +d.v }).then(loadLights, oops); },
     lnosleep: function(){ post('api/lights/sleep-cancel', {}).then(loadLights, oops); },
@@ -1070,6 +1091,7 @@
     bforget: function(){ if (!armed('bforget')) return arm('bforget'); ui.arm = ''; ui.sheet = null; post('api/lights/forget', { mac: ui.f.mac }).then(loadLights, oops); },
     // devices and away
     dfind: function(){ post('api/devices/find', {}).then(loadDevices, oops); },
+    hfind: function(){ toast('Looking for your devices…'); Promise.all([api('api/lights/find', {}).then(function(l){ if (l && l.bulbs) LIGHTS = l; }, function(){}), api('api/devices/find', {}).then(function(d){ if (d && d.away) DEV = d; }, function(){})]).then(function(){ toast('Looked again.'); render(); }); },
     thisphone: function(){ post('api/away/this-phone', { phone: 'your phone' }).then(loadDevices, oops); },
     welcome: function(){ post('api/away/settings', { welcome: !(DEV && DEV.away && DEV.away.welcome) }).then(loadDevices, oops); },
     awayafter: function(t, d){ var cur = DEV && DEV.away && DEV.away.after || 20, n = Math.max(+d.min, Math.min(+d.max, cur + +d.d)); DEV.away.after = n; render(); clearTimeout(ACT.awayT); ACT.awayT = setTimeout(function(){ post('api/away/settings', { after: n }).then(loadDevices, oops); }, 700); },
@@ -1183,6 +1205,7 @@
     if (f.dataset.actForm === 'city'){ var c = String(fv('city', '')).trim(); if (!c) return; return post('api/city', { city: c }).then(function(j){ if (j && j.state) take(j); WX = null; loadWeather(); }, oops); }
     if (f.dataset.actForm === 'ibadd'){ var it = String(fv('ibt', '')).trim(); if (!it) return; ui.f.ibt = ''; return op('inbox.add', { t: it, kind: 'todo', from: '' }); }
     if (f.dataset.actForm === 'cpass') return post('api/car/passenger', { name: fv('cpname', CAR && CAR.passenger ? CAR.passenger.name : ''), mac: fv('cpmac', CAR && CAR.passenger ? CAR.passenger.mac : '') }).then(function(j){ ui.f.cpname = undefined; ui.f.cpmac = undefined; if (j && j.msg) toast(j.msg); refreshCar(); }, oops);
+    if (f.dataset.actForm === 'scsave'){ var sn = String(fv('scname', '')).trim(); if (!sn) return toast('Give the scene a name.'); return post('api/lights/scene-save', { name: sn }).then(function(){ ui.f.scname = ''; loadLights(); }, oops); }
     if (f.dataset.actForm === 'mac') return post('api/away/settings', { mac: fv('mac', ''), phone: 'your phone' }).then(function(){ ui.f.mac = ''; loadDevices(); }, oops);
     if (f.dataset.form === 'todo'){
       var tt = String(fv('t', '')).trim(); if (!tt) return;
