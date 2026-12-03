@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.3.0 (not released yet)
+## v2.3.0 · December 3, 2026
 
 **Home it, like a smart speaker.** Say "Jar" and ask for music, an alarm, a reminder or the day ahead, even with the screen dark.
 
@@ -31,7 +31,7 @@
 - Picking a wake word in Settings now saves it (it used to go back on its own).
 - Jarvis is now in the word list the offline recogniser listens for, so it's heard reliably.
 
-## v2.2.0 (not released yet)
+## v2.2.0 · December 3, 2026 (shipped in v2.3.0)
 
 ### New
 - **Inbox and Week tabs** next to Today, Room and Money, on the big screen's rail and the phone's tab bar. The Inbox tab shows how many things need you.
