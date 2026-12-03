@@ -3,6 +3,8 @@
 
 # Where each app is: docker:CONTAINER, service:SYSTEMD-USER-SERVICE or folder:/full/path
 # SPLIT_IT=docker:split-it
+# With Coolify the container gets a new name on every redeploy: give the start that stays the same,
+# e.g. SPLIT_IT=docker:abc123xyz (the app's ID in Coolify).
 # BUDGET_IT=folder:/home/you/budget-it
 # HOME_IT=service:home-it
 # The folder of an app that runs as a service, for its commands and updates (found by itself most of the time)
