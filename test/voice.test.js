@@ -39,6 +39,48 @@ test('light commands', () => {
   assert.deepEqual(say('oye lights off in half an hour'), { heard: 'lights off in 30 minutes', kind: 'sleep', target: 'all', minutes: 30 });
 });
 
+test('Jar, music, alarms, reminders and the new questions', () => {
+  const jar = t => { const w = C.wake(t, 'jar'); assert.ok(w.woke, 'should wake: ' + t); return C.parse(w.rest, ctx); };
+  assert.deepEqual(C.wake('jar lights off', 'jar'), { woke: true, rest: 'lights off' });
+  assert.equal(C.wake('jarvis lights off', 'jar').rest, 'lights off');   // Jarvis still works with Jar picked
+  assert.equal(C.wake('are lights off', 'jar').woke, false);
+  assert.ok(C.vocab(ctx).includes('jar') && C.vocab(ctx).includes('jarvis') && C.vocab({ music: ['Chill Vibes'] }).includes('vibes'));
+  assert.deepEqual(jar('jar play taylor swift'), { heard: 'play taylor swift', kind: 'music', act: 'play', where: '', type: '', q: 'taylor swift' });
+  assert.deepEqual([jar('jar play my chill playlist on the tv').type, jar('jar play my chill playlist on the tv').q, jar('jar play my chill playlist on the tv').where], ['playlist', 'chill', 'tv']);
+  assert.deepEqual([jar('jar play bad guy by billie eilish').q, jar('jar play bad guy by billie eilish').by], ['bad guy', 'billie eilish']);
+  assert.equal(jar('jar play songs by drake').type, 'artist');
+  assert.equal(jar('jar play some music').act, 'resume');
+  assert.equal(jar('jar pause').act, 'pause');
+  assert.equal(jar('jar next song').act, 'next');
+  assert.equal(jar('jar turn the music up').step, 10);
+  assert.equal(jar('jar music volume to 30').to, 30);
+  assert.equal(jar('jar whats playing').act, 'what');
+  assert.equal(jar('jar add bohemian rhapsody to the queue').act, 'queue');
+  assert.equal(jar('jar play netflix').kind, 'tv');   // still opens the TV app
+  assert.equal(jar('jar volume up').kind, 'tv');      // plain volume is still the TV's
+  let a = jar('jar wake me up at six thirty');
+  assert.deepEqual([a.kind, a.act, a.at.h, a.at.m], ['alarm', 'set', 6, 30]);
+  a = jar('jar set an alarm for 7 am with music'); assert.deepEqual([a.at.h, a.at.ampm, a.music], [7, 'am', true]);
+  assert.equal(jar('jar set an alarm for half past six').at.m, 30);
+  assert.equal(jar('jar cancel my alarm').act, 'off');
+  assert.equal(jar('jar when is my alarm').what, 'alarms');
+  assert.equal(jar('jar snooze').kind, 'snooze');
+  a = jar('jar remind me in 20 minutes to check the oven'); assert.deepEqual([a.kind, a.t, a.inMin], ['remind', 'check the oven', 20]);
+  a = jar('jar remind me at 5 pm to call mom'); assert.deepEqual([a.kind, a.t, a.at.h, a.at.ampm], ['remind', 'call mom', 5, 'pm']);
+  assert.equal(jar('jar remind me to call mom').kind, 'todo');   // no time: a to-do, like before
+  assert.equal(jar('jar what bills are due').what, 'bills');
+  assert.equal(jar('jar when do i work next').what, 'nextshift');
+  assert.equal(jar('jar when should i leave').what, 'leave');
+  assert.equal(jar('jar whats on my shopping list').list, 'shop');
+  assert.equal(jar('jar whats the weather tomorrow').when, 'tomorrow');
+  assert.equal(jar('jar whats tomorrow').what, 'tomorrow');
+  assert.equal(jar('jar what day is it').what, 'date');
+  assert.equal(jar('jar good morning').what, 'morning');
+  assert.equal(jar('jar tell me a joke').what, 'joke');
+  assert.equal(jar('jar flip a coin').what, 'coin');
+  assert.deepEqual([jar('jar change the wake word to oye').kind, jar('jar change the wake word to oye').word], ['wakeword', 'oye']);
+});
+
 test('everything else', () => {
   assert.deepEqual(say('oye add milk to groceries'), { heard: 'add milk to groceries', kind: 'todo', t: 'milk', list: 'lg', listName: 'Groceries' });
   assert.equal(say('oye put eggs on the shopping list').list, 'shop');

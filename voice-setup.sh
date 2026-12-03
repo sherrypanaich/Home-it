@@ -38,4 +38,41 @@ with tarfile.open(sys.argv[2], 'w:gz') as t:
 PY
   mv "$TMP/model.tar.gz" "$DIR/model.tar.gz"
 fi
+# The always-on listener (voice-listener.py) runs outside the browser, so it has its own Python with Vosk in it.
+if [ ! -x "$DIR/venv/bin/python" ] || ! "$DIR/venv/bin/python" -c "import vosk" 2>/dev/null; then
+  echo "Getting the always-on listener (Vosk for Python)…"
+  rm -rf "$DIR/venv"
+  if python3 -m venv "$DIR/venv" 2>/dev/null; then
+    "$DIR/venv/bin/pip" install --quiet --disable-pip-version-check "vosk==0.3.45" || { rm -rf "$DIR/venv"; echo "Couldn’t get Vosk for Python. The screen still listens while Home it is open."; }
+  else
+    echo "Python can’t make its own space here (sudo apt install python3-venv fixes that). The screen still listens while Home it is open."
+  fi
+fi
+# The offline voice parts Home Assistant's Assist uses (all free and open source, all on this laptop only):
+#   openWakeWord   hears "Hey Jarvis" (in the listener's own Python, models from its GitHub releases)
+#   faster-whisper understands whole sentences, song names too (service home-it-whisper, 127.0.0.1:10300)
+#   Piper          a natural voice for answers, alarms and reminders (service home-it-piper, 127.0.0.1:10200)
+# Whisper's and Piper's models download the first time each service starts (about 150 MB together).
+# If any of this can't be installed, voice keeps working with Vosk and the system voice.
+if [ -x "$DIR/venv/bin/python" ] && ! "$DIR/venv/bin/python" -c "import openwakeword, onnxruntime" 2>/dev/null; then
+  echo "Getting openWakeWord (Hey Jarvis)…"
+  # openWakeWord 0.6.0 without its tflite extra, which has no build for new Pythons; it runs on ONNX instead
+  { "$DIR/venv/bin/pip" install --quiet --disable-pip-version-check onnxruntime numpy scipy scikit-learn tqdm requests &&
+    "$DIR/venv/bin/pip" install --quiet --disable-pip-version-check --no-deps "openwakeword==0.6.0" &&
+    "$DIR/venv/bin/python" -c "import openwakeword.utils as u; u.download_models(['hey_jarvis'])" >/dev/null; } ||
+    echo "Couldn’t get openWakeWord. “Jar” still works."
+fi
+for part in whisper piper; do
+  [ "$part" = whisper ] && pkg="wyoming-faster-whisper==3.9.1" mod=wyoming_faster_whisper || pkg="wyoming-piper==2.5.4" mod=wyoming_piper
+  # after a failed try, wait a day before trying again (updates run every 10 minutes)
+  if { [ ! -x "$DIR/$part/bin/python" ] || ! "$DIR/$part/bin/python" -c "import $mod" 2>/dev/null; } && [ -z "$(find "$DIR/$part.tried" -mmin -1440 2>/dev/null)" ]; then
+    echo "Getting $part…"
+    rm -rf "$DIR/$part"; touch "$DIR/$part.tried"
+    { python3 -m venv "$DIR/$part" 2>/dev/null && "$DIR/$part/bin/pip" install --quiet --disable-pip-version-check "$pkg" && rm -f "$DIR/$part.tried"; } ||
+      { rm -rf "$DIR/$part"; echo "Couldn’t get $part. Voice still works without it."; }
+  fi
+  mkdir -p "$DIR/$part-data"
+done
+command -v arecord >/dev/null || echo "arecord is missing (sudo apt install alsa-utils). The always-on listener needs it."
+command -v aplay >/dev/null || echo "aplay is missing (sudo apt install alsa-utils). Piper needs it to talk."
 echo "Voice commands are ready."

@@ -1,15 +1,15 @@
-// Voice commands: "Oye, lights off". Shared by the big screen and the phone. Needs commands.js.
+// Voice commands: "Jar, lights off". Only on the Home it laptop's own screen; phones and other computers
+// get no voice at all. Needs commands.js.
 //
-// On the laptop the listening is done right here in the page, offline, by Vosk (a small speech
-// recogniser that runs inside the browser; voice-setup.sh downloads it once). Nothing you say leaves
-// the laptop. It listens all the time for the wake word, and only acts on what comes after it.
-// Phones and other browsers get a mic button instead, using the phone's own speech typing.
+// Usually the laptop's always-on listener (voice-listener.py) has the mic and this page only shows and says
+// what it heard. Without it, the listening is done right here in the page, offline, by Vosk (voice-setup.sh
+// downloads it once). Either way nothing you say leaves the laptop, and only what follows the wake word counts.
 //
 // Voice.init({ api, toast, settings: () => S.settings, run: do => ..., say: (text) => ..., phone, demo, demoRun })
 // Voice.mic(button) makes a button that listens once without the wake word.
 (function(){
   'use strict';
-  var o = null, mode = 'off', model = null, rec = null, actx = null, stream = null, waitingUntil = 0, confirm = null, quietUntil = 0, starting = false, lastErr = '';
+  var o = null, mode = 'off', model = null, rec = null, actx = null, stream = null, waitingUntil = 0, confirm = null, quietUntil = 0, starting = false, lastErr = '', assist = false;
   var css = '#vbub{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:90;max-width:min(92vw,720px);display:flex;align-items:center;gap:12px;border:3px solid var(--edge);border-radius:18px;background:var(--surface);color:var(--ink);box-shadow:5px 5px 0 var(--pop);padding:10px 16px 10px 12px;font-weight:700}'
     + '#vbub[hidden]{display:none}#vbub .vi{flex:none;width:44px;height:44px;border-radius:50%;border:2.5px solid var(--edge);background:var(--hl);display:grid;place-items:center}'
     + '#vbub.on .vi{animation:vpulse 1s ease-in-out infinite}@keyframes vpulse{50%{transform:scale(1.12)}}'
@@ -84,6 +84,7 @@
   function startVosk(){
     if (starting || mode === 'vosk') return Promise.resolve(); starting = true;
     return o.api('api/voice/words').then(function(w){
+      if (w.listener){ assist = !!w.assist; mode = 'listener'; starting = false; lastErr = ''; paint(); return; }   // the laptop's always-on listener has the mic
       if (!w.ready) throw new Error('Voice isn’t set up on this laptop yet (it downloads once with voice-setup.sh).');
       return (window.Vosk ? Promise.resolve() : loadScript('voice/vosk.js')).then(function(){ return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); })
         .then(function(s){ stream = s; return window.Vosk.createModel(new URL('voice/model.tar.gz', location.href).href); })
@@ -105,26 +106,19 @@
     stream = actx = model = rec = null; mode = 'off'; paint();
   }
 
-  // ---------- the phone's own speech typing (one sentence per tap) ----------
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, srOn = false;
-  function listenOnce(){
-    if (o.demo && !SR) return typeBox('Preview: type what you would say');
-    if (!SR) return typeBox('This browser can’t listen. Type it instead');
-    if (srOn) return;
-    var r = new SR(); r.lang = 'en-CA'; r.interimResults = false; r.maxAlternatives = 1;
-    r.onresult = function(e){ heard(e.results[0][0].transcript, true); };
-    r.onerror = function(e){ srOn = false; paint(); if (e.error === 'not-allowed') bubble('', 'Allow the microphone for Home it in the browser settings'); else if (e.error !== 'no-speech' && e.error !== 'aborted') typeBox('Couldn’t listen. Type it instead'); };
-    r.onend = function(){ srOn = false; paint(); };
-    try { r.start(); srOn = true; chime(); bubble('', 'Listening…', true); paint(); } catch(e){ typeBox('Couldn’t listen. Type it instead'); }
-  }
+  // No cloud speech typing (it would send your voice away): when offline listening isn't ready, type instead.
+  var srOn = false;
+  function listenOnce(){ typeBox(lastErr || 'Voice isn’t listening yet. Type it instead'); }
 
   var buttons = [];
-  function paint(){ buttons.forEach(function(b){ b.classList.toggle('live', mode === 'vosk' || srOn); b.setAttribute('aria-label', mode === 'vosk' ? 'Voice is listening for “' + wakeName() + '”. Tap to talk now' : 'Talk to Home it'); b.title = lastErr || ''; }); }
-  function wakeName(){ var w = o.settings().wake || 'oye'; return w.charAt(0).toUpperCase() + w.slice(1); }
+  function paint(){ buttons.forEach(function(b){ b.classList.toggle('live', mode === 'vosk' || mode === 'listener' || srOn); b.setAttribute('aria-label', mode === 'vosk' || mode === 'listener' ? 'Voice is listening for “' + wakeName() + '”. Tap to talk now' : 'Talk to Home it'); b.title = lastErr || ''; }); }
+  function wakeName(){ var w = o.settings().wake || 'jar'; return w.charAt(0).toUpperCase() + w.slice(1); }
   function mic(btn){
+    if (!o || !o.laptop()) { btn.hidden = true; return; }
     buttons.push(btn); btn.classList.add('vmic'); if (!btn.innerHTML.trim()) btn.innerHTML = MIC;
     btn.addEventListener('click', function(){
       if (mode === 'vosk'){ waitingUntil = Date.now() + 7000; chime(); bubble('', 'Listening…', true); return; }   // already listening: skip the wake word
+      if (mode === 'listener'){ o.api('api/voice/wake', {}).catch(function(){ listenOnce(); }); return; }   // the laptop listener takes the next sentence
       if (mode === 'off' && !o.phone && !o.demo && o.settings().voice !== 'off') { startVosk().then(function(){ waitingUntil = Date.now() + 7000; chime(); bubble('', 'Listening…', true); }, function(){ listenOnce(); }); return; }
       listenOnce();
     });
@@ -132,13 +126,23 @@
   }
   // The big screen listens all the time when voice is on in Settings.
   function sync(){
-    if (!o || o.phone || o.demo) return;
+    if (!o || o.phone || o.demo || !o.laptop()) return;
     var want = o.settings().voice !== 'off' && (!o.kiosk || o.kiosk());   // only the bedroom screen listens all the time
     if (want && mode === 'off' && !starting && !lastErr) startVosk().catch(function(){});
     if (!want && mode === 'vosk') stopVosk();
+    if (!want && mode === 'listener'){ mode = 'off'; paint(); }
+  }
+  // What the laptop's always-on listener heard, sent to every open screen. Only the big screen talks back.
+  function remote(d){
+    if (!o || !d || !o.laptop()) return;
+    if (d.listening){ chime(); bubble('', 'Listening…', true); return; }
+    var r = d.do || {};
+    if (d.say){ bubble(d.heard ? '“' + d.heard + '”' : '', d.say); speak(d.say); } else if (r.page) hide();
+    o.run(r, d);
   }
 
   window.Voice = { init: function(opts){ o = opts; }, mic: mic, sync: sync, heard: heard, speak: speak, say: function(top, main){ bubble(top, main); speak(main); },
-    status: function(){ return mode === 'vosk' ? 'Listening for “' + wakeName() + '”' : lastErr || (o && o.phone ? 'Tap the mic to talk' : 'Off'); },
+    remote: remote,
+    status: function(){ return mode === 'listener' ? 'Always listening for “' + wakeName() + '”' + (assist ? ', with whisper hearing the rest' : '') + ', even with the screen dark' : mode === 'vosk' ? 'Listening for “' + wakeName() + '”' : (o && !o.laptop() ? 'Voice works only on the Home it laptop' : lastErr || 'Off'); },
     retry: function(){ lastErr = ''; sync(); }, type: function(){ typeBox('Type what you would say'); } };
 })();

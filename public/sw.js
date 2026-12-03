@@ -1,6 +1,6 @@
 // Home it service worker: lets phones install the app, and keeps a copy of the app and the
 // latest data so the screen still shows something if the laptop is restarting.
-const SHELL = 'home-it-shell-v1', DATA = 'home-it-data-v1';
+const SHELL = 'home-it-shell-v2', DATA = 'home-it-data-v1';
 const PRECACHE = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/home.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(PRECACHE).catch(() => {}))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil((async () => {

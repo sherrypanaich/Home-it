@@ -210,7 +210,9 @@ button.hi-agenda { width: 100%; border: 0; background: none; color: inherit; fon
 /* settings */
 .pg__set { grid-template-columns: 260px minmax(0, 1fr) !important; }
 .pg__set > .hi-page__cols { min-height: 0; }
-.pg__pick { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); }
+.pg__pick { display: flex; flex-direction: column; gap: 0; padding: var(--space-3); min-height: 0; }
+/* nine settings pages and Sign out fit the bedroom screen: one line each, a little shorter */
+html[data-mode="display"] .pg__pick .hi-pick { flex: none; min-height: 46px; padding-block: var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pg__pickfoot { display: grid; gap: var(--space-2); margin-top: auto; padding: var(--space-3) var(--space-2) 0; border-top: 1px solid var(--line); }
 .pg__pickfoot .hi-btn { justify-self: start; }
 .pg__ctl { display: flex; align-items: center; gap: var(--space-2); }
@@ -290,6 +292,12 @@ button.hi-agenda { width: 100%; border: 0; background: none; color: inherit; fon
 [data-scroll="ib"] > .pg__add { margin-bottom: var(--space-4); }
 .pg__lsheet .hi-sheet__keys { position: sticky; bottom: 0; background: inherit; padding-top: var(--space-3); }
 
+/* more tabs: Inbox, Week and Car sit next to Today, Room and Money */
+.hi-nav__item { position: relative; }
+.nav__badge { position: absolute; top: 6px; right: calc(50% - 22px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--glow); color: var(--on-glow); font: 700 11px/18px var(--font-sans); letter-spacing: 0; text-align: center; }
+.hi-nav--rail .hi-nav__item { height: 66px; min-height: 66px; }
+.hi-nav:not(.hi-nav--rail) .hi-nav__item { min-width: 0; padding-left: 2px; padding-right: 2px; font-size: 11px; letter-spacing: 0; }
+
 /* Used by touch: no mouse arrow until a mouse moves */
 html.is-touch, html.is-touch * { cursor: none !important; }
 
@@ -309,3 +317,15 @@ html[data-mode="phone"] .hi-seg--block .hi-seg__item { font-size: 15px; }
 /* on the phone a notice's buttons go under its words instead of squeezing them */
 .p--page .hi-notice__text { flex: 1 1 60%; }
 .p--page .hi-notice > .hi-btn { flex: 1 1 auto; }
+/* music and alarms */
+.mu__title { font: 600 20px/1.2 var(--font-display, inherit); margin: var(--space-2) 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu__by { color: var(--ink-muted); margin: 2px 0 var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu__keys { display: flex; gap: var(--space-2); }
+.mu__steps { margin: var(--space-3) 0 0; padding-left: 1.25em; display: grid; gap: var(--space-2); line-height: 1.45; }
+.mu__code { display: block; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--surface-200); font: 13px/1.4 ui-monospace, monospace; word-break: break-all; user-select: all; }
+.mu__now { margin-top: var(--space-3); }
+.mu__ring { text-align: center; display: grid; justify-items: center; gap: var(--space-4); padding-block: var(--space-6); }
+.mu__ring .hi-disc { width: 72px; height: 72px; animation: mu-ring 1s ease-in-out infinite; }
+.mu__ringtitle { font: 600 32px/1.15 var(--font-display, inherit); margin: 0; max-width: 18ch; }
+@keyframes mu-ring { 50% { transform: rotate(-8deg) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .mu__ring .hi-disc { animation: none; } }

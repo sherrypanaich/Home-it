@@ -4,7 +4,7 @@
 //   wake(text, word)     -> { woke, rest }   did the sentence start with the wake word?
 //   parse(text, ctx)     -> { kind, ... }    ctx: { rooms: [], lights: [{ mac, name }], lists: [{ key, name }], scenes: { id: name } }
 //
-// kinds: lights, sleep, todo, timer, goodnight, company, car, page, ask, yes, no, cancel, help, unknown
+// kinds: lights, sleep, todo, timer, alarm, remind, snooze, music, wakeword, goodnight, company, car, page, ask, fun, yes, no, cancel, help, unknown
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.CMD = make(); })(this, function () {
   'use strict';
 
@@ -13,8 +13,10 @@
     oye: ['oye', 'oy', 'oi', 'oyeh', 'oyea', 'oh yay', 'oh ye', 'o yay', 'oh yeah', 'o yeah', 'hoy', 'hoye', 'hoya', 'oye home', 'boy ye'],   // offline speech may hear any of these
     'hey home': ['hey home', 'hi home', 'a home', 'hey homie'],
     computer: ['computer'],
-    jarvis: ['jarvis', 'jervis', 'jarvas', 'jarvi']
+    jarvis: ['hey jarvis', 'hi jarvis', 'a jarvis', 'jarvis', 'jervis', 'jarvas', 'jarvi'],
+    jar: ['jar', 'jarr', 'jaar', 'hey jarvis', 'hi jarvis', 'jarvis', 'jervis', 'jarvas']   // short and quick; Jarvis still works too
   };
+  const WAKE_NAMES = { jar: 'Jar', oye: 'Oye', jarvis: 'Jarvis', 'hey home': 'Hey home', computer: 'Computer' };
 
   const ONES = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
     thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
@@ -38,7 +40,7 @@
   }
 
   function wake(text, word) {
-    const s = norm(text), list = (WAKES[word] || WAKES.oye).slice().sort((a, b) => b.length - a.length);
+    const s = norm(text), list = (WAKES[word] || WAKES.jar).slice().sort((a, b) => b.length - a.length);
     for (const w of list) {
       if (s === w) return { woke: true, rest: '' };
       if (s.startsWith(w + ' ')) return { woke: true, rest: s.slice(w.length + 1).replace(/^(please|hey|so|okay|ok) /, '') };
@@ -77,6 +79,71 @@
     return u === 'h' ? n * 60 : u === 's' ? Math.max(1, Math.round(n / 60)) : n;
   }
 
+
+  // "6 30 pm", "7 am", "7 oclock", "half past 6", "quarter to 8", "noon" -> { h, m, ampm } (ampm '' when not said)
+  function clockIn(s) {
+    if (/\bnoon\b|\bmidday\b/.test(s)) return { h: 12, m: 0, ampm: 'pm' };
+    if (/\bmidnight\b/.test(s)) return { h: 0, m: 0, ampm: 'am' };
+    let m = /\b(half|quarter) (past|after|to) (\d{1,2})\b/.exec(s);
+    if (m) { let h = +m[3], mi = m[1] === 'half' ? 30 : 15; if (m[2] === 'to') { h = h - 1; mi = 60 - mi; } return { h: (h + 24) % 24, m: mi, ampm: ampmIn(s) }; }
+    m = /\b(?:at|for|to|by|until|till)? ?(\d{1,2})(?::| )(\d{2})\b/.exec(s) || /\b(?:at|for|to|by|until|till) (\d{1,2})\b(?! ?(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|percent))/.exec(s) || /\b(\d{1,2}) ?(?:oclock|o clock|am|pm|a m|p m)\b/.exec(s);
+    if (!m) return null;
+    const h = +m[1], mi = m[2] != null ? +m[2] : 0;
+    if (h > 23 || mi > 59) return null;
+    return { h, m: mi, ampm: h > 12 ? '' : ampmIn(s) };
+  }
+  function ampmIn(s) {
+    if (/\b(am|a m|in the morning|this morning|tomorrow morning)\b/.test(s)) return 'am';
+    if (/\b(pm|p m|in the afternoon|in the evening|this evening|tonight|at night)\b/.test(s)) return 'pm';
+    return '';
+  }
+  const CLOCK_WORDS = /\b(at|for|to|by)? ?(\d{1,2}(?::| )\d{2}|\d{1,2}) ?(oclock|o clock|am|pm|a m|p m)?\b|\b(half|quarter) (past|after|to) \d{1,2}\b|\b(in the morning|this morning|tomorrow morning|in the afternoon|in the evening|this evening|tonight|at night|tomorrow|noon|midnight)\b/g;
+
+  // Music (Spotify): "play taylor swift", "play my chill playlist", "play bad guy by billie eilish on the tv"
+  const WHERE = { tv: 'tv', television: 'tv', telly: 'tv', laptop: 'computer', computer: 'computer', phone: 'phone', speaker: 'speaker', speakers: 'speaker' };
+  function musicCmd(s) {
+    const M = o => Object.assign({ kind: 'music' }, o);
+    if (/^(pause|pause (the )?(music|song|spotify|it)|stop (the )?(music|song|spotify|playing)|turn (off|down) the music completely|music off)$/.test(s)) return M({ act: 'pause' });
+    if (/^(resume|continue|unpause|keep playing|play again|resume (the )?(music|song|spotify)|continue (the )?(music|song|playing)|music on|play music again)$/.test(s)) return M({ act: 'resume' });
+    if (/^(next|skip|skip (it|this|this one|this song|the song|song|track)|next (song|track|one)|play (the )?next (song|track))$/.test(s)) return M({ act: 'next' });
+    if (/^(previous|go back|back|last song|previous (song|track)|play (the )?(previous|last) (song|track)|play that (song )?again)$/.test(s)) return M({ act: 'prev' });
+    if (/^(restart|start over|restart (the |this )?song|play (this|the) song from the (start|beginning))$/.test(s)) return M({ act: 'restart' });
+    if (/\bshuffle\b/.test(s)) return M({ act: 'shuffle', on: !/\b(off|stop|no)\b/.test(s) });
+    if (/\b(repeat|on repeat|loop)\b/.test(s) && /\b(song|music|this|it|playlist|off|on)\b/.test(s)) return M({ act: 'repeat', on: !/\b(off|stop|no)\b/.test(s), one: /\b(song|this|track)\b/.test(s) });
+    if (/^(what|whats|what is|who|whos|who is)\b.*\b(playing|song|singing|sings|this song|artist|track)\b/.test(s) || /^(name this song|what song is (this|that|it))$/.test(s)) return M({ act: 'what' });
+    if (/\b(music|song|spotify|songs)\b/.test(s) && /\b(volume|louder|quieter|softer|turn (it |the music |the song )?(up|down)|up|down)\b/.test(s)) {
+      const n = /\b(\d{1,3}) ?(percent)?\b/.exec(s);
+      if (n && /\b(to|at|volume)\b/.test(s)) return M({ act: 'volume', to: Math.max(0, Math.min(100, +n[1])) });
+      return M({ act: 'volume', step: /\b(louder|up)\b/.test(s) ? 10 : -10 });
+    }
+    if (/^(like|i like|love|i love|save) (this|this song|the song|it|that song)$/.test(s)) return M({ act: 'like' });
+    let m = /^(?:add|put|queue( up)?|play)\s+(.+?)\s+(?:to the queue|in the queue|on the queue|next)$/.exec(s) || /^queue( up)?\s+(.+)$/.exec(s);
+    if (m) return Object.assign(M({ act: 'queue' }), what(m[2]));
+    m = /^(?:play|put on|start playing|listen to|i want to (?:hear|listen to)|lets (?:hear|listen to))\b\s*(.*)$/.exec(s);
+    if (!m) return null;
+    let q = m[1], where = '';
+    const w = /\s*\b(?:on|in|through) (?:the |my )?(tv|television|telly|laptop|computer|phone|speakers?)$/.exec(q);
+    if (w) { where = WHERE[w[1]]; q = q.slice(0, w.index); }
+    if (TV_APPS[q] || /^(station|ps ?5|ps five|the ps ?5|playstation|the playstation|a movie|a show|tv|the tv)$/.test(q)) return null;   // "play netflix" opens the TV app
+    if (/^(music|some music|something|songs|some songs|spotify|my music|anything|a song|some tunes|tunes|)$/.test(q)) return M({ act: 'resume', where });
+    return Object.assign(M({ act: 'play', where }), what(q));
+  }
+  // what to play: { q, type: 'playlist' | 'album' | 'artist' | 'track' | 'liked' | '', by }
+  function what(q) {
+    q = q.replace(/^(some|a little|a bit of|the song|the track|song|track) /, '').trim();
+    if (/^(my )?(liked|favou?rite|saved) (songs|music|tracks)$/.test(q)) return { type: 'liked', q: '' };
+    let m = /^(?:my |the )?(.+?) playlist$/.exec(q) || /^(?:the |my )?playlist (?:called )?(.+)$/.exec(q);
+    if (m) return { type: 'playlist', q: m[1] };
+    m = /^(?:the )?album (?:called )?(.+)$/.exec(q) || /^(?:the )?(.+?) album$/.exec(q);
+    if (m) return { type: 'album', q: m[1] };
+    m = /^(?:songs|music|something|anything|stuff) (?:by|from) (.+)$/.exec(q) || /^(?:the )?artist (.+)$/.exec(q);
+    if (m) return { type: 'artist', q: m[1] };
+    m = /^(.+?) by (.+)$/.exec(q);
+    if (m) return { type: 'track', q: m[1], by: m[2] };
+    if (/ (music|songs|vibes|mix|hits|radio)$/.test(q)) return { type: 'playlist', q };
+    return { type: '', q };
+  }
+
   function lightCmd(s, ctx, t) {
     const where = t ? t.t : 'all';
     const x = { kind: 'lights', target: where, want: {} };
@@ -112,6 +179,36 @@
     if (has(s, /^(yes|yeah|yep|yup|sure|ok|okay|do it|go|go ahead|confirm|start it|yes please)( please)?$/)) return out({ kind: 'yes' });
     if (has(s, /^(no|nope|dont|do not|no dont)$/)) return out({ kind: 'no' });
     if (has(s, /^(help|what can (you|i) (do|say)|commands)$/)) return out({ kind: 'help' });
+
+
+    // the wake word itself: "change the wake word to jar"
+    let wm = /\b(?:wake ?word|wake up word|call you|name you)\b.*\b(jar|jarvis|oye|computer|hey home)$/.exec(s);
+    if (wm) return out({ kind: 'wakeword', word: wm[1] });
+
+    // a ringing alarm or timer: "stop" ends it (handled where it rings), "snooze" gives 9 more minutes
+    if (has(s, /^(snooze|snooze (it|the alarm|alarm)|(5|five|9|nine|10|ten) more minutes)$/)) return out({ kind: 'snooze' });
+
+    // alarms: "wake me up at 6 30", "set an alarm for 7 am with music", "cancel my alarm", "when is my alarm"
+    if (has(s, /\balarms?\b|\bwake me( up)?\b/)) {
+      if (has(s, /\b(cancel|delete|remove|clear|turn off|stop|off|no)\b/)) return out({ kind: 'alarm', act: 'off', all: has(s, /\b(all|alarms)\b/) });
+      if (has(s, /^(when|what|whats|is|do i have|did i set|are there|any)\b|\bwhat time is my\b/)) return out({ kind: 'ask', what: 'alarms' });
+      const c = clockIn(s), mins = minutesIn(s);
+      if (c || mins != null) return out({ kind: 'alarm', act: 'set', at: c, inMin: c ? null : mins, music: has(s, /\b(music|spotify|song|songs|playlist)\b/), tomorrow: has(s, /\btomorrow\b/) });
+      return out({ kind: 'ask', what: 'alarms' });
+    }
+    // reminders with a time: "remind me in 20 minutes to check the oven", "remind me at 5 to call mom"
+    let rm = /^remind me (?:to )?(.+)$/.exec(s);
+    if (rm) {
+      const c = clockIn(rm[1]), mins = minutesIn(rm[1]);
+      if (c || mins != null) {
+        const t = rm[1].replace(/\b(in|after) \d+(?:\.\d+)? ?(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b/, '').replace(CLOCK_WORDS, ' ').replace(/^\s*(to|that)\s+/, '').replace(/\s+/g, ' ').trim();
+        if (t) return out({ kind: 'remind', t, at: c, inMin: c ? null : mins, tomorrow: has(rm[1], /\btomorrow\b/) });
+      }
+    }
+
+    // music
+    const mc = musicCmd(s);
+    if (mc) return out(mc);
 
     // Goodnight: the screen goes dark and the lights go off
     if (has(s, /\bgood ?night\b|\bgoing to (bed|sleep)\b|\bbed ?time mode\b/)) return out({ kind: 'goodnight' });
@@ -188,17 +285,41 @@
     if (m && PAGES[m[1]]) return out({ kind: 'page', page: PAGES[m[1]] });
 
     // questions
-    if (has(s, /\b(weather|temperature|cold|hot|warm|rain|raining|snow|snowing|umbrella|jacket|coat)\b/)) return out({ kind: 'ask', what: 'weather' });
+    if (has(s, /\bwhat (day|date) is it\b|\bwhats the date\b|\bwhat is the date\b|\btodays date\b|\bwhat day is today\b|^(date|the date)$/)) return out({ kind: 'ask', what: 'date' });
+    if (has(s, /\bgood ?morning\b|\bmorning (briefing|update|report)\b|\bbrief me\b|\bwhats (new|up) today\b/)) return out({ kind: 'ask', what: 'morning' });
+    if (has(s, /\b(bills?|due|payments?)\b/) && has(s, /\b(what|whats|which|any|when|do i|have i|is|are|show|tell)\b|^bills?$/)) return out({ kind: 'ask', what: 'bills' });
+    if (has(s, /\b(next shift|work next|working next|when do i work|when am i working|next day (at|of) work)\b/)) return out({ kind: 'ask', what: 'nextshift' });
+    if (has(s, /\b(when should i leave|when do i (have to |need to )?leave|time to leave|how long (until|till|before) (my )?(shift|work))\b/)) return out({ kind: 'ask', what: 'leave' });
+    if (has(s, /\btomorrow\b/) && !has(s, /\b(weather|rain|snow|cold|hot|warm|temperature|jacket|umbrella|coat)\b/)) return out({ kind: 'ask', what: 'tomorrow' });
+    if (has(s, /\bwhats next\b|\bwhat is next\b|\bwhats coming up\b|\bwhat do i have next\b/)) return out({ kind: 'ask', what: 'next' });
+    m = /^(?:whats|what is|read|read me|tell me|check|show me)?\s*(?:on )?(?:the |my )?(.+?) list$|^whats on (?:the |my )?(.+?)(?: list)?$/.exec(s);
+    if (m) {
+      const ln = (m[1] || m[2] || '').trim(), lists = ctx.lists || [];
+      const hit = lists.find(l => norm(l.name) === ln) || lists.find(l => ln && (ln.includes(norm(l.name)) || norm(l.name).includes(ln))) ||
+        (/(shop|grocer|store)/.test(ln) && lists.find(l => l.key === 'shop')) || (/(to ?do|today)/.test(ln) && lists.find(l => l.key === 'today'));
+      if (hit) return out({ kind: 'ask', what: 'list', list: hit.key, listName: hit.name });
+    }
+    if (has(s, /\b(weather|temperature|cold|hot|warm|rain|raining|snow|snowing|umbrella|jacket|coat)\b/)) return out({ kind: 'ask', what: 'weather', when: has(s, /\btomorrow\b/) ? 'tomorrow' : has(s, /\b(this week|week|weekend)\b/) ? 'week' : '' });
     if (has(s, /\bwhat time\b|^time$|\bthe time\b/)) return out({ kind: 'ask', what: 'time' });
     if (has(s, /\b(owe|owed|balance|money|spend|budget|safe to spend)\b/)) return out({ kind: 'ask', what: 'money' });
     if (has(s, /\b(shift|work|working|today|my day|plans?|schedule|agenda|to ?dos?)\b/)) return out({ kind: 'ask', what: 'today' });
+
+    // small talk, kept short
+    if (has(s, /\b(tell me a joke|a joke|make me laugh|something funny)\b/)) return out({ kind: 'fun', what: 'joke' });
+    if (has(s, /\bflip a coin\b|\bheads or tails\b|\bcoin (flip|toss)\b/)) return out({ kind: 'fun', what: 'coin' });
+    if (has(s, /\broll (a |the )?(die|dice)\b/)) return out({ kind: 'fun', what: 'dice' });
+    if (has(s, /^(thank you|thanks|thanks a lot|thank you so much|cheers)$/)) return out({ kind: 'fun', what: 'thanks' });
+    if (has(s, /^(hi|hello|hey|hey there|how are you|how are you doing|whats up|you there|are you there)$/)) return out({ kind: 'fun', what: 'hello' });
+    if (has(s, /^(i love you|love you)$/)) return out({ kind: 'fun', what: 'love' });
 
     return out({ kind: 'unknown' });
   }
 
   // What "help" says, and what the voice settings show as examples.
-  const EXAMPLES = ['Lights off', 'Bedroom lights 30 percent', 'Make the lights blue', 'Movie mode', 'Lights off in 20 minutes',
-    'Add milk to shopping', 'Remind me to call mom', 'Timer 10 minutes', 'What’s the weather', 'What’s my day', 'Start the car', 'TV off', 'Open Netflix', 'PS5 on', 'I’m leaving', 'Everything off', 'Goodnight'];
+  const EXAMPLES = ['Lights off', 'Play some music', 'Wake me up at 6 30', 'What’s the weather tomorrow', 'Remind me in 20 minutes to check the oven', 'What bills are due',
+    'Bedroom lights 30 percent', 'Make the lights blue', 'Movie mode', 'Lights off in 20 minutes', 'Play my chill playlist on the TV', 'Next song', 'Turn the music up', 'What’s playing',
+    'Add milk to shopping', 'What’s on my shopping list', 'Remind me to call mom', 'Timer 10 minutes', 'When do I work next', 'What’s my day', 'Good morning',
+    'Start the car', 'TV off', 'Open Netflix', 'PS5 on', 'I’m leaving', 'Everything off', 'Goodnight', 'Tell me a joke'];
 
   // The words the offline recogniser should expect (it hears these much better than random words).
   function vocab(ctx) {
@@ -207,13 +328,18 @@
       'add put remind me shopping list today later on in for minutes minute hours hour seconds timer cancel stop start car lock unlock goodnight good company ' +
       'what whats is it how weather temperature cold outside time day shift work owe money balance show open news inbox updates bills week lists home yes no okay please never mind help ' +
       'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred half an a ' +
-      'oye oy oi hoy hey computer tv television volume mute louder quieter netflix youtube prime video disney spotify playstation leaving im back everything hdmi').split(' ');
+      'oye oy oi hoy hey computer tv television volume mute louder quieter netflix youtube prime video disney spotify playstation leaving im back everything hdmi ' +
+      'play pause resume continue skip next previous song songs track music playlist album artist by shuffle repeat queue playing who sings like love liked favorite volume up down ' +
+      'alarm alarms wake snooze am pm oclock morning afternoon evening tonight tomorrow noon midnight past quarter at when date bills bill due pay leave next ' +
+      'joke coin dice flip roll thanks thank hello word called jar jarvis laptop phone speaker').split(' ');
     const extra = [];
+    for (const list of Object.values(WAKES)) for (const w of list) extra.push(...w.split(' '));
     for (const l of (ctx && ctx.lights) || []) extra.push(...norm(l.name).split(' '));
     for (const r of (ctx && ctx.rooms) || []) extra.push(...norm(r).split(' '));
     for (const l of (ctx && ctx.lists) || []) extra.push(...norm(l.name).split(' '));
+    for (const n of (ctx && ctx.music) || []) extra.push(...norm(n).split(' '));   // playlist and artist names from Spotify
     return [...new Set(base.concat(extra).filter(w => w && !/^\d+$/.test(w)))];
   }
 
-  return { norm, wake, parse, vocab, WAKES, EXAMPLES, COLORS, PAGES };
+  return { norm, wake, parse, vocab, WAKES, WAKE_NAMES, EXAMPLES, COLORS, PAGES };
 });

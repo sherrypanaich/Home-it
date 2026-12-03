@@ -1,8 +1,16 @@
 # What's new in Home it
 
-## v2.1.3 · Draft, not released yet
+## v2.4.0 · Draft, not released yet
 
-**Small things that were off, tidied.** Found by going through every screen on the bedroom display and on the phone.
+**Know what's answering, save your own scenes, and a warmer car after a cold night.** Plus the small things that were off on the bedroom screen and the phone.
+
+### New
+- **Device health.** Settings has a new page listing every light, the TV and the PlayStation: whether it answers right now, when it last did, and its address on your Wi-Fi. "Find again" looks for all of them at once. A TV or PlayStation that is simply off isn't counted as a problem. The page also explains how to stop addresses changing: reserve one for each device in your router.
+- **Your own scenes.** Set the lights how you like them, open "Colour and timer", type a name such as Movie and save. Tap the name later and every light goes back to exactly that: on or off, brightness, white or colour. Saving the same name again replaces it. Up to 12. Scenes cover lights only for now, not the TV.
+- **A cold night changes the car warm-up.** The plan used only the temperature right now. It now also looks at the coldest point of the last 10 hours. If the night was at or below 2° and clearly colder than now, the car runs 2 minutes longer with defrost on, and below freezing the wheel and your seat warm too. The reason shows with the plan ("it was -9° overnight"). The car still starts only when you press Start, say it or ask an assistant. Nothing starts it by itself.
+
+### Improved
+- **A test that looks at every screen.** Before a release, every screen is now opened in a real browser at the bedroom display's size and on a phone, in the day and at night, and the check fails if anything is cut off, overlapping or broken. The six layout fixes below were all invisible to the old tests.
 
 ### Fixed
 - **Room on the bedroom screen.** With every scene and "Off when I leave" showing, the left column ran off the bottom: the switch touched the voice hint and "Set up lights and devices" was cut off. Everything fits now.
@@ -10,7 +18,44 @@
 - **Wake-up light and timers on the phone.** The form was wider than its card, so the time box, the stepper and Save were cut off at the right edge.
 - **Week on the phone.** "32 hours this week" was squeezed into a thin column beside its buttons. The buttons sit under the words now.
 - **Budgets in Money details.** Amounts read "$212 of $400," with a stray comma at the end.
+- **Settings list on the bedroom screen.** With the new pages the list had grown past its card and Sign out hung off the bottom.
 - **Voice hint with no lights.** The hint said "lights off" in a home with no lights. It now suggests something that works: a timer on Today, "goodnight" in Room.
+
+## v2.3.0 · December 3, 2026
+
+**Home it, like a smart speaker.** Say "Jar" and ask for music, an alarm, a reminder or the day ahead, even with the screen dark.
+
+### New
+- **"Jar", a quick wake word**, now the one Home it starts with. Jarvis still works too, and you can still pick Oye or Computer in Settings, Voice and look. Or just say "Jar, change the wake word to Oye".
+- **Always listening, even with the screen dark.** A small helper runs on the laptop all the time, so "Jar, lights off" works when the display is asleep, the sleep clock is up, or Home it isn't open at all. It starts with the laptop and comes back by itself if it stops.
+  - Everything stays on the laptop: speech is recognised offline, and nothing you say is recorded or sent anywhere.
+  - Say the wake word alone and it chimes, then listens for the next few seconds.
+  - When a screen is open, the answer shows and is spoken there. With no screen open, the laptop answers out loud.
+- **Music with Spotify.** "Jar, play Taylor Swift", "play my chill playlist on the TV", "play Bad Guy by Billie Eilish", "pause", "next song", "turn the music up", "what's playing", "add this song to the queue", "shuffle on", "like this song".
+  - Plays on the TV, your phone or the laptop, wherever Spotify is open. When you ask for the TV and Spotify isn't open there, Home it opens it.
+  - Your own playlists and favourite artists are recognised by name. "Stop" pauses the music.
+  - Set it up once in Settings, Music (it needs Spotify Premium). A Music card on Room shows what's playing, with Back, Pause and Next.
+- **Alarms and reminders that ring with the screen dark.** "Jar, wake me up at 6:30", "set an alarm for 7 am with music", "remind me in 20 minutes to check the oven", "remind me at 5 pm to call mom", "when is my alarm", "cancel my alarm", "snooze". The screen shows Stop and Snooze while it rings; with no screen open, the laptop says it out loud. Also in Settings, Alarms and reminders.
+- **More to ask**: "good morning" (the time, weather, your day and bills due), "what bills are due", "when do I work next", "when should I leave", "what's next", "what's tomorrow", "what's the weather tomorrow", "what's on my shopping list", "what day is it". And a few for fun: "tell me a joke", "flip a coin", "roll a die".
+- **Much better hearing after "Jar".** Home it now uses the free, open-source voice parts from Home Assistant's Assist, all running on the laptop with no internet and no account:
+  - After "Jar", Home it hears your whole sentence with **faster-whisper**, so song and artist names, reminders and longer asks come through far more accurately.
+  - **Piper** gives answers, alarms and reminders a natural voice when no screen is open, instead of the robotic system voice.
+  - Say "Jar" as always: the offline recogniser catches the wake word, and whisper hears the rest. "Hey Jarvis" (openWakeWord) is used when the wake word is set to Jarvis. If whisper or Piper isn’t running, voice carries on with the old offline recogniser and system voice.
+  - Settings, Voice and look shows "with whisper hearing the rest" when it’s all running.
+- **Kitchen timers by voice keep counting with no screen open**: the laptop says when they're done.
+- **New Home iT logo** on the app icon, the phone's home screen icon and the sign-in pages: the house with its door lit.
+
+### Changed
+- **Voice works only on the Home it laptop.** Phones and other computers no longer show a mic or listen; voice settings say so there. Home it also no longer falls back to the browser's own speech typing, which sent your voice to the browser maker.
+
+### Fixed
+- Picking a wake word in Settings now saves it (it used to go back on its own).
+- Jarvis is now in the word list the offline recogniser listens for, so it's heard reliably.
+
+## v2.2.0 · December 3, 2026 (shipped in v2.3.0)
+
+### New
+- **Inbox and Week tabs** next to Today, Room and Money, on the big screen's rail and the phone's tab bar. The Inbox tab shows how many things need you.
 
 ## v2.1.2 · December 3, 2026
 

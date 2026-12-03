@@ -1,0 +1,80 @@
+// Every screen, drawn in a real browser at the bedroom display's size (1280 x 720) and on a phone (390 wide),
+// with the preview's sample home: lights, a TV, a car, money, an inbox. It fails when the page throws,
+// when something sticks out past the right edge, when the display's columns run off the bottom,
+// or when the words in a row of choices run into each other. Those are the bugs the other tests can't see.
+// Needs Playwright with Chromium. Without it (as on GitHub's test runners) the test is skipped.
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert');
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+
+let pw = null, why = false;
+try { pw = require('playwright'); if (!fs.existsSync(pw.chromium.executablePath())) why = 'Chromium for Playwright is not installed'; }
+catch { why = 'Playwright is not installed'; }
+const ROOT = path.join(__dirname, '..');
+
+// what is wrong with the screen as it is drawn right now ([] when nothing is)
+const look = display => {
+  const W = document.documentElement.clientWidth, out = [], say = el => (el.id ? '#' + el.id : '.' + String(el.className.baseVal != null ? el.className.baseVal : el.className).split(' ')[0]) + ' "' + (el.textContent || '').trim().slice(0, 30) + '"';
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  for (const el of document.querySelectorAll('#stage *, #sheet *')) {
+    if (!shown(el)) continue;
+    const r = el.getBoundingClientRect();
+    // a row you can swipe sideways may hold things past the edge
+    let p = el.parentElement, swipe = false; for (; p && p.id !== 'stage' && p.id !== 'sheet'; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX)) { swipe = true; break; }
+    if (!swipe && r.right > W + 1) out.push('past the right edge: ' + say(el));
+  }
+  for (const el of document.querySelectorAll('.hi-seg__item')) if (shown(el) && el.scrollWidth > el.clientWidth + 1) out.push('a choice’s words spill out of it: ' + say(el));
+  for (const g of document.querySelectorAll('.hi-seg')) { const it = [...g.children].filter(shown).map(x => x.getBoundingClientRect()); for (let i = 1; i < it.length; i++) if (it[i].left < it[i - 1].right - 1) out.push('choices overlap: ' + say(g)); }
+  // on the display nothing scrolls, so a side column taller than the screen hides what is under it
+  if (display) for (const el of document.querySelectorAll('.room__side, .money__side, .door__side, .pg__pick')) if (el.scrollHeight > el.clientHeight + 1) out.push('runs off the bottom: ' + say(el));
+  return [...new Set(out)].slice(0, 6);
+};
+
+test('every screen fits: the bedroom display and the phone', { skip: why, timeout: 240000 }, async () => {
+  const b = spawnSync(process.execPath, [path.join(ROOT, 'build-preview.js')], { cwd: ROOT });
+  assert.strictEqual(b.status, 0, 'the preview builds: ' + b.stderr);
+  const browser = await pw.chromium.launch(), bad = [], seen = { d: new Set(), p: new Set() };
+  try {
+    for (const [m, viewport, file] of [['d', { width: 1280, height: 720 }, 'index.html'], ['p', { width: 390, height: 844 }, 'phone.html']]) {
+      for (const at of [[13, 5], [2, 15]]) {   // an afternoon, and the middle of the night
+        const page = await (await browser.newContext({ viewport })).newPage();
+        page.on('pageerror', e => bad.push(`${m}: the page threw: ${e.message}`));
+        await page.addInitScript(([h, mi]) => { const d = new Date(); d.setHours(h, mi, 0, 0); window.HI_FAKE_NOW = d.getTime(); }, at);
+        await page.goto(pathToFileURL(path.join(ROOT, 'preview', file)).href);
+        await page.waitForSelector('#stage > *'); await page.waitForTimeout(400);
+        await page.evaluate(() => { const p = document.getElementById('pv'); if (p) p.remove(); });   // the preview's own little bar
+        const click = async sel => { const ok = await page.evaluate(s => { const el = document.querySelector(s); if (el) el.click(); return !!el; }, sel); await page.waitForTimeout(120); return ok; };
+        const check = async name => { seen[m].add(name); for (const x of await page.evaluate(look, m === 'd')) bad.push(`${m} ${at[0]}h ${name}: ${x}`); };
+        // the night screen is a clock: wake it first
+        if (at[0] < 6) { await check('night clock'); await click('[data-wake]'); }
+        const tabs = await page.evaluate(() => [...document.querySelectorAll('.hi-nav__item[data-go]')].map(e => e.dataset.go));
+        assert.ok(tabs.length >= 3, `${m}: the tabs are there (${tabs})`);
+        const visit = async (back, depth) => {   // every page and sheet that can be opened from what is showing
+          const sheets = await page.evaluate(() => [...new Set([...document.querySelectorAll('#stage [data-act="sheet"]')].map(e => e.dataset.v))]);
+          for (const v of sheets) { if (seen[m].has(at[0] + 'sheet ' + v)) continue; seen[m].add(at[0] + 'sheet ' + v);
+            if (await click(`#stage [data-act="sheet"][data-v="${v}"]`)) { await check('sheet ' + v); if (!await click('#sheet [data-close]')) await page.keyboard.press('Escape'); await back(); } }
+          const pages = await page.evaluate(() => [...new Set([...document.querySelectorAll('#stage [data-page]')].map(e => e.dataset.page))]);
+          for (const p of pages) { if (seen[m].has(at[0] + 'page ' + p)) continue; seen[m].add(at[0] + 'page ' + p);
+            if (!await click(`#stage [data-page="${p}"]`)) continue;
+            await check('page ' + p);
+            if (depth < 2) await visit(async () => { await back(); await click(`#stage [data-page="${p}"]`); }, depth + 1);
+            await back(); }
+        };
+        for (const t of tabs) { const go = () => click(`.hi-nav__item[data-go="${t}"]`); await go(); await check('tab ' + t); await visit(go, 0); }
+        // Settings opens from More: a sheet on the display, a tab on the phone
+        if (m === 'd') { assert.ok(await click('[data-sheet="more"]'), 'More opens'); await check('sheet more'); } else await click('.hi-nav__item[data-go="more"]');
+        assert.ok(await click('[data-act="set"]'), `${m}: Settings opens`);
+        const sets = await page.evaluate(() => [...document.querySelectorAll('.hi-pick[data-act="set"]')].map(e => e.dataset.v));
+        for (const s of sets) { await click(`.hi-pick[data-act="set"][data-v="${s}"]`); await check('settings ' + s); }
+        await page.context().close();
+      }
+    }
+  } finally { await browser.close(); }
+  for (const m of ['d', 'p']) for (const must of ['tab today', 'tab room', 'tab money', 'page week', 'page weather', 'page car', 'settings lights', 'settings health'])
+    assert.ok(seen[m].has(must), `${m === 'd' ? 'display' : 'phone'}: the walk reached "${must}" (it reached: ${[...seen[m]].filter(x => !/^\d/.test(x)).join(', ')})`);
+  assert.deepStrictEqual(bad, [], 'something on a screen is cut off, overlapping or broken');
+});
