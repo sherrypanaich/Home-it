@@ -15,7 +15,7 @@
     + '#vbub.on .vi{animation:vpulse 1s ease-in-out infinite}@keyframes vpulse{50%{transform:scale(1.12)}}'
     + '#vbub .vt{display:flex;flex-direction:column;gap:2px;min-width:0}#vbub small{color:var(--muted);font-weight:700;font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#vbub b{font-size:1.15rem;line-height:1.25}'
     + '#vbub form{display:flex;gap:8px}#vbub input{min-width:0;flex:1;font:inherit;padding:8px 10px;border:2px solid var(--edge);border-radius:10px;background:var(--surface2);color:var(--ink)}'
-    + '.vmic.live{background:var(--hl);color:var(--hl-ink)}.vmic.live::after{content:"";position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#E0243C}.vmic{position:relative}';
+    + '.vmic.live:not(.hi-voice):not(.hi-nav__ear){background:var(--hl);color:var(--hl-ink)}.vmic.live:not(.hi-voice):not(.hi-nav__ear)::after{content:"";position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#E0243C}.vmic{position:relative}';
   var stEl = document.createElement('style'); stEl.textContent = css; document.head.appendChild(stEl);
   var MIC = '<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
   var bub, bubT;
@@ -24,7 +24,7 @@
       bub.addEventListener('submit', function(e){ e.preventDefault(); var v = bub.querySelector('input').value.trim(); if (v) heard(v, true); });
       bub.addEventListener('click', function(e){ if (e.target.closest('[data-vx]')) hide(); }); }
     bub.innerHTML = '<span class="vi">' + MIC + '</span><span class="vt">' + (top ? '<small>' + o.esc(top) + '</small>' : '') + '<b>' + o.esc(main) + '</b></span>';
-    bub.classList.toggle('on', !!live); bub.hidden = false;
+    bub.classList.toggle('on', !!live); bub.hidden = false; hearing(!!live);
     clearTimeout(bubT); if (!keep) bubT = setTimeout(hide, live ? 8000 : 5000);
   }
   function typeBox(why){
@@ -32,7 +32,10 @@
     bub.querySelector('.vt').innerHTML = '<small>' + o.esc(why) + '</small><form><input class="kb" placeholder="Type a command, like lights off" aria-label="Type a command" autocomplete="off"><button class="btn sm primary">Go</button><button class="btn sm" type="button" data-vx>Close</button></form>';
     setTimeout(function(){ var i = bub.querySelector('input'); if (i) i.focus(); }, 50);
   }
-  function hide(){ if (bub) bub.hidden = true; }
+  function hide(){ if (bub) bub.hidden = true; hearing(false); }
+  // While it's taking in what you say: the screen's edge glows and the mic pills say so
+  var hearT;
+  function hearing(on){ document.documentElement.classList.toggle('hi-hearing', !!on); clearTimeout(hearT); if (on) hearT = setTimeout(function(){ hearing(false); }, 9000); paint(); }
   function chime(){
     try { var c = actx || new (window.AudioContext || window.webkitAudioContext)(), t = c.currentTime, g = c.createGain(); g.connect(c.destination);
       [660, 880].forEach(function(f, i){ var s = c.createOscillator(); s.frequency.value = f; s.connect(g); s.start(t + i * .09); s.stop(t + i * .09 + .08); });
@@ -111,7 +114,17 @@
   function listenOnce(){ typeBox(lastErr || 'Voice isn’t listening yet. Type it instead'); }
 
   var buttons = [];
-  function paint(){ buttons.forEach(function(b){ b.classList.toggle('live', mode === 'vosk' || mode === 'listener' || srOn); b.setAttribute('aria-label', mode === 'vosk' || mode === 'listener' ? 'Voice is listening for “' + wakeName() + '”. Tap to talk now' : 'Talk to Home it'); b.title = lastErr || ''; }); }
+  function stateText(){
+    if (document.documentElement.classList.contains('hi-hearing')) return 'Listening now…';
+    if (mode === 'listener') return 'On · hears you even with the screen dark';
+    if (mode === 'vosk') return 'On · listening while this page is open';
+    return lastErr ? 'Not listening · tap to type' : 'Not listening yet';
+  }
+  function paint(){ buttons = buttons.filter(function(b){ return b.isConnected; });
+    var on = mode === 'vosk' || mode === 'listener', st = stateText();
+    document.querySelectorAll('[data-voicestate]').forEach(function(e){ e.textContent = st; });
+    document.querySelectorAll('[data-voicestate-short]').forEach(function(e){ e.textContent = document.documentElement.classList.contains('hi-hearing') ? 'Hearing' : on ? 'On' : 'Off'; });
+    buttons.forEach(function(b){ b.classList.toggle('live', mode === 'vosk' || mode === 'listener' || srOn); b.setAttribute('aria-label', mode === 'vosk' || mode === 'listener' ? 'Voice is listening for “' + wakeName() + '”. Tap to talk now' : 'Talk to Home it'); b.title = lastErr || ''; }); }
   function wakeName(){ var w = o.settings().wake || 'jar'; return w.charAt(0).toUpperCase() + w.slice(1); }
   function mic(btn){
     if (!o || !o.laptop()) { btn.hidden = true; return; }

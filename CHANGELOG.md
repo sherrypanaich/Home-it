@@ -2,7 +2,16 @@
 
 ## v2.3.1 (not released yet)
 
+### New
+- **You can always see whether voice is listening.** The voice pill on Today and Room now says "On · hears you even with the screen dark" (or why it isn't), and a small mic on the side rail shows On or Off on every screen.
+- **The screen glows while it's listening.** After "Jar", the edges of the screen light up and the mic pulses until it has heard you, then the answer shows.
+
+### Changed
+- **Jar is now the wake word on your laptop too.** Homes still set to the old "Oye" move to "Jar" once (you can switch back in Settings, Voice and look).
+- **Room is tidier:** the TV shows once (its card on the right, with power and apps), music and offline lights sit under the tiles, and "Set up lights and devices" moved to the bottom of the right column, so nothing is cut off at the bottom of the screen.
+
 ### Fixed
+- The big screen now reloads by itself after Home it updates, even when it was left open the whole time.
 - The new voice parts (whisper and Piper) now install on the next update after `python3-venv` is added, instead of waiting a day.
 
 ## v2.3.0 · December 3, 2026

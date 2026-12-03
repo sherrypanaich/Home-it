@@ -204,7 +204,7 @@ def main():
                             log('Whisper didn’t answer:', e)
                             continue
                         if re.sub(r'[^a-z ]', '', text.lower()).strip() in wakes:
-                            chime()   # just "Jar", then a pause: listen a few seconds more for what comes next
+                            hearing()   # just "Jar", then a pause: listen a few seconds more for what comes next
                             sentence = Sentence(floor)
                         elif text:
                             send(text, text, woke=True)
@@ -214,7 +214,7 @@ def main():
                 if use_oww:
                     np, wake = oww
                     if max(wake.predict(np.frombuffer(chunk, dtype=np.int16)).values()) > 0.5:
-                        chime()
+                        hearing()
                         sentence = Sentence(floor)
                         continue
                 free.AcceptWaveform(chunk)
@@ -224,6 +224,7 @@ def main():
                     heard = (json.loads(rec.Result() if final else rec.PartialResult()).get('text' if final else 'partial') or '').replace('[unk]', '').strip()
                     if starts_with_wake(heard, wakes):
                         sentence = Sentence(floor, b''.join(recent))
+                        hearing()
                         rec, free, recent = KaldiRecognizer(model, RATE, grammar), KaldiRecognizer(model, RATE), []
                         continue
                     if final and heard:
@@ -240,6 +241,15 @@ def main():
             time.sleep(3)
         finally:
             mic.kill()
+
+
+def hearing():
+    """Tell the screens it's taking in a sentence (they glow and chime); with none open, chime here."""
+    try:
+        if not call('/api/local/voice', {'hearing': True}).get('screens'):
+            chime()
+    except Exception:
+        chime()
 
 
 def starts_with_wake(heard, wakes):
