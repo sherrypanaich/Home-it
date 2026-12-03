@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.3.2 (not released yet)
+## v2.3.2 · December 3, 2026
 
 ### Fixed
 - **The car can't start from a quick double tap.** On the big screen, Start car still needs a second tap, but now only one made on purpose: a second tap within a moment of the first (a sleepy double tap) is ignored.
