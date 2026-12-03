@@ -5,7 +5,7 @@
   'use strict';
   var H = window.H, I = window.HomeIT, MODE = window.HI_MODE === 'phone' ? 'phone' : 'display', DEMO = !!window.HOMEIT_DEMO;
   var root = document.documentElement, stage = document.getElementById('stage');
-  var S = null, ME = { name: '', kiosk: false }, VERSION = '', WX = null, MONEY = {}, LIGHTS = null, DEV = null, CAR = null, V = null;
+  var S = null, ME = { name: '', kiosk: false }, VERSION = '', WX = null, MONEY = {}, LIGHTS = null, DEV = null, CAR = null, V = null, MUSIC = null, ALARMS = null;
   var store = { get: function(k){ try { return localStorage.getItem('homeit2.' + k); } catch(e){ return null; } }, set: function(k, v){ try { localStorage.setItem('homeit2.' + k, v); } catch(e){} } };
   var ui = { screen: store.get('screen') || 'today', priv: store.get('private') === '1', sheet: null, carArm: 0, goodnight: +store.get('goodnight') || 0, peek: 0, added: '', dragging: false, offline: false, minute: -1, busy: {},
     page: null, stack: [], f: {}, arm: '', armAt: 0, week: 0, set: store.get('set') || 'lights', osk: store.get('osk') === '1', idleAt: Date.now(), kbLift: 0, carAsk: false, wasOffline: 0 };
@@ -70,7 +70,9 @@
   function loadLights(){ return api('api/lights').then(function(l){ LIGHTS = l; render(); }, function(){ LIGHTS = LIGHTS || { bulbs: [] }; render(); }); }
   function loadDevices(){ return api('api/devices').then(function(d){ DEV = d; render(); }, function(){ DEV = DEV || {}; render(); }); }
   function loadCar(){ return api('api/car').then(function(c){ CAR = c; render(); }, function(){}); }
-  function loadAll(){ return loadState().then(function(){ loadWeather(); loadMoney(); loadLights(); loadDevices(); loadCar(); }); }
+  function loadMusic(){ return api('api/music').then(function(m){ MUSIC = m; render(); }, function(){}); }
+  function loadAlarms(){ return api('api/alarms').then(function(a){ ALARMS = a.alarms || []; render(); }, function(){}); }
+  function loadAll(){ return loadState().then(function(){ loadWeather(); loadMoney(); loadLights(); loadDevices(); loadCar(); loadMusic(); loadAlarms(); }); }
 
   // ---------- what is true right now ----------
   function sun(){ var m = function(t){ return t ? H.mins(t) : null; }; return WX && WX.ok ? { rise: m(WX.sunrise), set: m(WX.sunset) } : null; }
@@ -116,9 +118,9 @@
   function reading(caption, value, note, glow){
     return '<div class="hi-reading' + (glow ? ' hi-reading--glow' : '') + '"><p class="hi-caption">' + esc(caption) + '</p><p class="hi-reading__value">' + value + '</p>' + (note ? '<p class="hi-reading__note">' + esc(note) + '</p>' : '') + '</div>';
   }
-  function wakeWord(){ var w = S.settings.wake || 'oye'; return w.charAt(0).toUpperCase() + w.slice(1); }
+  function wakeWord(){ var w = S.settings.wake || 'jar'; return w.charAt(0).toUpperCase() + w.slice(1); }
   function voiceHint(phrase){
-    if (S.settings.voice === 'off') return '';
+    if (S.settings.voice === 'off' || !(DEMO || ME.laptop)) return '';   // voice is on the Home it laptop only
     return '<button class="hi-voice" data-mic type="button"><span class="hi-voice__mic">' + ico('microphone') + '</span>Say “' + esc(wakeWord()) + ', ' + esc(phrase) + '”</button>';
   }
   function empty(icon, kind, title, note, button){
@@ -320,7 +322,7 @@
       + '<div class="room__voice">' + voiceHint('lights off') + btn('quiet', 'Set up lights and devices', 'data-act="set" data-v="lights"', 'sliders-horizontal', true) + '</div></section>'
       + (hasHome() ? '<section class="room__tiles' + (b.length > 4 ? ' room__tiles--many' : '') + '">' + tiles + '</section>'
         + '<section class="room__panel">' + (on.length || (LIGHTS && LIGHTS.sleep) ? '<div class="hi-card room__card"><div class="room__cardhead"><p class="hi-caption">Brightness</p>' + btn('quiet', 'Colour and timer', 'data-act="sheet" data-v="lightc"', 'lightbulb', true) + '</div>' + on.slice(0, 3).map(function(x){ return slider(x); }).join('') + sleepLine() + '</div>' : '')
-        + tvCard('room')
+        + tvCard('room') + musicCard()
         + (gone.length ? notice('wifi-slash', 'alert', gone.length > 1 ? gone.length + ' lights aren’t answering' : gone[0].name + ' is offline', 'Check the switch on the wall', '<button class="hi-btn hi-btn--secondary" data-find>Retry</button>') : '')
         + '</section>'
         : '<section class="hi-card room__none">' + (LIGHTS === null ? empty('lightbulb', '', 'Looking for your lights…', 'This takes a few seconds.') : empty('lightbulb', '', 'No lights or TV yet', 'Home it looks for WiZ lights and a Samsung TV on your Wi-Fi.', '<button class="hi-btn hi-btn--secondary" data-find>' + ico('arrows-clockwise') + 'Look for them</button>')) + '</section>')
@@ -676,12 +678,12 @@
   }
 
   // Settings: a menu on the left, one group of settings at a time on the right
-  var SETS = [['lights', 'lightbulb', 'Lights'], ['devices', 'television-simple', 'TV, PS5 and away'], ['home', 'squares-four', 'Home screen and night'], ['car', 'car-profile', 'Car'], ['voice', 'microphone', 'Voice and look'], ['general', 'sliders-horizontal', 'General']];
+  var SETS = [['lights', 'lightbulb', 'Lights'], ['devices', 'television-simple', 'TV, PS5 and away'], ['home', 'squares-four', 'Home screen and night'], ['car', 'car-profile', 'Car'], ['voice', 'microphone', 'Voice and look'], ['music', 'speaker-high', 'Music'], ['alarms', 'alarm', 'Alarms and reminders'], ['general', 'sliders-horizontal', 'General']];
   function pSettings(){
     var cur = ui.set || 'lights';
     var pick = '<nav class="hi-card pg__pick" aria-label="Settings">' + SETS.map(function(s){ var on = s[0] === cur; return '<button class="hi-pick' + (on ? ' is-current' : '') + '" type="button" data-act="set" data-v="' + s[0] + '"' + (on ? ' aria-current="page"' : '') + '>' + ico(s[1], on ? 'fill' : '') + esc(s[2]) + '</button>'; }).join('')
       + '<div class="pg__pickfoot"><a class="hi-btn hi-btn--quiet hi-btn--sm" href="api/logout">Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div></nav>';
-    var body = cur === 'lights' ? setLights() : cur === 'devices' ? setDevices() : cur === 'home' ? setHome() : cur === 'car' ? setCar() : cur === 'voice' ? setVoice() : setGeneral();
+    var body = cur === 'lights' ? setLights() : cur === 'devices' ? setDevices() : cur === 'home' ? setHome() : cur === 'car' ? setCar() : cur === 'voice' ? setVoice() : cur === 'music' ? setMusic() : cur === 'alarms' ? setAlarms() : setGeneral();
     return pageFrame('Settings', ME.name ? 'Signed in as ' + esc(ME.name) : '', '', cols('260px 1fr', pick + body, 'pg__set'));
   }
   function setLights(){
@@ -746,15 +748,78 @@
     return cols('1fr 1fr', c1 + '<div class="set__col">' + c3 + c2 + '</div>');
   }
   function setVoice(){
-    var look = S.settings.look, wake = S.settings.wake || 'oye';
-    var c1 = card('Voice', '', setting('Voice commands', 'Listens for the wake word, then does what you say', swHtml(S.settings.voice !== 'off', 'Voice commands', 'data-act="voice"'))
-      + '<div class="hi-field"><span class="hi-field__label">Wake word</span>' + segHtml('wake', [['oye', 'Oye'], ['jarvis', 'Jarvis'], ['hey home', 'Hey home'], ['computer', 'Computer']], wake, 'Wake word') + '</div>'
+    var look = S.settings.look, wake = S.settings.wake || 'jar';
+    var c1 = card('Voice', '', (DEMO || ME.laptop ? '' : '<p class="pg__quiet">Voice works only on the Home it laptop. These settings are for it.</p>') + setting('Voice commands', 'Listens for the wake word, then does what you say', swHtml(S.settings.voice !== 'off', 'Voice commands', 'data-act="voice"'))
+      + '<div class="hi-field"><span class="hi-field__label">Wake word</span>' + segHtml('wake', [['jar', 'Jar'], ['jarvis', 'Jarvis'], ['oye', 'Oye'], ['computer', 'Computer']], wake, 'Wake word') + '</div>'
       + setting('Speak replies', 'Answers out loud after a command', swHtml(S.settings.talk !== 'off', 'Speak replies', 'data-talk')));
     var c2 = card('Look', '', '<div class="hi-field"><span class="hi-field__label">Colours</span><div class="hi-seg hi-seg--block" role="group" aria-label="Colours">' + [['auto', 'Auto'], ['dark', 'Night'], ['light', 'Day']].map(function(o){ return '<button class="hi-seg__item" type="button" data-look="' + o[0] + '" aria-pressed="' + (look === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div><span class="hi-field__hint">Auto is Day from sunrise and Night from sunset</span></div>'
       + setting('Hide amounts', 'Money shows as dots until you turn it off', swHtml(ui.priv, 'Hide amounts', 'data-private'))
       + setting('Company', 'Hides money and pay until tomorrow', swHtml(company(), 'Company', 'data-company')));
     return cols('1fr 1fr', c1 + c2);
   }
+  // ---------- music (Spotify) ----------
+  function musicNow(){ return MUSIC && MUSIC.linked && MUSIC.now && MUSIC.now.title ? MUSIC.now : null; }
+  function musicCard(){
+    var n = musicNow(); if (!n) return '';
+    return '<div class="hi-card room__card mu"><div class="room__cardhead"><p class="hi-caption">' + (n.playing ? 'Playing' : 'Paused') + ' on ' + esc(n.device.name) + '</p></div>'
+      + '<p class="mu__title">' + esc(n.title) + '</p><p class="mu__by">' + esc(n.by) + '</p>'
+      + '<div class="mu__keys">' + btn('quiet', 'Back', 'data-act="mu" data-v="prev"', '', true) + btn(n.playing ? 'secondary' : 'primary', n.playing ? 'Pause' : 'Play', 'data-act="mu" data-v="' + (n.playing ? 'pause' : 'resume') + '"', n.playing ? 'pause' : 'play', true) + btn('quiet', 'Next', 'data-act="mu" data-v="next"', '', true) + '</div></div>';
+  }
+  var KIND_WORD = { tv: 'TV', computer: 'Laptop', phone: 'Phone', speaker: 'Speaker' };
+  function setMusic(){
+    var M = MUSIC;
+    if (!M) return card('Music', '', '<p class="pg__quiet">Checking Spotify…</p>');
+    if (!M.linked){
+      var steps = '<ol class="mu__steps"><li>On any computer, open <b>developer.spotify.com/dashboard</b>, sign in with your Spotify (it needs Premium) and tap <b>Create app</b>. Call it Home it.</li>'
+        + '<li>Under Redirect URIs, add this address exactly:<code class="mu__code">' + esc(M.redirect) + '</code></li>'
+        + '<li>Tick <b>Web API</b>, save, and copy the app’s <b>Client ID</b> into the box below.</li></ol>'
+        + (location.hostname !== '127.0.0.1' && location.protocol !== 'https:' ? '<p class="pg__quiet">Do this on the Home it laptop’s own screen: Spotify only lets this sign-in come back to the laptop itself or an https address.</p>' : '');
+      var form = '<form class="set__form" data-act-form="muid">' + input('muid', 'Client ID', fv('muid', ''), 'maxlength="40" autocomplete="off" placeholder="32 letters and numbers"') + '<button class="hi-btn hi-btn--secondary">Save</button></form>';
+      var go = M.hasClient ? '<div class="hi-card__foot"><a class="hi-btn hi-btn--primary hi-btn--block" href="api/music/spotify/start">' + ico('speaker-high', 'fill') + 'Connect Spotify</a></div>' : '';
+      return cols('1fr 1fr', card('Set up Spotify', '', '<p class="pg__quiet">Then say “' + esc(wakeWord()) + ', play Taylor Swift”, “play my chill playlist on the TV”, “next song” or “pause”.</p>' + steps)
+        + card('Your Spotify app', '', (M.hasClient ? ready(true, 'Client ID saved', M.clientId + ' · now tap Connect Spotify') : '') + form + go));
+    }
+    var devs = M.devices || [], cur = M.device || '';
+    var where = '<div class="hi-field"><span class="hi-field__label">Play on</span>' + segHtml('mudev', [['', 'Auto'], ['tv', 'TV'], ['computer', 'Laptop'], ['phone', 'Phone']], cur, 'Play on')
+      + '<span class="hi-field__hint">Where music starts when nothing is playing. Auto uses whatever Spotify you used last. Say “on the TV” to pick for one song. If Spotify isn’t open on the TV, Home it opens it.</span></div>';
+    var list = devs.length ? devs.map(function(d){ return moneyRow(d.kind === 'tv' ? 'television-simple' : 'speaker-high', d.active ? 'glow' : '', d.name, (KIND_WORD[d.kind] || 'Speaker') + (d.active ? ' · playing here' : ''), '').replace('</div></div>', '</div>' + (d.active ? '' : btn('quiet', 'Play here', 'data-act="mudev" data-v="' + esc(d.id) + '"', '', true)) + '</div>'); }).join('')
+      : '<p class="pg__quiet">' + esc(M.error || 'No Spotify open right now. Open Spotify on the TV, your phone or a computer and it shows here.') + '</p>';
+    var n = musicNow();
+    var c1 = card('Spotify', '', ready(true, 'Connected', 'Signed in as ' + (M.who || 'you') + '. Home it can play, pause, skip and change the volume.') + where
+      + '<div class="hi-card__foot">' + btn(armed('muoff') ? 'danger hi-btn--block' : 'quiet hi-btn--block', armed('muoff') ? 'Tap again to disconnect' : 'Disconnect Spotify', 'data-act="muoff"', 'trash') + '</div>');
+    var c2 = card('Spotify open on', '', list + (n ? '<p class="hi-caption mu__now">Now: ' + esc(n.title + (n.by ? ' · ' + n.by : '')) + '</p>' : ''));
+    return cols('1fr 1fr', c1 + c2);
+  }
+
+  // ---------- alarms and reminders (kept by the laptop, they ring with the screen dark) ----------
+  function whenText(ms){ var d = new Date(ms), t = H.fmtTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), td = H.ymd(new Date()), day = H.ymd(d);
+    return t + (day === td ? ' today' : day === H.addDays(td, 1) ? ' tomorrow' : ' ' + d.toLocaleDateString('en-CA', { weekday: 'long' })); }
+  function setAlarms(){
+    var A = (ALARMS || []).filter(function(a){ return a.kind !== 'timer'; });
+    var list = A.length ? A.map(function(a){ return moneyRow(a.kind === 'alarm' ? 'alarm' : 'bell-ringing', '', a.kind === 'alarm' ? 'Alarm, ' + whenText(a.at) : a.t, a.kind === 'alarm' ? (a.music ? 'With music' : 'Rings on this screen, or the laptop says it') : 'Reminder, ' + whenText(a.at), '')
+      .replace('</div></div>', '</div>' + iconBtn('trash', 'Remove', 'data-act="aldel" data-v="' + esc(a.id) + '"', true) + '</div>'); }).join('') : '<p class="pg__quiet">No alarms or reminders. Say “' + esc(wakeWord()) + ', wake me up at 6:30” or “remind me in 20 minutes to check the oven”.</p>';
+    var form = '<form class="set__form" data-act-form="aladd"><label class="hi-field"><span class="hi-field__label">Alarm at</span><input class="hi-field__input hi-field__input--time pg__time" type="time" data-f="alat" value="' + esc(fv('alat', '07:00')) + '"></label>'
+      + (MUSIC && MUSIC.linked ? setting('With music', 'Plays Spotify too', swHtml(fv('almu', false), 'With music', 'data-act="f" data-k="almu" data-v="' + !fv('almu', false) + '"')) : '')
+      + '<button class="hi-btn hi-btn--secondary">' + ico('alarm') + 'Set alarm</button></form>';
+    return cols('1fr 1fr', card('Coming up', '', list) + card('Add an alarm', '', form + '<p class="pg__quiet">It rings once, at the next time it comes round. Alarms keep ringing until you say “stop” or “snooze”, for up to 10 minutes.</p>'));
+  }
+  // An alarm, reminder or timer ringing: a sheet with Stop and Snooze, and a beep every few seconds
+  var ringBeep = null;
+  function ringOn(d){
+    if (!(DEMO || ME.laptop)) return;   // it rings on the laptop only
+    if (d.stop){ ui.ring = null; clearInterval(ringBeep); ringBeep = null; if (ui.sheet === 'ring') ui.sheet = null; loadAlarms(); return render(); }
+    ui.ring = d; ui.sheet = 'ring'; ui.peek = Date.now() + 10 * 60e3; ui.idleAt = Date.now(); render();
+    if (window.Voice && d.first) Voice.say('', d.say);
+    if (!ringBeep) ringBeep = setInterval(beep, 2500); beep();
+  }
+  function beep(){ try { var c = new (window.AudioContext || window.webkitAudioContext)(), t = c.currentTime, g = c.createGain(); g.connect(c.destination); g.gain.value = .12;
+    [0, .18, .36].forEach(function(o){ var s = c.createOscillator(); s.frequency.value = 880; s.connect(g); s.start(t + o); s.stop(t + o + .12); }); setTimeout(function(){ c.close(); }, 900); } catch(e){} }
+  function ringSheet(){
+    var d = ui.ring || {};
+    return '<div class="hi-scrim"></div><div class="hi-sheet mu__ring" role="alertdialog" aria-modal="true" aria-label="' + esc(d.say || 'Ringing') + '"><span class="hi-disc hi-disc--alert">' + ico(d.kind === 'alarm' ? 'alarm' : 'bell-ringing') + '</span>'
+      + '<p class="mu__ringtitle">' + esc(d.say || '') + '</p><div class="hi-timer__keys">' + btn('danger', 'Stop', 'data-act="alstop"', 'bell-ringing') + (d.kind === 'alarm' ? btn('secondary', 'Snooze 9 min', 'data-act="alsnooze"') : '') + '</div></div>';
+  }
+
   function setGeneral(){
     var s = S.settings;
     var c = '<section class="hi-card pg__general">' + '<form class="pg__inline" data-act-form="city">' + input('city', 'Weather city', fv('city', s.city), 'maxlength="60" placeholder="Belleville, Ontario"') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
@@ -883,6 +948,7 @@
     }
     if (sh === 'more') return '<div class="hi-scrim" data-close></div><div class="hi-sheet hi-sheet--more" role="dialog" aria-modal="true" aria-labelledby="sh-m"><div class="more__headrow"><h2 class="hi-sheet__title" id="sh-m">More</h2><button class="hi-btn hi-btn--quiet hi-btn--icon" data-close aria-label="Close">' + ico('check', 'bold') + '</button></div>' + moreHtml() + '</div>';
     if (sh === 'apps') return appsSheet();
+    if (sh === 'ring') return ringSheet();
     if (sh === 'timer') return '<div class="hi-scrim" data-close></div><div class="hi-sheet pg__tsheet" role="dialog" aria-modal="true" aria-label="Kitchen timer">' + timerCard() + '<button class="hi-btn hi-btn--quiet hi-btn--block" type="button" data-close>Close</button></div>';
     if (sh === 'newlist') return sheetWrap('nl', 'New list', 'Up to 8 of your own, like Weekend trip or Hardware store', input('lname', 'Name', fv('lname', ''), 'maxlength="24" placeholder="Weekend trip"'),
       btn('secondary', 'Cancel', 'data-close') + btn('primary', 'Add list', 'data-act="lnew"', 'plus'));
@@ -992,9 +1058,19 @@
   function refreshCar(j){ if (j && 'linked' in j) { CAR = j; render(); } else loadCar(); return j; }
   function setSetting(key, value){ return op('settings.set', { key: key, value: value }); }
   var ACT = {
-    f: function(t, d){ ui.f[d.k] = d.v === 'true' ? true : d.v === 'false' ? false : d.v; if (d.k === 'date' && d.v === 'pick') { ui.f.pickDay = true; delete ui.f.date; } render(); },
+    f: function(t, d){
+      if (d.k === 'wake') return setSetting('wake', d.v);   // settings that save as soon as they're picked
+      if (d.k === 'mudev') return post('api/music/setup', { device: d.v }).then(function(j){ MUSIC = j; render(); }, oops);
+      ui.f[d.k] = d.v === 'true' ? true : d.v === 'false' ? false : d.v; if (d.k === 'date' && d.v === 'pick') { ui.f.pickDay = true; delete ui.f.date; } render(); },
     step: function(t, d){ var cur = +(fv(d.k, +t.closest('.hi-stepper').querySelector('[data-value]').textContent)); ui.f[d.k] = Math.max(+d.min, Math.min(+d.max, cur + +d.d)); render(); },
     sheet: function(t, d){ ui.sheet = d.v; ui.arm = ''; if (d.v === 'bulb') ui.f = { mac: d.k }; else if (d.v === 'lightc') ui.f = { lt: 'all' }; else if (d.v === 'ib') ui.f = { ib: d.k }; else if (d.v === 'carstart') ui.f = {}; else if (d.v === 'newlist') ui.f.lname = ''; render(); },
+    mu: function(t, d){ var b = d.v === 'volup' ? { act: 'volume', step: 10 } : d.v === 'voldown' ? { act: 'volume', step: -10 } : { act: d.v };
+      api('api/music/do', b).then(function(j){ MUSIC = j; if (j.msg && j.msg !== 'Paused' && j.msg !== 'Playing') toast(j.msg); render(); setTimeout(loadMusic, 1200); }, oops); },
+    mudev: function(t, d){ post('api/music/do', { device: d.v }).then(function(j){ MUSIC = j; render(); }, oops); },
+    muoff: function(){ if (!armed('muoff')) return arm('muoff'); ui.arm = ''; post('api/music/setup', { forget: true }).then(function(j){ MUSIC = j; render(); }, oops); },
+    alstop: function(){ post('api/alarms', { act: 'stop' }).then(function(){ ringOn({ stop: true }); }, oops); },
+    alsnooze: function(){ post('api/alarms', { act: 'snooze' }).then(function(){ ringOn({ stop: true }); }, oops); },
+    aldel: function(t, d){ post('api/alarms', { act: 'del', id: d.v }).then(function(j){ ALARMS = j.alarms; render(); }, oops); },
     set: function(t, d){ if (ui.page !== 'settings') openPage('settings'); ui.set = d.v; ui.f = {}; ui.arm = ''; store.set('set', d.v); render(); },
     // lists
     ldel: function(t, d){ if (!armed('ldel' + d.v)) return arm('ldel' + d.v); ui.arm = ''; op('list.del', { id: d.v }); },
@@ -1187,6 +1263,8 @@
       ui.f['add_' + k] = ''; ui.f['rep_' + k] = '';
       return op('todo.add', args);
     }
+    if (f.dataset.actForm === 'muid') return post('api/music/setup', { clientId: String(fv('muid', '')).trim() }).then(function(j){ ui.f.muid = ''; MUSIC = j; render(); }, oops);
+    if (f.dataset.actForm === 'aladd') return post('api/alarms', { act: 'add', at: fv('alat', '07:00'), music: !!fv('almu', false) }).then(function(j){ ALARMS = j.alarms; ui.f = {}; render(); }, oops);
     if (f.dataset.actForm === 'city'){ var c = String(fv('city', '')).trim(); if (!c) return; return post('api/city', { city: c }).then(function(j){ if (j && j.state) take(j); WX = null; loadWeather(); }, oops); }
     if (f.dataset.actForm === 'ibadd'){ var it = String(fv('ibt', '')).trim(); if (!it) return; ui.f.ibt = ''; return op('inbox.add', { t: it, kind: 'todo', from: '' }); }
     if (f.dataset.actForm === 'cpass') return post('api/car/passenger', { name: fv('cpname', CAR && CAR.passenger ? CAR.passenger.name : ''), mac: fv('cpmac', CAR && CAR.passenger ? CAR.passenger.mac : '') }).then(function(j){ ui.f.cpname = undefined; ui.f.cpmac = undefined; if (j && j.msg) toast(j.msg); refreshCar(); }, oops);
@@ -1217,17 +1295,20 @@
   function start(){
     if (MODE === 'display' && !DEMO && window.innerWidth < 760 && !/[?&]full=1/.test(location.search)) return location.replace('phone');
     scale();
-    if (window.Voice) Voice.init({ api: api, toast: toast, esc: esc, demo: DEMO, phone: MODE === 'phone', settings: function(){ return S ? S.settings : {}; }, kiosk: function(){ return !!(ME && ME.kiosk); },
+    var mq = /[?&]music=([^&#]*)/.exec(location.search);
+    if (mq){ try { history.replaceState(null, '', location.pathname + '#settings'); } catch(e){} ui.set = 'music'; store.set('set', 'music'); setTimeout(function(){ toast(decodeURIComponent(mq[1].replace(/\+/g, ' '))); openPage('settings'); }, 600); }
+    if (window.Voice) Voice.init({ api: api, toast: toast, esc: esc, demo: DEMO, phone: MODE === 'phone', settings: function(){ return S ? S.settings : {}; }, kiosk: function(){ return !!(ME && ME.kiosk); }, laptop: function(){ return DEMO || !!(ME && ME.laptop); },
       run: function(d){ if (d.goodnight) sleepNow(); if (d.page && ['today', 'room', 'money'].indexOf(d.page) >= 0) go(d.page); else if (d.page === 'lights' || d.page === 'devices') go('room'); else if (d.page && PAGEFN[d.page]) openPage(d.page); if (d.car === 'go' || d.car === 'confirm') carTap('start'); loadLights(); loadDevices(); },
       demoRun: function(){ return { say: 'Voice works on the laptop' }; } });
-    if (DEMO){ window.HI_DEMO_START({ take: function(j){ take(j); }, set: function(k, v){ if (k === 'WX') WX = v; if (k === 'MONEY') MONEY = v; if (k === 'LIGHTS') LIGHTS = v; if (k === 'DEV') DEV = v; if (k === 'CAR') CAR = v; render(); } }); }
+    if (DEMO){ loadMusic(); loadAlarms(); window.HI_DEMO_START({ take: function(j){ take(j); }, set: function(k, v){ if (k === 'WX') WX = v; if (k === 'MONEY') MONEY = v; if (k === 'LIGHTS') LIGHTS = v; if (k === 'DEV') DEV = v; if (k === 'CAR') CAR = v; render(); } }); }
     else {
       var first = function(){ loadAll().then(function(){ if (window.Voice && Voice.sync) Voice.sync(); }, function(){ document.getElementById('wait').innerHTML = '<div class="hi-notice" role="status"><span class="hi-disc hi-disc--alert">' + ico('wifi-slash') + '</span><div class="hi-notice__text"><p class="hi-notice__title">Can’t reach the laptop</p><p class="hi-notice__note">Trying again every few seconds.</p></div></div>'; setTimeout(first, 5000); }); };
       first();
       try {
         var es = new EventSource('api/events');
+        es.addEventListener('ring', function(e){ try { ringOn(JSON.parse(e.data)); } catch(x){} });
         es.addEventListener('voice', function(e){ try { if (window.Voice && Voice.remote) Voice.remote(JSON.parse(e.data)); } catch(x){} });
-        es.addEventListener('changed', function(){ loadState().catch(function(){}); loadMoney(); loadCar(); loadLights(); loadDevices(); });
+        es.addEventListener('changed', function(){ loadState().catch(function(){}); loadMoney(); loadCar(); loadLights(); loadDevices(); loadMusic(); loadAlarms(); });
         es.onopen = function(){ if (ui.offline){ ui.offline = false; ui.wasOffline = Date.now(); render(); setTimeout(render, 4100); } };
         es.onerror = function(){ if (!ui.offline){ ui.offline = true; render(); } };
       } catch(e){}

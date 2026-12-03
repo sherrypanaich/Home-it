@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Home it's always-on ears: listens to the laptop's microphone all the time, offline, and passes every
 sentence to the Home it app on this computer. The app acts only on sentences that start with the wake word
-("Jarvis, lights off"), so this works with the screen dark, asleep, or the page closed.
+("Jar, lights off"), so this works with the screen dark, asleep, or the page closed.
 
 Nothing you say leaves the laptop: Vosk recognises speech here, limited to the words Home it knows,
 and the sentence goes to the app at 127.0.0.1 only.
@@ -91,21 +91,26 @@ def main():
         words = sorted(set(info.get('words') or []))
         grammar = json.dumps(words + ['[unk]'])
         rec = KaldiRecognizer(model, RATE, grammar)
+        # A second ear without the word list, for song, artist and playlist names ("Jar, play Bohemian Rhapsody").
+        # Its words only count after "play" or "queue"; everything else goes by the word list above.
+        free = KaldiRecognizer(model, RATE)
         mic = subprocess.Popen(['arecord', '-q', '-t', 'raw', '-f', 'S16_LE', '-r', str(RATE), '-c', '1'], stdout=subprocess.PIPE)
-        log('Listening for “%s” (%d words).' % (info.get('wake', 'oye'), len(words)))
+        log('Listening for “%s” (%d words).' % (info.get('wake', 'jar'), len(words)))
         refresh = time.time() + 300   # new lights, rooms or lists: pick up their names every 5 minutes
         try:
             while time.time() < refresh:
                 chunk = mic.stdout.read(4000)
                 if not chunk:
                     raise RuntimeError('the microphone stopped')
+                free.AcceptWaveform(chunk)
                 if not rec.AcceptWaveform(chunk):
                     continue
                 text = (json.loads(rec.Result()).get('text') or '').replace('[unk]', '').strip()
+                loose = (json.loads(free.FinalResult()).get('text') or '').strip()
                 if not text:
                     continue
                 try:
-                    r = call('/api/local/voice', {'text': text})
+                    r = call('/api/local/voice', {'text': text, 'free': loose})
                 except Exception as e:
                     log('Home it didn’t answer:', e)
                     continue

@@ -10,7 +10,7 @@ const { spawn, execFileSync } = require('child_process');
 const SERVER = path.join(__dirname, '..', 'server.js');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-test-'));
 const PORT = 8911, WX = 8912, BASE = `http://127.0.0.1:${PORT}`;
-const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: '127.0.0.1', WEATHER_URL: `http://127.0.0.1:${WX}/wx`, GEOCODE_URL: `http://127.0.0.1:${WX}/geo`, BACKUP_COPY_DIR: path.join(DATA, 'copy') };
+const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: '127.0.0.1', WEATHER_URL: `http://127.0.0.1:${WX}/wx`, GEOCODE_URL: `http://127.0.0.1:${WX}/geo`, BACKUP_COPY_DIR: path.join(DATA, 'copy'), HOME_IT_QUIET: '1' };
 const cli = (args, extra = {}) => execFileSync('node', [SERVER, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
 let proc, fake, cookie = '';
 
@@ -172,16 +172,41 @@ test('the laptop-only door stays shut to everyone else', async () => {
 test('the always-on listener talks to the app only with the laptop secret, and only after the wake word', async () => {
   const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
   const heard = (text, token = lk.token) => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(async r => ({ status: r.status, json: await r.json() }));
-  assert.equal((await heard('oye lights off', 'x'.repeat(lk.token.length))).status, 404);
+  assert.equal((await heard('jar lights off', 'x'.repeat(lk.token.length))).status, 404);
   assert.equal((await call('/api/local/voice/words')).status, 404);   // a signed-in browser isn't the listener
   const w = await fetch(BASE + '/api/local/voice/words', { headers: { 'X-Local-Token': lk.token } }).then(r => r.json());
-  assert.equal(w.on, true); assert.equal(w.wake, 'oye'); assert.ok(w.words.includes('oye') && w.words.includes('timer'));
+  assert.equal(w.on, true); assert.equal(w.wake, 'jar'); assert.ok(w.words.includes('jar') && w.words.includes('timer'));
   assert.equal((await heard('set a timer for five minutes')).json.ignored, true);   // no wake word: nothing happens
-  const wake = await heard('oye'); assert.equal(wake.json.listening, true);
+  const wake = await heard('jar'); assert.equal(wake.json.listening, true);
   const r = await heard('set a timer for five minutes');   // said within a few seconds of the wake word
   assert.equal(r.status, 200); assert.ok(!r.json.ignored); assert.ok(r.json.do.timer, JSON.stringify(r.json));
   assert.equal((await heard('set a timer for five minutes')).json.ignored, true);   // the window closes after one sentence
   assert.equal((await call('/api/voice/words')).json.listener, true);
+});
+
+test('voice is for the Home it laptop only, and alarms and reminders are kept by the laptop', async () => {
+  const fwd = { Cookie: cookie, 'X-Forwarded-For': '203.0.113.9' };
+  assert.equal((await call('/api/state')).json.me.laptop, true);
+  assert.equal((await fetch(BASE + '/api/state', { headers: fwd }).then(r => r.json())).me.laptop, false);   // through the tunnel: a phone
+  assert.equal((await fetch(BASE + '/api/voice/words', { headers: fwd })).status, 403);
+  assert.equal((await fetch(BASE + '/voice/model.tar.gz', { headers: fwd })).status, 403);
+  const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
+  const heard = text => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(r => r.json());
+  let r = await heard('jar wake me up at 6 30 am');
+  assert.match(r.say, /^Alarm set for 6:30 AM/);
+  const al = (await call('/api/alarms')).json.alarms;
+  assert.ok(al.some(a => a.kind === 'alarm')); assert.ok(al.some(a => a.kind === 'timer'));   // the earlier voice timer, kept by the laptop as no screen was open
+  r = await heard('jar when is my alarm'); assert.match(r.say, /Alarm at 6:30 AM/);
+  r = await heard('jar remind me in 5 minutes to check the oven'); assert.equal(r.say, 'Okay, I’ll remind you in 5 minutes to check the oven');
+  r = await heard('jar cancel my alarm'); assert.match(r.say, /^Cancelled your 6:30 AM/);
+  assert.deepEqual((await call('/api/alarms')).json.alarms.map(a => a.kind).sort(), ['remind', 'timer']);
+  r = await heard('jar play taylor swift'); assert.match(r.say, /Spotify isn’t connected yet/);
+  assert.equal((await call('/api/music')).json.linked, false);
+  r = await heard('jar what day is it'); assert.match(r.say, /^It’s \w+day, \w+ \d+$/);
+  r = await heard('jar change the wake word to oye'); assert.equal(r.say, 'Okay. Say Oye to talk to me');
+  assert.equal((await heard('jar lights off')).ignored, true);
+  r = await heard('oye change the wake word to jar'); assert.equal(r.say, 'Okay. Say Jar to talk to me');
+  r = await call('/api/alarms', { act: 'add', at: '07:15' }); assert.match(r.json.msg, /^Alarm set for 7:15 AM/);
 });
 
 // ---------- the AI assistant connector (mcp.js) ----------

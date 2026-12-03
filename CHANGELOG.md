@@ -2,12 +2,29 @@
 
 ## v2.3.0 (not released yet)
 
+**Home it, like a smart speaker.** Say "Jar" and ask for music, an alarm, a reminder or the day ahead, even with the screen dark.
+
 ### New
-- **Always listening, even with the screen dark.** A small helper now runs on the laptop all the time, so "Jarvis, lights off" (or Oye) works when the display is asleep, the sleep clock is up, or Home it isn't open at all. It starts with the laptop and comes back by itself if it stops.
-  - Everything stays on the laptop: speech is recognised offline, only for the words Home it knows, and nothing you say is recorded or sent anywhere.
+- **"Jar", a quick wake word**, now the one Home it starts with. Jarvis still works too, and you can still pick Oye or Computer in Settings, Voice and look. Or just say "Jar, change the wake word to Oye".
+- **Always listening, even with the screen dark.** A small helper runs on the laptop all the time, so "Jar, lights off" works when the display is asleep, the sleep clock is up, or Home it isn't open at all. It starts with the laptop and comes back by itself if it stops.
+  - Everything stays on the laptop: speech is recognised offline, and nothing you say is recorded or sent anywhere.
   - Say the wake word alone and it chimes, then listens for the next few seconds.
-  - When a screen is open, the answer shows and is spoken there as before. With no screen open, the laptop answers out loud.
-  - The mic button on the screen still works, and turning Voice off in Settings stops the helper listening too.
+  - When a screen is open, the answer shows and is spoken there. With no screen open, the laptop answers out loud.
+- **Music with Spotify.** "Jar, play Taylor Swift", "play my chill playlist on the TV", "play Bad Guy by Billie Eilish", "pause", "next song", "turn the music up", "what's playing", "add this song to the queue", "shuffle on", "like this song".
+  - Plays on the TV, your phone or the laptop, wherever Spotify is open. When you ask for the TV and Spotify isn't open there, Home it opens it.
+  - Your own playlists and favourite artists are recognised by name. "Stop" pauses the music.
+  - Set it up once in Settings, Music (it needs Spotify Premium). A Music card on Room shows what's playing, with Back, Pause and Next.
+- **Alarms and reminders that ring with the screen dark.** "Jar, wake me up at 6:30", "set an alarm for 7 am with music", "remind me in 20 minutes to check the oven", "remind me at 5 pm to call mom", "when is my alarm", "cancel my alarm", "snooze". The screen shows Stop and Snooze while it rings; with no screen open, the laptop says it out loud. Also in Settings, Alarms and reminders.
+- **More to ask**: "good morning" (the time, weather, your day and bills due), "what bills are due", "when do I work next", "when should I leave", "what's next", "what's tomorrow", "what's the weather tomorrow", "what's on my shopping list", "what day is it". And a few for fun: "tell me a joke", "flip a coin", "roll a die".
+- **Kitchen timers by voice keep counting with no screen open**: the laptop says when they're done.
+- **New Home iT logo** on the app icon, the phone's home screen icon and the sign-in pages: the house with its door lit.
+
+### Changed
+- **Voice works only on the Home it laptop.** Phones and other computers no longer show a mic or listen; voice settings say so there. Home it also no longer falls back to the browser's own speech typing, which sent your voice to the browser maker.
+
+### Fixed
+- Picking a wake word in Settings now saves it (it used to go back on its own).
+- Jarvis is now in the word list the offline recogniser listens for, so it's heard reliably.
 
 ## v2.2.0 (not released yet)
 
