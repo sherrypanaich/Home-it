@@ -1,5 +1,15 @@
 # What's new in Home it
 
+## v2.1.1 · December 3, 2026
+
+### Improved
+- **Lights in the same room are one light.** When two or more lights share a room, Room and Today show a single tile with the room's name, such as Bedroom. One tap turns them all on or off, and one slider sets their brightness together. Each light can still be renamed or moved to another room in Settings.
+- **No mouse arrow when you use touch.** Touching the screen hides the arrow, and it comes back when you move a mouse or trackpad.
+
+### Fixed
+- **Lights and TV are found again when their address changes.** Some routers don't pass "who's there?" messages between devices, so after a bulb was set up again, or the router handed out new addresses, Home it kept saying the lights weren't answering. Home it now also asks each address on the home network by itself, and finds the TV again by its Wi-Fi address.
+- **"Split it isn't running" after an update.** The `apps` commands lost track of Split it and Budget it each time Coolify redeployed them under a new container name. `apps.conf` can now hold just the start of the name, which stays the same.
+
 ## v2.1.0 · December 3, 2026
 
 **Only the new look.** The old screens are gone; everything they did now lives in the new design.

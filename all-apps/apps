@@ -30,9 +30,21 @@ url() { local u; u="$(conf "$(var "$1")_URL")"; [ -n "$u" ] && { echo "${u%/}"; 
 known() { case " $ALL " in *" $1 "*) return 0;; esac; say "No app called $1. The apps are: $ALL"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
+# docker:NAME from apps.conf, as the container is called right now. Coolify and others add a new
+# ending to the name on every redeploy, so NAME may be just the start of it (the part that stays).
+latest() {
+  local n c
+  case "$1" in docker:*) n="${1#docker:}";; *) echo "$1"; return;; esac
+  if have docker && ! docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qxF "$n"; then
+    c="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -F "$n" | grep "^$n" | head -1)"
+    [ -n "$c" ] && n="$c"
+  fi
+  echo "docker:$n"
+}
+
 # Where an app is: docker:NAME, service:NAME, folder:PATH or none
 where() {
-  local w d; w="$(conf "$(var "$1")")"; [ -n "$w" ] && { echo "$w"; return; }
+  local w d; w="$(conf "$(var "$1")")"; [ -n "$w" ] && { latest "$w"; return; }
   if have docker && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$1"; then echo "docker:$1"; return; fi
   if have systemctl && systemctl --user cat "$1.service" >/dev/null 2>&1; then echo "service:$1"; return; fi
   for d in "$HOME/$1" "$HOME/$(repo "$1")" "$HERE/../../$1" "$HERE/../../$(repo "$1")"; do

@@ -123,6 +123,14 @@ test('TV: Allow token kept, on from standby, off, volume, apps, PS5 through HDMI
   assert.equal(await D.tvDo('u1', 'off'), 'TV off'); assert.equal(tv.t.power, 'standby');
   const n = tv.t.keys.length; await D.tvDo('u1', 'off'); assert.equal(tv.t.keys.length, n, 'never presses power on a sleeping TV');
   assert.equal((await D.view('u1')).ps5.state, 'rest');
+  // the router gave the TV a new address: Home it finds it again by its Wi-Fi address and carries on
+  const moved = JSON.parse(fs.readFileSync(path.join(DATA, 'devices.json'))); assert.equal(moved.u1.tv.mac, 'aa:bb:cc:dd:ee:ff');
+  moved.u1.tv.ip = '127.0.0.9'; fs.writeFileSync(path.join(DATA, 'devices.json'), JSON.stringify(moved));
+  const Dm = require('../devices')({ DATA_DIR: DATA, readBody: null, send: null, changed: () => {}, lights: L, isDark: async () => true,
+    neighbours: async () => [{ ip: '127.0.0.1', mac: 'aa:bb:cc:dd:ee:ff', state: 'REACHABLE' }] });
+  tv.t.power = 'on'; assert.equal(await Dm.tvDo('u1', 'mute'), 'Mute pressed'); assert.equal(tv.t.keys.pop(), 'KEY_MUTE');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(DATA, 'devices.json'))).u1.tv.ip, '127.0.0.1');
+  Dm.stop(); tv.t.power = 'standby';
   // away: phone gone for longer than the wait -> lights and TV off; back after dark -> lights on
   await L.apply('u1', 'all', { on: true }); tv.t.power = 'on';
   const dev = JSON.parse(fs.readFileSync(path.join(DATA, 'devices.json')));
@@ -197,4 +205,11 @@ test('phone nearby: none saved, gone, back, seen recently by Away mode', async (
   nb = [{ ip: '192.168.1.30', mac: 'aa:bb:cc:dd:ee:ff', state: 'REACHABLE' }];
   assert.equal((await D2.phoneNear('u9')).near, true);
   D.stop(); D2.stop(); fs.rmSync(DIR, { recursive: true, force: true });
+});
+
+test('lights: every address on the home network is asked by itself too', () => {
+  const W = require('../wiz');
+  const h = W.hosts({ wlan0: [{ family: 'IPv4', internal: false, address: '192.168.0.27', netmask: '255.255.255.0' }], lo: [{ family: 'IPv4', internal: true, address: '127.0.0.1', netmask: '255.0.0.0' }] });
+  assert.equal(h.length, 253); assert.ok(h.includes('192.168.0.28')); assert.ok(!h.includes('192.168.0.27')); assert.ok(!h.includes('192.168.0.255')); assert.ok(!h.includes('192.168.0.0'));
+  assert.deepEqual(W.hosts({ big: [{ family: 'IPv4', internal: false, address: '10.0.0.5', netmask: '255.255.0.0' }] }), [], 'a huge network is left alone');
 });

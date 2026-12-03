@@ -36,7 +36,7 @@
   function view(msg){ return { ok: true, msg: msg, me: ME, version: VERSION, today: today, state: S }; }
   function setBulbs(target, b){
     LIGHTS.bulbs.forEach(function(x){
-      if (x.gone || !(target === 'all' || target === 'mac:' + x.mac)) return;
+      if (x.gone || !(target === 'all' || target === 'mac:' + x.mac || target === 'room:' + x.room)) return;
       x.now = { on: b.on !== false, dimming: b.dimming || (x.now && x.now.dimming) || 100 };
     });
     hooks.set('LIGHTS', LIGHTS);

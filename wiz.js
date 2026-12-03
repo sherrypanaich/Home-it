@@ -32,6 +32,20 @@ function targets() {
   return [...out].map(host => ({ host, port: PORT }));
 }
 
+// Every address on each home network (/22 or smaller). Some routers don't pass "ask everyone" messages between
+// devices, so find() also asks each address by itself: a bulb that got a new address is still found.
+function hosts(ifaces = os.networkInterfaces()) {
+  const out = [];
+  for (const list of Object.values(ifaces)) for (const n of list || []) {
+    if (n.family !== 'IPv4' && n.family !== 4 || n.internal) continue;
+    const ip = n.address.split('.').reduce((a, b) => a * 256 + +b, 0), mask = n.netmask.split('.').reduce((a, b) => a * 256 + +b, 0);
+    const size = 2 ** 32 - mask; if (size > 1024 || size < 4) continue;
+    const base = ip - ip % size;
+    for (let i = 1; i < size - 1; i++) { const x = base + i; if (x !== ip) out.push([Math.floor(x / 2 ** 24), (x >> 16) & 255, (x >> 8) & 255, x & 255].join('.')); }
+  }
+  return out;
+}
+
 function socket() {
   const s = dgram.createSocket({ type: 'udp4', reuseAddr: true });
   s.on('error', () => {});
@@ -75,7 +89,10 @@ function find(wait = +process.env.WIZ_FIND_MS || 2000) {
       try { s.setBroadcast(true); } catch {}
       const msg = Buffer.from(JSON.stringify({ id: 1, method: 'getPilot', params: {} }));
       const shout = () => { if (!closed) for (const t of targets()) s.send(msg, t.port, t.host, () => {}); };
-      shout(); setTimeout(shout, Math.min(400, wait / 3)); setTimeout(shout, Math.min(1000, wait * 2 / 3));
+      // then each address by itself, a few at a time so the Wi-Fi isn't flooded (skipped when tests name their own bulbs)
+      const each = process.env.WIZ_BROADCAST ? [] : hosts();
+      const sweep = (i = 0) => { if (closed) return; for (const h of each.slice(i, i + 64)) s.send(msg, PORT, h, () => {}); if (i + 64 < each.length) setTimeout(sweep, 40, i + 64); };
+      shout(); setTimeout(sweep, Math.min(150, wait / 6)); setTimeout(shout, Math.min(400, wait / 3)); setTimeout(shout, Math.min(1000, wait * 2 / 3));
     });
     setTimeout(() => { closed = true; try { s.close(); } catch {} resolve([...seen.values()]); }, wait);
   });
@@ -114,4 +131,4 @@ async function blink(bulb) {
   if (was) await set(bulb, was.on ? was : { on: false }).catch(() => {});
 }
 
-module.exports = { find, get, set, blink, params, SCENES, PORT };
+module.exports = { find, get, set, blink, params, hosts, SCENES, PORT };
