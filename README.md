@@ -174,6 +174,8 @@ Everything is in the `data` folder: `db.json` (shifts, lists, events, settings) 
 node --test test/*.test.js
 ```
 
+`test/screens.test.js` opens every screen in a real browser at the bedroom display's size and on a phone, and fails when something is cut off or overlapping. It needs Playwright with Chromium and is skipped without it.
+
 ## Licence
 
 MIT.

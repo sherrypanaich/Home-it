@@ -222,3 +222,23 @@ test('removing the car forgets the sign-in', async () => {
   assert.equal(r.json.linked, false);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(DATA, 'car.json'), 'utf8')), {});
 });
+
+test('a cold night makes the warm-up longer, but nothing starts the car by itself', () => {
+  const now = { ok: true, temp: 4, feels: 3, code: 0 };
+  const plain = P.plan(now), cold = P.plan({ ...now, nightLo: -9 });
+  assert.strictEqual(plain.minutes, 4); assert.strictEqual(plain.defrost, false);
+  assert.strictEqual(cold.minutes, 6, 'two more minutes after a night at -9');
+  assert.ok(cold.defrost && cold.rear && cold.wheel, 'defrost and the wheel are on');
+  assert.match(cold.why, /-9° overnight/);
+  // a mild morning after a frosty night: the mild plan would skip defrost
+  const mild = P.plan({ ok: true, temp: 8, feels: 7, code: 0, nightLo: -2 });
+  assert.strictEqual(mild.minutes, 4); assert.strictEqual(mild.defrost, true); assert.strictEqual(mild.seats, 'low');
+  // no change when the night was no colder than now, when it never got near freezing, or in summer
+  assert.deepStrictEqual(P.plan({ ...now, nightLo: 1 }), plain);
+  assert.deepStrictEqual(P.plan({ ok: true, temp: 14, feels: 14, code: 0, nightLo: 6 }), P.plan({ ok: true, temp: 14, feels: 14, code: 0 }));
+  assert.strictEqual(P.plan({ ok: true, temp: 28, feels: 29, code: 0, nightLo: 2 }).cool, true);
+  assert.ok(P.plan({ ...now, nightLo: -30 }).minutes <= P.MAX, 'never past the longest run');
+  // the plan is only a plan: car.js has no clock, schedule or timer that could start the car
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'car.js'), 'utf8');
+  assert.ok(!/setInterval|schedule/i.test(src.replace(/\/\/.*$/gm, '')), 'car.js has nothing that runs on a schedule');
+});

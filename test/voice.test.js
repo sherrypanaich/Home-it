@@ -130,6 +130,32 @@ test('lights: find, name, rooms, set, brighter, scenes, a bulb that stops answer
   assert.match(L.sleepIn('u1', 'all', 20), /off in 20 min/);
   L.stop();
 });
+test('your own scenes: the lights as they are now, saved under a name and brought back', async () => {
+  const L = require('../lights')({ DATA_DIR: DATA, readBody: null, send: null, changed: () => {} });
+  await L.find('u1', true);
+  await L.apply('u1', 'mac:a8bb50000001', L.want({ on: true, dimming: 20, temp: 2700 }));
+  await L.apply('u1', 'mac:a8bb50000002', { on: false });
+  assert.equal(await L.saveScene('u1', 'Movie'), 'Saved Movie');
+  await assert.rejects(L.saveScene('u1', '   '), /name/);
+  await L.apply('u1', 'all', L.want({ on: true, dimming: 100, temp: 6500 }));
+  assert.equal(b2.st.state, true);
+  assert.equal(await L.runScene('u1', 'movie'), 'Movie');
+  assert.equal(b1.st.state, true); assert.equal(b1.st.dimming, 20); assert.equal(b1.st.temp, 2700);
+  assert.equal(b2.st.state, false, 'a light that was off in the scene goes off');
+  let v = await L.view('u1', true);
+  assert.deepEqual(v.saved.map(x => [x.name, x.n]), [['Movie', 2]]);
+  assert.ok(v.bulbs[0].ip && v.bulbs[0].seen > 0, 'each light says where it is and when it last answered');
+  // the same name again replaces it; a bulb that doesn't answer keeps its last-answered time
+  assert.equal(await L.saveScene('u1', 'MOVIE'), 'Updated MOVIE');
+  assert.equal((await L.view('u1')).saved.length, 1);
+  bulb_mute('a8bb50000002', true);
+  v = await L.view('u1', true);
+  assert.equal(v.bulbs[1].gone, true); assert.ok(v.bulbs[1].seen > 0);
+  assert.match(await L.runScene('u1', v.saved[0].id), /1 didn’t answer/);
+  bulb_mute('a8bb50000002', false);
+  await assert.rejects(L.runScene('u1', 'nope'), /gone/);
+  L.stop();
+});
 const bulb_mute = (mac, on) => on ? fake.bulb.mute.add(mac) : fake.bulb.mute.delete(mac);
 
 test('schedules run at their minute, once', async () => {

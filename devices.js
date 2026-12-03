@@ -72,11 +72,15 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
     bad('Say on or off.');
   }
 
+  const seenAt = new Map();
   async function view(uid) {
     const me = mine(uid), a = me.away;
     const [tvPower, ps] = await Promise.all([me.tv ? TV.power(me.tv.ip) : null, me.ps5 ? PS.status(me.ps5.ip) : null]);
-    return { tv: me.tv ? { name: me.tv.name, model: me.tv.model, power: tvPower, allowed: !!me.tv.token, ps5Input: me.tv.ps5Input || 'KEY_HDMI1' } : null,
-      ps5: me.ps5 ? { name: me.ps5.name, state: ps.state } : null,
+    // when each last answered, for Device health (kept in memory: it starts again when Home it restarts)
+    if (me.tv && tvPower && tvPower !== 'off') seenAt.set(uid + ':tv', Date.now());
+    if (me.ps5 && ps && ps.state && ps.state !== 'off') seenAt.set(uid + ':ps5', Date.now());
+    return { tv: me.tv ? { name: me.tv.name, model: me.tv.model, power: tvPower, allowed: !!me.tv.token, ps5Input: me.tv.ps5Input || 'KEY_HDMI1', ip: me.tv.ip, seen: seenAt.get(uid + ':tv') || 0 } : null,
+      ps5: me.ps5 ? { name: me.ps5.name, state: ps.state, ip: me.ps5.ip, seen: seenAt.get(uid + ':ps5') || 0 } : null,
       away: { auto: a.auto, after: a.after, phone: a.phone, hasPhone: !!a.mac, welcome: a.welcome, state: a.state, since: a.since, seen: a.seen, log: a.log.slice(0, 8) },
       apps: Object.entries(TV.APPS).map(([k, v]) => ({ id: k, name: v[0] })) };
   }

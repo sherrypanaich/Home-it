@@ -1,5 +1,25 @@
 # What's new in Home it
 
+## v2.4.0 · December 3, 2026
+
+**Know what's answering, save your own scenes, and a warmer car after a cold night.** Plus the small things that were off on the bedroom screen and the phone.
+
+### New
+- **Device health.** Settings has a new page listing every light, the TV and the PlayStation: whether it answers right now, when it last did, and its address on your Wi-Fi. "Find again" looks for all of them at once. A TV or PlayStation that is simply off isn't counted as a problem. The page also explains how to stop addresses changing: reserve one for each device in your router.
+- **Your own scenes.** Set the lights how you like them, open "Colour and timer", type a name such as Movie and save. Tap the name later and every light goes back to exactly that: on or off, brightness, white or colour. Saving the same name again replaces it. Up to 12. Scenes cover lights only for now, not the TV.
+- **A cold night changes the car warm-up.** The plan used only the temperature right now. It now also looks at the coldest point of the last 10 hours. If the night was at or below 2° and clearly colder than now, the car runs 2 minutes longer with defrost on, and below freezing the wheel and your seat warm too. The reason shows with the plan ("it was -9° overnight"). The car still starts only when you press Start, say it or ask an assistant. Nothing starts it by itself.
+
+### Improved
+- **A test that looks at every screen.** Before a release, every screen is now opened in a real browser at the bedroom display's size and on a phone, in the day and at night, and the check fails if anything is cut off, overlapping or broken. The layout fixes below were all invisible to the old tests.
+
+### Fixed
+- **Choices that ran into each other on the phone.** "Once, Every week, Every month, Every year" on Add an event overlapped, and "Wake-up light" spilled out of its button. Each choice now gets the room its words need and wraps to two lines before it collides.
+- **Wake-up light and timers on the phone.** The form was wider than its card, so the time box, the stepper and Save were cut off at the right edge.
+- **Week on the phone.** "32 hours this week" was squeezed into a thin column beside its buttons. The buttons sit under the words now.
+- **Budgets in Money details.** Amounts read "$212 of $400," with a stray comma at the end.
+- **Settings list on the bedroom screen.** With the new pages the list had grown past its card and Sign out hung off the bottom.
+- **Voice hint with no lights.** The hint said "lights off" in a home with no lights. It now suggests something that works: a timer on Today, "goodnight" in Room.
+
 ## v2.3.2 · December 3, 2026
 
 ### Fixed

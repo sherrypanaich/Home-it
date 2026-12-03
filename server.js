@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.3.2';
+const VERSION = '2.4.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -668,20 +668,25 @@ async function weatherFor(set) {
   const key = set.lat + ',' + set.lon, hit = weatherCache.get(key);
   if (hit && Date.now() - hit.at < 15 * 60e3) return hit.data;
   try {
-    const q = new URLSearchParams({ latitude: set.lat, longitude: set.lon, timezone: 'auto', forecast_days: '8',
+    const q = new URLSearchParams({ latitude: set.lat, longitude: set.lon, timezone: 'auto', forecast_days: '8', past_days: '1',   // yesterday too, for the overnight low the car plan uses
       current: 'temperature_2m,apparent_temperature,weather_code,is_day',
       hourly: 'temperature_2m,weather_code,precipitation_probability',
       daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max' });
     const j = await getJson(WEATHER_URL + '?' + q), c = j.current || {}, d = j.daily || {}, h = j.hourly || {};
     const hm = t => String(t || '').slice(11, 16), now = String(c.time || '').slice(0, 13);
     const from = Math.max(0, (h.time || []).findIndex(t => t.slice(0, 13) >= now));
+    // with yesterday in the answer, today is no longer the first day: find it by date
+    const d0 = Math.max(0, (d.time || []).indexOf(String(c.time || '').slice(0, 10)));
+    const day = k => (d[k] || []).slice(d0);
+    const past = (h.temperature_2m || []).slice(Math.max(0, from - 10), from + 1).filter(Number.isFinite);
     const data = {
       ok: true, at: Date.now(), city: set.city,
       temp: Math.round(c.temperature_2m), feels: Math.round(c.apparent_temperature), code: c.weather_code, day: c.is_day !== 0,
-      hi: Math.round(d.temperature_2m_max?.[0]), lo: Math.round(d.temperature_2m_min?.[0]), rain: d.precipitation_probability_max?.[0] ?? null,
-      sunrise: hm(d.sunrise?.[0]), sunset: hm(d.sunset?.[0]),
-      days: (d.time || []).slice(1, 8).map((t, i) => ({ date: t, code: d.weather_code?.[i + 1], hi: Math.round(d.temperature_2m_max?.[i + 1]), lo: Math.round(d.temperature_2m_min?.[i + 1]), rain: d.precipitation_probability_max?.[i + 1] ?? null })),
-      tomorrow: { code: d.weather_code?.[1], hi: Math.round(d.temperature_2m_max?.[1]), lo: Math.round(d.temperature_2m_min?.[1]) },
+      hi: Math.round(day('temperature_2m_max')[0]), lo: Math.round(day('temperature_2m_min')[0]), rain: day('precipitation_probability_max')[0] ?? null,
+      nightLo: past.length >= 6 ? Math.round(Math.min(...past)) : null,
+      sunrise: hm(day('sunrise')[0]), sunset: hm(day('sunset')[0]),
+      days: day('time').slice(1, 8).map((t, i) => ({ date: t, code: day('weather_code')[i + 1], hi: Math.round(day('temperature_2m_max')[i + 1]), lo: Math.round(day('temperature_2m_min')[i + 1]), rain: day('precipitation_probability_max')[i + 1] ?? null })),
+      tomorrow: { code: day('weather_code')[1], hi: Math.round(day('temperature_2m_max')[1]), lo: Math.round(day('temperature_2m_min')[1]) },
       hours: (h.time || []).slice(from, from + 24).map((t, i) => ({ t: hm(t), temp: Math.round(h.temperature_2m[from + i]), code: h.weather_code[from + i], rain: h.precipitation_probability?.[from + i] ?? null }))
     };
     if (!Number.isFinite(data.temp)) throw new Error('weather came back empty');
