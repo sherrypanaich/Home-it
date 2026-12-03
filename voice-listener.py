@@ -247,6 +247,7 @@ def main():
                             said = Ear(KaldiRecognizer(model, RATE, grammar))
                         elif text:
                             r = send(text, text, woke=True, grammar=gtext)
+                            drain(mic)
                             if r.get('listen') and use_whisper:   # it asked a question ("What time?"): hear the answer, no wake word
                                 sentence, said = Sentence(floor, wait=6000), Ear(KaldiRecognizer(model, RATE, grammar))
                     continue
@@ -273,6 +274,8 @@ def main():
                         continue
                     if final and heard:
                         r = send(heard, (json.loads(free.FinalResult()).get('text') or '').strip())   # "yes" to start the car needs no wake word
+                        if r.get('say'):
+                            drain(mic)
                         if r.get('listen'):
                             sentence, said = Sentence(floor, wait=6000), Ear(KaldiRecognizer(model, RATE, grammar))
                     continue
@@ -287,6 +290,23 @@ def main():
             time.sleep(3)
         finally:
             mic.kill()
+
+
+def drain(mic):
+    """Throw away the sound that piled up while Home it was answering out loud, so the next sentence doesn't
+    start with its own voice ("What time should I set the alarm for?") heard back through the speaker."""
+    time.sleep(0.3)
+    fd = mic.stdout.fileno()
+    try:
+        os.set_blocking(fd, False)
+        while True:
+            try:
+                if not os.read(fd, 65536):
+                    break
+            except BlockingIOError:
+                break
+    finally:
+        os.set_blocking(fd, True)
 
 
 def hearing():

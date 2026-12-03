@@ -1,5 +1,30 @@
 # What's new in Home it
 
+## v2.5.0 · not released yet
+
+**Voice understands far more ways of saying things, and hears you right more often.** Built from what you actually said to Jar on December 3.
+
+### New
+- **Hundreds of new ways to say commands.** Voice now reads sentences the way Home Assistant's Assist does: a list of sentence patterns for every command (over 370 of them), all offline and with no AI. Alarms, timers, reminders, lights, scenes, the TV, the PS5, music, weather, the time, bills and the Inbox all have many phrasings. When a sentence could mean two things, the most specific one wins: "turn off all alarms" cancels alarms and never touches the lights.
+- **More than one thing at once.** "Turn off the TV and the PS5", "turn off the lights and the TV", "pause the music and turn on the lights".
+- **Alarms you can manage by voice.** "What alarms do I have", "cancel my 7 am alarm", "cancel tomorrow's alarm", "cancel all alarms". With several alarms and no time said, Jar lists them and asks which one, or all of them.
+- **Reminders and the Inbox by voice.** "What reminders do I have", "cancel the reminder about the oven", "cancel all reminders", "what's in my inbox".
+- **"Turn it off" works.** It means what you just used (the lights, the TV, the PS5, the music or the timer). If nothing was used in the last 10 minutes, Jar asks what to turn off. A ringing alarm is stopped first.
+- **Questions when unsure.** If a sentence matches two different things equally well, Jar asks "Did you mean the alarms or the lights?" and you answer without the wake word.
+
+### Fixed
+- **The wrong hearing won.** After "Jar", Home it hears each sentence twice. The word-list hearing was preferred, and it was the wrong one almost every time on December 3 ("Turn off PS5" became "turn up ye bright", so the lights got brighter). Whisper's hearing now comes first, and the word-list hearing is used only when whisper's makes no sense.
+- **Jar heard itself.** Its own question ("What time should I set the alarm for?") was picked up by the microphone and mixed into your answer. The sound recorded while Jar talks is now thrown away, and anything that repeats what Jar just said is ignored.
+- **Made-up sentences.** On quiet moments whisper sometimes "heard" its hint sentences ("Play music on the TV. What time is it?") and turned the TV on. The hints are gone, and if they ever show up they're ignored.
+- **The wake word heard as another word.** "Jure, turn on light" or "Yeah" right after the wake word now count as Jar.
+- **Times like "5.40 pm".** Alarms said with a time now set straight away, morning or evening as said, without asking "What time?" again.
+- **A new command while Jar waits for an answer.** Saying something else, like "start the car", now does that instead of "Sorry, how long?".
+- **"Remind me tomorrow at 9 to pay rent"** reminded you to "morrow to pay rent".
+
+### Improved
+- **Your own choice of speech model.** WHISPER_MODEL in home-it.env picks the whisper model. base stays the default: on this laptop small took 2.6 times as long and wasn't more accurate.
+- **A voice log.** Each sentence after the wake word is logged with both hearings and what ran, to make problems easy to find.
+
 ## v2.4.0 · December 3, 2026
 
 **Know what's answering, save your own scenes, and a warmer car after a cold night.** Plus the small things that were off on the bedroom screen and the phone.

@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.4.0';
+const VERSION = '2.5.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -402,8 +402,10 @@ function voiceCtx(uid) {
   return { rooms: w.rooms, lights: w.lights, lists: H.listKeys(s).map(k => ({ key: k, name: H.listName(s, k) })), scenes: lights.SCENES, music: spotify.words(uid) };
 }
 // Returns { say, do }: say is the sentence for the screen and the voice; do is for the screen (timer, page, car, goodnight).
-async function runVoice(uid, words, free) {
-  const c = CMD.parse(words, voiceCtx(uid)), s = stateOf(uid);
+const lastTopic = new Map();   // uid -> { c, at }: what "turn it off" means for a few minutes
+async function runVoice(uid, words, free, parsed) {
+  const c = parsed || CMD.parse(words, voiceCtx(uid)), s = stateOf(uid);
+  if (['lights', 'tv', 'ps5', 'music', 'alarm', 'timer'].includes(c.kind)) lastTopic.set(uid, { c, at: Date.now() });
   // The always-on listener also sends what it heard without the word list ("free"), for song and artist names it doesn't know.
   if (c.kind === 'music' && (c.act === 'play' || c.act === 'queue') && free) {
     const f = CMD.parse((/\b(?:play|put on|listen to|queue)\b.*$/.exec(CMD.norm(free)) || [''])[0], {});
@@ -411,6 +413,26 @@ async function runVoice(uid, words, free) {
   }
   const tryIt = async f => { try { return await f(); } catch (e) { return e.message; } };
   switch (c.kind) {
+    case 'multi': {   // "turn off the TV and the PS5"
+      const said = [];
+      for (const p of c.parts) { const r = await runVoice(uid, '', '', Object.assign({ heard: c.heard }, p)); if (r.say) said.push(r.say.replace(/\.$/, '')); }
+      return { say: said.join('. ') };
+    }
+    case 'clarify': {   // two different things matched equally well: ask which one
+      const [a, b] = c.options;
+      return { say: 'Did you mean ' + CMD.topicName(a) + ' or ' + CMD.topicName(b) + '?', follow: { k: 'choose', options: c.options } };
+    }
+    case 'vague': {   // "turn it off": what's ringing, else what was just used, else ask
+      if (c.act === 'off' && alarms.isRinging(uid)) { alarms.stop(uid); return { say: 'Alarm off', do: { cancel: true } }; }
+      const l = lastTopic.get(uid);
+      if (l && Date.now() - l.at < 10 * 60e3) {
+        const k = l.c.kind, on = c.act === 'on';
+        const next = k === 'lights' ? { kind: 'lights', target: l.c.target, want: { on } } : k === 'tv' ? { kind: 'tv', act: c.act } : k === 'ps5' ? { kind: 'ps5', act: c.act }
+          : k === 'music' ? { kind: 'music', act: on ? 'resume' : 'pause' } : k === 'timer' && !on ? { kind: 'timer', min: 0 } : k === 'alarm' && !on ? { kind: 'alarm', act: 'off', all: false } : null;
+        if (next) return runVoice(uid, '', '', Object.assign({ heard: c.heard }, next));
+      }
+      return { say: 'What should I turn ' + c.act + '? The lights, the TV, the PS5, or the music?', follow: { k: 'vague', act: c.act } };
+    }
     case 'lights': return { say: await tryIt(() => lights.apply(uid, c.target, lights.want(c.want))) };
     case 'sleep': return { say: await tryIt(() => lights.sleepIn(uid, c.target, c.minutes)) };
     case 'tv': {
@@ -452,13 +474,35 @@ async function runVoice(uid, words, free) {
         const list = alarms.list(uid, 'alarm');
         if (alarms.isRinging(uid)) { alarms.stop(uid); return { say: 'Alarm off' }; }
         if (!list.length) return { say: 'You don’t have any alarms' };
-        const gone = alarms.remove(uid, a => a.kind === 'alarm' && (c.all || a.id === list[0].id));
-        return { say: gone > 1 ? 'Cancelled ' + gone + ' alarms' : 'Cancelled your ' + whenWords(list[0].at) + ' alarm' };
+        if (c.all) {
+          const gone = alarms.remove(uid, a => a.kind === 'alarm' || (c.reminders && a.kind === 'remind'));
+          return { say: gone > 1 ? 'Cancelled all ' + gone + (c.reminders ? ' alarms and reminders' : ' alarms') : 'Cancelled your ' + whenWords(list[0].at) + ' alarm' };
+        }
+        let one = list[0];
+        if (c.at) {   // "cancel my 7 am alarm": the alarm at that time (am or pm when not said)
+          const hm = a => { const d = new Date(a.at); return [d.getHours(), d.getMinutes()]; };
+          one = list.find(a => { const [h, m] = hm(a); return m === c.at.m && (c.at.ampm ? h === (c.at.h % 12) + (c.at.ampm === 'pm' ? 12 : 0) : h % 12 === c.at.h % 12); });
+          if (!one) return { say: 'You don’t have an alarm at ' + sayTime(H.hhmm(((c.at.h % 12) + (c.at.ampm === 'pm' ? 12 : 0)) * 60 + c.at.m)).replace(/ (AM|PM)$/, c.at.ampm ? ' $1' : '') + '. Your alarms: ' + list.slice(0, 3).map(a => whenWords(a.at)).join(', ') };
+        } else if (c.tomorrow) one = list.find(a => H.ymd(new Date(a.at)) === H.addDays(today(), 1)) || one;
+        if (list.length > 1 && !c.at && !c.tomorrow) {   // several alarms and no time said: ask which
+          return { say: 'You have ' + list.length + ' alarms: ' + list.slice(0, 4).map(a => whenWords(a.at)).join(', ') + '. Which one, or all of them?', follow: { k: 'which-alarm' } };
+        }
+        alarms.remove(uid, a => a.id === one.id);
+        return { say: 'Cancelled your ' + whenWords(one.at) + ' alarm' };
       }
       const a = await tryIt(() => alarms.add(uid, 'alarm', c)); if (typeof a === 'string') return { say: a };
       return { say: 'Alarm set for ' + whenWords(a.at) + (a.music && spotify.linked(uid) ? ', with music' : '') };
     }
     case 'remind': {
+      if (c.act === 'off') {
+        const list = alarms.list(uid, 'remind');
+        if (!list.length) return { say: 'You don’t have any reminders' };
+        const t = CMD.norm(c.t || '').replace(/^(to|about|for) /, '');
+        const pick = c.all ? null : t ? list.find(a => CMD.norm(a.t).includes(t) || t.includes(CMD.norm(a.t))) : list.length === 1 ? list[0] : null;
+        if (!c.all && !pick) return { say: 'You have ' + list.length + ' reminders: ' + list.slice(0, 4).map(a => a.t).join(', ') + '. Which one, or all of them?', follow: { k: 'which-remind' } };
+        const gone = alarms.remove(uid, a => a.kind === 'remind' && (c.all || a.id === pick.id));
+        return { say: c.all ? 'Cancelled ' + (gone > 1 ? 'all ' + gone + ' reminders' : 'your reminder') : 'Cancelled the reminder to ' + pick.t };
+      }
       if (c.need === 'what') return { say: 'What should I remind you about?', follow: { k: 'remind-what' } };
       if (c.need === 'time') return { say: 'When should I remind you?', follow: { k: 'remind-time', t: c.t } };
       const a = await tryIt(() => alarms.add(uid, 'remind', c)); return { say: typeof a === 'string' ? a : 'Okay, I’ll remind you ' + (c.inMin != null ? 'in ' + inWords(a.at) : 'at ' + whenWords(a.at)) + ' to ' + a.t }; }
@@ -476,9 +520,19 @@ async function runVoice(uid, words, free) {
       if (c.what === 'timer') return { say: '', do: { timerAsk: true } };
       if (c.what === 'date') { const d = new Date(); return { say: 'It’s ' + d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }) }; }
       if (c.what === 'alarms') {
-        const l = alarms.list(uid).filter(a => a.kind !== 'timer');
-        if (!l.length) return { say: 'You don’t have any alarms or reminders' };
-        return { say: l.slice(0, 4).map(a => (a.kind === 'alarm' ? 'Alarm at ' : 'Reminder at ') + whenWords(a.at) + (a.kind === 'remind' ? ' to ' + a.t : '')).join('. ') };
+        const l = alarms.list(uid, 'alarm');
+        if (!l.length) return { say: 'You don’t have any alarms' };
+        return { say: (l.length > 1 ? l.length + ' alarms: ' : 'One alarm, ') + l.slice(0, 5).map(a => whenWords(a.at)).join(', ') };
+      }
+      if (c.what === 'reminders') {
+        const l = alarms.list(uid, 'remind');
+        return { say: l.length ? l.slice(0, 5).map(a => a.t + ', ' + whenWords(a.at)).join('. ') : 'You don’t have any reminders' };
+      }
+      if (c.what === 'inbox') {
+        const l = (s.inbox || []).filter(x => !x.done);
+        if (!l.length) return { say: 'Your inbox is clear' };
+        l.sort((a, b) => (b.hi ? 1 : 0) - (a.hi ? 1 : 0));
+        return { say: l.length + ' thing' + (l.length > 1 ? 's' : '') + ' in your inbox. ' + l.slice(0, 4).map(x => x.t).join('. ') + (l.length > 4 ? '. And ' + (l.length - 4) + ' more' : ''), do: { page: 'inbox' } };
       }
       if (c.what === 'bills') {
         const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return { say: 'Money is hidden in company mode.' };
@@ -558,6 +612,42 @@ let listenerSeen = 0, listenerAssist = false;   // assist: it has openWakeWord a
 const listenerAlive = () => Date.now() - listenerSeen < 90e3;
 const heardWait = new Map();   // uid -> { woke: until, confirm: until }
 function ownerUid() { const e = Object.entries(users.users); const o = e.find(([, u]) => u.owner) || e[0]; return o ? o[0] : null; }
+// Whisper sometimes adds words it wasn't told: its old hint sentences, or Home it's own question heard through the
+// speaker. These go before choosing what was said.
+const WHISPER_LEAKS = ['jar turn on the lights', 'set an alarm for 6 30 am', 'remind me at 5 pm', 'play music on the tv', 'what time is it'];
+const WAKE_SLIPS = /^(jar|jarr|jaar|jaw|jah|ja|jor|jure|joe|john|char|czar|tsar|yeah|yes|hey|hi|ok|okay|um|uh|8)$/;
+function sentencesOf(text) { return String(text || '').split(/[.?!]+(?:\s+|$)|\s*,\s+(?=(?:and |then )?(?:jar|turn|set|play|cancel|what|wake|remind|stop)\b)/i).map(x => x.trim()).filter(Boolean); }
+function echoOf(sentence, said) {   // most of its words are in what Home it just said
+  const a = CMD.norm(sentence).split(' ').filter(Boolean), b = new Set(CMD.norm(said || '').split(' '));
+  return a.length > 1 && b.size > 1 && a.filter(x => b.has(x)).length / a.length >= 0.6;
+}
+// Every way of reading what was heard, scored: a full template match counts most, then the old word rules,
+// whisper before Vosk's word-list hearing (whisper was right far more often in Sherry's log).
+function readings(uid, text, grammar, set, woke, lastSaid, plain) {
+  const ctx = voiceCtx(uid), wakes = (CMD.WAKES[set.wake] || CMD.WAKES.jar).slice().sort((a, b) => b.length - a.length), out = [];
+  const raw = sentencesOf(text), leaks = raw.filter(x => WHISPER_LEAKS.includes(CMD.norm(x))).length;
+  // two or more hint sentences: whisper made it all up (it does on near silence); one among others: drop that one
+  const sents = leaks >= 2 ? [] : raw.filter(x => !(raw.length > 1 && WHISPER_LEAKS.includes(CMD.norm(x))) && !echoOf(x, lastSaid));
+  const tries = sents.length > 1 ? sents.concat([sents.join(' ')]) : sents;
+  const consider = (t, penalty, src) => {
+    let s = CMD.norm(t); if (!s) return;
+    const wk = CMD.wake(s, set.wake);
+    if (wk.woke) s = wk.rest;
+    else if (woke || plain) { const x = wakes.find(w => (' ' + s + ' ').includes(' ' + w + ' ')); if (x) s = (s + ' ').slice((' ' + s + ' ').indexOf(' ' + x + ' ') + x.length + 1).trim(); }
+    else if (!woke) return;
+    const f = s.split(' '), slip = woke && f.length > 1 && WAKE_SLIPS.test(f[0]);
+    const variants = slip ? [[f.slice(1).join(' '), 0], [s, 0.25]] : [[s, 0]];   // "Jure, turn on light": the wake word misheard
+    for (const [v, p] of variants) {
+      if (!v) { out.push({ words: '', c: null, score: -0.5 - penalty - p, src, wakeOnly: true }); continue; }
+      const c = CMD.parse(v, ctx), base = c.kind === 'unknown' ? -1 : c.score != null ? c.score : 1;
+      out.push({ words: v, c, score: base - penalty - p, src, woke: wk.woke });
+    }
+  };
+  for (const t of tries) consider(t, 0, 'whisper');
+  if (grammar) consider(grammar, 1.5, 'vosk');
+  return out.sort((a, b) => b.score - a.score);
+}
+
 // woke: openWakeWord already heard the wake word ("Hey Jarvis"), so the whole sentence is the command.
 async function listenerHeard(uid, text, free, woke, grammar) {
   const set = stateOf(uid).settings, w = heardWait.get(uid) || {}, now = Date.now();
@@ -576,10 +666,27 @@ async function listenerHeard(uid, text, free, woke, grammar) {
   }
   // A question is waiting for its answer ("What time should I set the alarm for?"): no wake word needed
   if (w.follow && w.follow.until > now) {
-    const f = w.follow, said = CMD.wake(text, set.wake).rest || CMD.norm(text), heardG = grammar ? (CMD.wake(grammar, set.wake).rest || CMD.norm(grammar)) : '';
+    const f = w.follow, clean = sentencesOf(text).filter(x => !echoOf(x, w.lastSaid)).join(' ') || text;
+    text = clean;
+    const said = CMD.wake(text, set.wake).rest || CMD.norm(text), heardG = grammar ? (CMD.wake(grammar, set.wake).rest || CMD.norm(grammar)) : '';
     const k = CMD.parse(said, voiceCtx(uid)).kind;
     let phrase = null;
     if (k === 'cancel' || k === 'no') { w.follow = null; return finish(uid, w, { heard: said, say: 'Okay', do: {} }); }
+    // "Did you mean the alarms or the lights?" / "What should I turn off?" / "Which alarm?"
+    if (['choose', 'vague', 'which-alarm', 'which-remind'].includes(f.k)) {
+      const ctx = voiceCtx(uid), all = /\b(all|both|every|everything|all of them)\b/.test(said);
+      let c = null;
+      if (f.k === 'choose') {
+        c = /\b(first|1st|the first one|former)\b/.test(said) ? f.options[0] : /\b(second|2nd|last|latter)\b/.test(said) ? f.options[1]
+          : f.options.find(o => CMD.topicName(o).split(' ').slice(-1)[0].replace(/s$/, '') && new RegExp('\\b' + CMD.topicName(o).split(' ').slice(-1)[0].toLowerCase().replace(/s$/, '') + 's?\\b').test(said)) || null;
+      } else if (f.k === 'vague') {
+        const own = CMD.parse(said, ctx);
+        c = own.kind !== 'unknown' && own.kind !== 'vague' ? own : CMD.parse('turn ' + f.act + ' ' + said.replace(/^(the|my) /, 'the '), ctx);
+        if (c.kind === 'unknown' || c.kind === 'vague') c = null;
+      } else if (f.k === 'which-alarm') c = all ? { kind: 'alarm', act: 'off', all: true } : (x => x.kind === 'alarm' && x.act === 'off' && x.at ? x : null)(CMD.parse('cancel the ' + said.replace(/^(the|my) /, '').replace(/ (one|1|alarm)$/, '') + ' alarm', ctx));
+      else if (f.k === 'which-remind') c = all ? { kind: 'remind', act: 'off', all: true } : { kind: 'remind', act: 'off', all: false, t: said.replace(/^(the|my) /, '').replace(/ (one|1|reminder)$/, '') };
+      if (c) { w.follow = null; const r = await runVoice(uid, said, free, Object.assign({ heard: said }, c)); return finish(uid, w, { heard: said, say: r.say || '', do: r.do || {}, follow: r.follow }); }
+    }
     const tries = [said, heardG].filter(Boolean);
     for (const t of tries) {
       const p = f.k === 'alarm' ? 'set an alarm for ' + t : f.k === 'timer' ? 'timer ' + t : f.k === 'remind-time' ? 'remind me to ' + f.t + ' ' + (/^(in|at|on|tomorrow|tonight)\b/.test(t) ? t : 'at ' + t) : f.k === 'remind-what' ? 'remind me ' + t : f.k === 'suggest' && k === 'yes' ? f.words : null;
@@ -592,29 +699,36 @@ async function listenerHeard(uid, text, free, woke, grammar) {
       if (f.k === 'suggest') { phrase = p; break; }
     }
     if (phrase) { w.follow = null; const r = await runVoice(uid, CMD.norm(phrase), free); return finish(uid, w, { heard: said, say: r.say || '', do: r.do || {}, follow: r.follow }); }
+    // not an answer but a new command ("Start the car" while it waits for a timer length): drop the question
+    if (CMD.wake(text, set.wake).woke || !['unknown', 'yes', 'no'].includes(k)) w.follow = null;
+    else {
     if (!CMD.wake(text, set.wake).woke && f.k !== 'suggest' && !f.again) {   // didn't catch the answer: ask once more
       f.again = true; f.until = now + 15000;
-      return finish(uid, w, { heard: said, say: f.k === 'alarm' ? 'Sorry, what time? Like 6 30 am.' : f.k === 'timer' ? 'Sorry, how long? Like 10 minutes.' : 'Sorry, when? Like at 5 pm, or in 20 minutes.', do: {}, listen: true });
+      const again = { alarm: 'Sorry, what time? Like 6 30 am.', timer: 'Sorry, how long? Like 10 minutes.', choose: 'Sorry, which one?', vague: 'Sorry, the lights, the TV, the PS5, or the music?',
+        'which-alarm': 'Sorry, which alarm? Say the time, or all of them.', 'which-remind': 'Sorry, which reminder? Or say all of them.' }[f.k] || 'Sorry, when? Like at 5 pm, or in 20 minutes.';
+      return finish(uid, w, { heard: said, say: again, do: {}, listen: true });
     }
     w.follow = null;
+    }
   }
   const wk = CMD.wake(text, set.wake);
-  if (woke && !wk.woke) {   // whisper also got a moment from before the wake word: start after it
-    const s = CMD.norm(text), w = (CMD.WAKES[set.wake] || CMD.WAKES.jar).slice().sort((a, b) => b.length - a.length).find(x => (' ' + s + ' ').includes(' ' + x + ' '));
-    wk.woke = true; wk.rest = w ? (s + ' ').slice((' ' + s + ' ').indexOf(' ' + w + ' ') + w.length + 1).trim() : s;
-  }
-  if (woke && !wk.rest) return { ok: true, ignored: true, screens: screensOf(uid) };
-  if (!wk.woke && !(w.woke > now)) return { ok: true, ignored: true };
-  if (wk.woke && !wk.rest) { w.woke = now + 7000; tell(uid, 'voice', { listening: true }); return { ok: true, listening: true, screens: screensOf(uid) }; }
+  if (!woke && !wk.woke && !(w.woke > now)) return { ok: true, ignored: true };
+  if (!woke && wk.woke && !wk.rest) { w.woke = now + 7000; tell(uid, 'voice', { listening: true }); return { ok: true, listening: true, screens: screensOf(uid) }; }
+  const plain = !woke && !wk.woke;   // the sentence after a lone "Jar"
   w.woke = 0;
-  let words = wk.woke ? wk.rest : CMD.norm(text);
-  // After "Jar" the listener sends two hearings of the same sentence: whisper's (any words) and Vosk's (only words Home it
-  // knows). Vosk's is steadier for commands, so it goes first; whisper's is used when Vosk's makes no sense, and for names.
-  if (woke && grammar) { const g = CMD.wake(grammar, set.wake), gw = g.woke ? g.rest : CMD.norm(grammar); if (gw && CMD.parse(gw, voiceCtx(uid)).kind !== 'unknown') { free = free || words; words = gw; } }
+  // Choose what was said: whisper's sentences first, Vosk's word-list hearing only when whisper's make no sense
+  const all = readings(uid, text, woke ? grammar : '', set, woke, w.lastSaid, plain), best = all[0];
+  // "Yeah" right after the wake word, with nothing asked: whisper heard the wake word itself ("Jar" as "Yeah")
+  if (!best || best.wakeOnly || (woke && best.score < 0 && CMD.norm(text).split(' ').length <= 1) || (woke && best.c && best.c.kind === 'yes' && best.words.split(' ').length <= 1)) {   // only "Jar" (or "Yeah"): listen for the rest
+    if (woke) { w.woke = now + 7000; tell(uid, 'voice', { listening: true }); return { ok: true, listening: true, screens: screensOf(uid) }; }
+    return { ok: true, ignored: true };
+  }
+  let words = best.words, parsed = best.c;
+  if (best.src === 'vosk') free = free || text;
   // The car never starts from a guess: both hearings must say so
-  const pc = CMD.parse(words, voiceCtx(uid));
-  if (woke && grammar && pc.kind === 'car' && pc.act === 'start' && ![text, grammar].every(t => /\b(car|engine|elantra|hyundai)\b/.test(CMD.norm(t)))) words = '';
-  const r = await runVoice(uid, words, free);
+  if (woke && grammar && parsed && parsed.kind === 'car' && parsed.act === 'start' && ![text, grammar].every(t => /\b(car|engine|elantra|hyundai)\b/.test(CMD.norm(t)))) { words = ''; parsed = null; }
+  console.log('voice:', JSON.stringify({ whisper: text, vosk: grammar || '', used: words, from: best.src, kind: parsed ? parsed.intent || parsed.kind : '' }));
+  const r = await runVoice(uid, words, free, parsed && parsed.kind !== 'unknown' ? parsed : null);
   return finish(uid, w, { heard: words, say: r.say || '', do: r.do || {}, follow: r.follow });
 }
 // Says the answer (Piper when it's running), tells the screens, and keeps a question open for its answer.
@@ -623,6 +737,7 @@ async function finish(uid, w, out) {
   if (out.do.car === 'confirm') { w.confirm = now + 12000; out.do = {}; }
   if (out.do.car && out.do.car !== 'confirm' && !screensOf(uid)) out.say = 'Open Home it on a screen for the car';
   if (out.follow) { w.follow = Object.assign({}, out.follow, { until: now + 15000 }); out.listen = true; }
+  if (out.say) w.lastSaid = out.say;
   delete out.follow;
   const screens = screensOf(uid);
   // Piper (the natural voice) answers whenever it's running, screen on or off; open screens then stay quiet.
@@ -748,7 +863,7 @@ async function handle(req, res) {
   if (p === '/screen.js' || p === '/screen.css') return file(res, p.slice(1), null, 'no-cache');
   if (/^\/ds\/(tokens\.css|bundle\.css|bundle\.js)$/.test(p)) return file(res, p.slice(1), null, 'no-cache');
   if (/^\/ds\/fonts\/[A-Za-z-]+\.woff2$/.test(p)) return file(res, p.slice(1), null, 'public, max-age=604800');
-  if (p === '/commands.js') return file(res, 'commands.js', null, 'no-cache', __dirname);
+  if (p === '/commands.js' || p === '/intents.js') return file(res, p.slice(1), null, 'no-cache', __dirname);
   if (p === '/login' && m === 'GET') return file(res, 'login.html');
   if (p === '/api/login' && m === 'POST') {
     const { name, password } = await readBody(req);

@@ -198,7 +198,7 @@ test('voice is for the Home it laptop only, and alarms and reminders are kept by
   assert.match(r.say, /^Alarm set for 6:30 AM/);
   const al = (await call('/api/alarms')).json.alarms;
   assert.ok(al.some(a => a.kind === 'alarm')); assert.ok(al.some(a => a.kind === 'timer'));   // the earlier voice timer, kept by the laptop as no screen was open
-  r = await heard('jar when is my alarm'); assert.match(r.say, /Alarm at 6:30 AM/);
+  r = await heard('jar when is my alarm'); assert.match(r.say, /^One alarm, 6:30 AM/);
   r = await heard('jar remind me in 5 minutes to check the oven'); assert.equal(r.say, 'Okay, I’ll remind you in 5 minutes to check the oven');
   r = await heard('jar cancel my alarm'); assert.match(r.say, /^Cancelled your 6:30 AM/);
   assert.deepEqual((await call('/api/alarms')).json.alarms.map(a => a.kind).sort(), ['remind', 'timer']);
@@ -225,7 +225,7 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'hey jarvis what day is it' }); assert.match(r.say, /^It’s \w+day/);   // Vosk hearing it works too
   assert.equal((await heard({ text: 'what day is it', woke: 'yes' })).ignored, true);   // only a real true counts
   assert.equal((await heard({ text: '', woke: true })).ignored, true);
-  // Vosk's hearing (Home it's own words) wins for commands; whisper's is used when Vosk's makes no sense
+  // whisper's hearing wins; Vosk's (Home it's own words) is used when whisper's makes no sense
   r = await heard({ text: 'Jar candle tonight', woke: true, grammar: 'jar what day is it' }); assert.match(r.say, /^It’s \w+day/);
   r = await heard({ text: 'What day is it?', woke: true, grammar: 'jar the' }); assert.match(r.say, /^It’s \w+day/);
   // the car never starts from one hearing alone, and a start always waits for a clear yes
@@ -248,6 +248,47 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'yes' }); assert.doesNotMatch(r.say, /^I heard/);   // yes runs the suggestion
   await call('/api/alarms', { act: 'del', all: true }).catch(() => {});
   const h = await heard({ hearing: true }); assert.equal(h.ok, true); assert.equal(typeof h.screens, 'number');   // whisper taking in a sentence: screens glow
+});
+
+test('what Sherry said on Dec 3: whisper over Vosk, no echoes, more at once, and questions when unsure', async () => {
+  const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
+  const hdr = { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' };
+  const heard = body => fetch(BASE + '/api/local/voice', { method: 'POST', headers: hdr, body: JSON.stringify(body) }).then(r => r.json());
+  await call('/api/alarms', { act: 'del', all: true }).catch(() => {});
+  // Vosk heard "turn up tv" and "turn up ye bright"; whisper heard it right, and whisper now wins
+  let r = await heard({ text: 'Turn off PS5.', woke: true, grammar: 'turn up ye bright' }); assert.doesNotMatch(r.say, /brighter/i); assert.equal(r.heard, 'turn off ps5');
+  r = await heard({ text: 'Set an alarm for 5.40 pm.', woke: true, grammar: 'set alarm for prime' }); assert.match(r.say, /^Alarm set for 5:40 PM/);
+  r = await heard({ text: 'Set an alarm for 6 30 am', woke: true }); assert.match(r.say, /^Alarm set for 6:30 AM/);
+  // "turn off all alarms" never turns off the lights, even when Vosk hears "lights"
+  r = await heard({ text: 'Turn off all alarms.', woke: true, grammar: 'turn off all lights' }); assert.match(r.say, /^Cancelled all \d+ alarms$/);
+  // whisper's old hint sentences and Home it's own question are not commands
+  r = await heard({ text: '8. Remind me. Play music on the TV. What time is it? Play music on the TV.', woke: true, grammar: 'jar' }); assert.ok(r.listening || !/TV/.test(r.say || ''), JSON.stringify(r));
+  r = await heard({ text: 'Jar turn on alarm', woke: true }); assert.equal(r.say, 'What time should I set the alarm for?');
+  r = await heard({ text: '5.45 pm. What time should I set the alarm? 5.45 pm.', woke: true }); assert.match(r.say, /^Alarm set for 5:45 PM/);
+  // the wake word misheard as the first word ("Jure, Tenon light")
+  r = await heard({ text: 'Yeah', woke: true }); assert.equal(r.listening, true, JSON.stringify(r));
+  r = await heard({ text: 'Jure, fiddle on foot 10', woke: true }); assert.match(r.say, /^I heard “fiddle on foot 10”/);
+  r = await heard({ text: 'no' });
+  r = await heard({ text: 'Jure, Tenon light.', woke: true }); assert.equal(r.heard, 'turn on light');
+  // several at once
+  r = await heard({ text: 'Turn off TV and PS5.', woke: true }); assert.doesNotMatch(r.say, /page|\{/);
+  // "turn it off" means what was just used (here the PS5, through the TV)
+  r = await heard({ text: 'Jar turn it off', woke: true }); assert.match(r.say, /PS5|TV/);
+  // two alarms and no time said: asks which one; "all of them" cancels both
+  r = await heard({ text: 'Jar cancel all alarms', woke: true }); assert.match(r.say, /^Cancelled/);   // the 5:45 PM one from above
+  await heard({ text: 'Jar set an alarm for 7 am', woke: true }); await heard({ text: 'Jar set an alarm for 8 am', woke: true });
+  r = await heard({ text: 'Jar cancel my alarm', woke: true }); assert.match(r.say, /^You have 2 alarms: .*Which one, or all of them\?$/); assert.equal(r.listen, true);
+  r = await heard({ text: 'the 8 am one' }); assert.match(r.say, /^Cancelled your 8 AM/);
+  r = await heard({ text: 'Jar cancel the 9 pm alarm', woke: true }); assert.match(r.say, /^You don’t have an alarm at 9 PM/);
+  r = await heard({ text: 'Jar what alarms do I have', woke: true }); assert.match(r.say, /^One alarm, 7 AM/);
+  r = await heard({ text: 'Jar cancel all alarms', woke: true }); assert.match(r.say, /^Cancelled your 7 AM tomorrow alarm$|^Cancelled all/);
+  r = await heard({ text: 'Jar what alarms do I have', woke: true }); assert.equal(r.say, 'You don’t have any alarms');
+  // reminders: list and cancel by what they are about
+  await heard({ text: 'Jar remind me in 30 minutes to check the oven', woke: true });
+  r = await heard({ text: 'Jar what reminders do I have', woke: true }); assert.match(r.say, /^check the oven, /);
+  r = await heard({ text: 'Jar cancel the reminder about the oven', woke: true }); assert.equal(r.say, 'Cancelled the reminder to check the oven');
+  r = await heard({ text: 'Jar read my inbox', woke: true }); assert.match(r.say, /inbox/i);
+  await call('/api/alarms', { act: 'del', all: true }).catch(() => {});
 });
 
 // ---------- the AI assistant connector (mcp.js) ----------
