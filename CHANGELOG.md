@@ -1,5 +1,23 @@
 # What's new in Home it
 
+## v2.0.0 (not released yet)
+
+**A whole new look.** Home it is rebuilt on the new Home iT design system: a calm screen that reads like a house at night, warm amber for whatever is on, and big type you can read from the bed. Features move over to it one at a time, after each one is tested; until they all have, the classic screen is one tap away.
+
+### New
+- **Bedside display, three screens** on a rail down the left side:
+  - **Today**: the clock, a greeting, daylight left on a sun arc, the weather, today's shifts and plans with the next one marked, what needs you, your to-dos (tick them, or add one), when to leave for your shift with a Start car button (tap twice to start), and what's still on with a Heading out button.
+  - **Room**: every light, the TV and the PS5 as tiles (tap to switch), brightness sliders for the lights that are on, the TV's power, volume and mute, Goodnight, Lights on, Relax and Heading out, and Off when I leave.
+  - **Money**: safe to spend from Budget it, who owes what from Split it, your budgets, and the bills coming up in the next 30 days. Hide amounts turns every figure into dots.
+- **Sleep clock.** During the night hours, and after Goodnight until the morning, the display shows only a big dim amber clock (no blue light), tomorrow's shift, and buttons for a low lamp or to show the screen.
+- **Three looks**: Night (warm charcoal), Day (linen, from sunrise) and Sleep (black and dim amber). Auto follows the sun.
+- **Phone**: Today, Room, Money and More, with tabs at the bottom.
+- **More**: look, hide amounts, Company, spoken replies, Off when I leave, and a link to the classic screen.
+
+### Still on the classic screen for now
+- Editing shifts and events, other lists, the week and weather pages, the full Inbox, the car set-up and car settings, light schedules and colours, TV apps and inputs, the timer, the city and calendar settings, and the bedroom screen switch. Open them under More, or at `/classic` (`/classic-phone` on a phone).
+- Alarms, the night check, sleep sounds and the server page from the design system aren't built yet.
+
 ## v1.6.0 (not released yet)
 
 **Your life admin in one place.** A new Inbox page for things that need you, which your assistant (Muse, Claude) fills in, and your bills and subscriptions from Budget it.

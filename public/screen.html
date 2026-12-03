@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-theme="night" data-mode="display">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12100e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Home it">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Home it</title>
+<link rel="stylesheet" href="ds/tokens.css">
+<link rel="stylesheet" href="ds/bundle.css">
+<link rel="stylesheet" href="screen.css">
+</head>
+<body>
+<main id="stage" aria-live="off"></main>
+<div id="wait">Loading Home it…</div>
+<div id="sheet" hidden></div>
+<div id="toast" class="hi-notice" role="status" hidden></div>
+<script>window.HI_MODE = 'display';</script>
+<script src="home.js"></script>
+<script src="commands.js"></script>
+<script src="ds/bundle.js"></script>
+<script src="apps.js" defer></script>
+<script src="voice.js"></script>
+<script src="screen.js"></script>
+</body>
+</html>

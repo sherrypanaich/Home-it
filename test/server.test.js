@@ -50,6 +50,19 @@ test('sign in with the right password only', async () => {
   assert.equal(page.status, 200); assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
 });
 
+test('the new screens are served, and the classic ones stay one tap away', async () => {
+  const big = await call('/'), phone = await call('/phone');
+  assert.match(big.text, /HI_MODE = 'display'/); assert.match(big.text, /ds\/bundle\.css/);
+  assert.match(phone.text, /HI_MODE = 'phone'/);
+  assert.match((await call('/classic')).text, /id="stage"/); assert.equal((await call('/classic-phone')).status, 200);
+  assert.equal((await call('/classic', null, { anon: true })).status, 302);
+  for (const f of ['/screen.js', '/screen.css', '/ds/tokens.css', '/ds/bundle.css', '/ds/bundle.js']) assert.equal((await call(f, null, { anon: true })).status, 200, f);
+  const font = await call('/ds/fonts/DMSans-Variable.woff2', null, { anon: true });
+  assert.equal(font.status, 200); assert.equal(font.headers.get('content-type'), 'font/woff2');
+  assert.equal((await call('/ds/../server.js', null, { anon: true })).status, 302);
+  assert.equal((await call('/ds/fonts/nope.woff2', null, { anon: true })).status, 404);
+});
+
 test('a fresh home is empty, set to Belleville', async () => {
   const { json } = await call('/api/state');
   assert.equal(json.me.name, 'Sherry'); assert.equal(json.me.kiosk, false);

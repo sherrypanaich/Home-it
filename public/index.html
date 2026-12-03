@@ -1093,7 +1093,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   function online(ok){ if (ui.offline === !ok) return; ui.offline = !ok; if (S) renderBar(V); }
   function take(j){
     if (VERSION && j.version !== VERSION) return location.reload();          // the laptop updated itself: load the new screen
-    if (!S && !j.me.kiosk && window.innerWidth < 760 && !/[?&]full=1/.test(location.search)) return location.replace('phone');   // phones get their own screen
+    if (!S && !j.me.kiosk && window.innerWidth < 760 && !/[?&]full=1/.test(location.search)) return location.replace('classic-phone');   // phones get their own screen
     S = j.state; ME = j.me; VERSION = j.version; CAL = j.cal || ''; $('wait').hidden = true; renderAll(); Voice.sync();
   }
   function loadState(){ if (DEMO) return; return api('api/state').then(take); }
