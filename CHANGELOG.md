@@ -1,5 +1,11 @@
 # What's new in Home it
 
+## v1.5.1 · December 3, 2026
+
+### Fixed
+- **Adding your car works again.** Hyundai's site was turning Home it away with a 403 before it even checked the sign-in. Home it now connects to Hyundai the way other apps do.
+- When adding or using the car fails, Home it writes the step and Hyundai's answer to its log (never your email, password or PIN), so problems are quicker to find.
+
 ## v1.5.0 · December 3, 2026
 
 ### New
