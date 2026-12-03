@@ -133,6 +133,16 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
       });
     });
   }
+  // Is this Wi-Fi address (any phone, not only the owner's) on the home Wi-Fi right now? One fresh look.
+  // The car asks, to warm the passenger seat only when that person is home.
+  async function macNear(mac) {
+    mac = String(mac || '').toLowerCase(); if (!mac) return false;
+    try {
+      await knock(); if (!NB) await new Promise(r => setTimeout(r, +process.env.NEAR_SETTLE_MS || 3000));
+      return (await readNeigh()).some(x => x.mac === mac && HERE.has(x.state));
+    } catch { return false; }
+  }
+
   const HERE = new Set(['REACHABLE', 'DELAY', 'PROBE', 'PERMANENT']);
   let watching = false;
   async function watch() {
@@ -209,5 +219,5 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
     return false;
   }
 
-  return { handle, view, tvDo, psDo, goAway, comeHome, watch, findAll, phoneNear, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
+  return { handle, view, tvDo, psDo, goAway, comeHome, watch, findAll, phoneNear, macNear, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
 };

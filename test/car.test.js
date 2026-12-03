@@ -38,7 +38,7 @@ test('what the screen sends is kept in range', () => {
   assert.equal(P.tidy({ temp: 21.3 }, base).temp, 21.5);
   assert.equal(P.tidy({ seats: 'lava' }, base).seats, base.seats);
   assert.equal(P.tidy({ defrost: false }, base).defrost, false);
-  assert.match(P.words(base), /^6 min · 22° · defrost · heated wheel · seats medium$/);
+  assert.match(P.words(base), /^6 min · 22° · defrost · heated wheel · your seat medium$/);
 });
 
 test('temperatures go to Bluelink as its hex steps', () => {
@@ -141,6 +141,41 @@ test('starting the car sends the weather plan, then follows it until it runs', a
   r = await call('/api/car/stop', {});
   assert.equal(r.json.run.state, 'stopped');
   assert.ok(seen.some(x => x.p === 'rmtstp'));
+});
+
+test('only the driver’s seat warms, and the passenger’s only when their phone is home', async () => {
+  assert.equal((await call('/api/car/passenger', { name: 'Simran', mac: 'nope' })).status, 400);
+  let r = await call('/api/car/passenger', { name: 'Simran', mac: '3A-1F-9C-22-7B-E0' });
+  assert.equal(r.status, 200, r.text); assert.deepEqual(r.json.passenger, { name: 'Simran', mac: '3a:1f:9c:22:7b:e0' });
+  // her phone is not on this network, so the next start (the PIN test below) still sends the driver's seat alone
+  r = await call('/api/car/passenger', { mac: '' });
+  assert.equal(r.json.passenger, null);
+});
+
+// car.js by itself, with stand-ins for Hyundai and for "is that phone home?"
+async function seatsSent(home, body) {
+  const BL = require('../bluelink'), keep = [BL.start, BL.status], sent = [];
+  BL.start = async (acct, p) => { sent.push(p); return 'tx'; }; BL.status = async () => 'done';
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'car-seat-')), was = process.env.CAR_POLL_MS;
+  fs.writeFileSync(path.join(dir, 'car.json'), JSON.stringify({ u1: { car: { id: 'v', name: 'Kona' }, pin: '1234', prefs: {}, passenger: { mac: 'aa:aa:aa:aa:aa:aa', name: 'Simran' } } }));
+  process.env.CAR_POLL_MS = '5';
+  try {
+    const handle = require('../car')({ DATA_DIR: dir, readBody: async () => body, send: () => {}, changed: () => {},
+      weatherFor: async () => ({ ok: true, temp: -12, feels: -15, code: 0 }), settingsOf: () => ({}), macNear: async m => home && m === 'aa:aa:aa:aa:aa:aa' });
+    await handle({ method: 'POST' }, {}, 'u1', '/api/car/start', 'POST');
+    await new Promise(r => setTimeout(r, 60));   // let it hear "the car is running"
+  } finally { [BL.start, BL.status] = keep; if (was === undefined) delete process.env.CAR_POLL_MS; else process.env.CAR_POLL_MS = was; fs.rmSync(dir, { recursive: true, force: true }); }
+  return sent[0];
+}
+
+test('the passenger seat follows the driver’s only when their phone is home; back seats never', async () => {
+  let p = await seatsSent(false, { seats: 'high' });
+  assert.deepEqual([p.seatCode, p.passengerCode], [8, 0], 'phone not home: driver only');
+  p = await seatsSent(true, { seats: 'high' });
+  assert.deepEqual([p.seatCode, p.passengerCode, p.passengerName], [8, 8, 'Simran']);
+  p = await seatsSent(true, { seats: 'off' });
+  assert.deepEqual([p.seatCode, p.passengerCode], [0, 0], 'seats off means both off');
+  assert.match(P.words({ minutes: 6, temp: 22, seats: 'high', passenger: true }), /both front seats high/);
 });
 
 test('a wrong PIN stops before Bluelink locks it', async () => {
