@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.1.0 (not released yet)
+## v2.1.0 · December 3, 2026
 
 **Only the new look.** The old screens are gone; everything they did now lives in the new design.
 
