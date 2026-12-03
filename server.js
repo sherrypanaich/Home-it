@@ -403,8 +403,8 @@ function voiceCtx(uid) {
 }
 // Returns { say, do }: say is the sentence for the screen and the voice; do is for the screen (timer, page, car, goodnight).
 const lastTopic = new Map();   // uid -> { c, at }: what "turn it off" means for a few minutes
-async function runVoice(uid, words, free, parsed) {
-  const c = parsed || CMD.parse(words, voiceCtx(uid)), s = stateOf(uid);
+async function runVoice(uid, words, free, o = {}) {
+  const c = o.parsed || CMD.parse(words, voiceCtx(uid)), s = stateOf(uid);
   if (['lights', 'tv', 'ps5', 'music', 'alarm', 'timer'].includes(c.kind)) lastTopic.set(uid, { c, at: Date.now() });
   // The always-on listener also sends what it heard without the word list ("free"), for song and artist names it doesn't know.
   if (c.kind === 'music' && (c.act === 'play' || c.act === 'queue') && free) {
@@ -415,7 +415,7 @@ async function runVoice(uid, words, free, parsed) {
   switch (c.kind) {
     case 'multi': {   // "turn off the TV and the PS5"
       const said = [];
-      for (const p of c.parts) { const r = await runVoice(uid, '', '', Object.assign({ heard: c.heard }, p)); if (r.say) said.push(r.say.replace(/\.$/, '')); }
+      for (const p of c.parts) { const r = await runVoice(uid, '', '', Object.assign({}, o, { parsed: Object.assign({ heard: c.heard }, p) })); if (r.say) said.push(r.say.replace(/\.$/, '')); }
       return { say: said.join('. ') };
     }
     case 'clarify': {   // two different things matched equally well: ask which one
@@ -429,7 +429,7 @@ async function runVoice(uid, words, free, parsed) {
         const k = l.c.kind, on = c.act === 'on';
         const next = k === 'lights' ? { kind: 'lights', target: l.c.target, want: { on } } : k === 'tv' ? { kind: 'tv', act: c.act } : k === 'ps5' ? { kind: 'ps5', act: c.act }
           : k === 'music' ? { kind: 'music', act: on ? 'resume' : 'pause' } : k === 'timer' && !on ? { kind: 'timer', min: 0 } : k === 'alarm' && !on ? { kind: 'alarm', act: 'off', all: false } : null;
-        if (next) return runVoice(uid, '', '', Object.assign({ heard: c.heard }, next));
+        if (next) return runVoice(uid, '', '', Object.assign({}, o, { parsed: Object.assign({ heard: c.heard }, next) }));
       }
       return { say: 'What should I turn ' + c.act + '? The lights, the TV, the PS5, or the music?', follow: { k: 'vague', act: c.act } };
     }
@@ -685,7 +685,7 @@ async function listenerHeard(uid, text, free, woke, grammar) {
         if (c.kind === 'unknown' || c.kind === 'vague') c = null;
       } else if (f.k === 'which-alarm') c = all ? { kind: 'alarm', act: 'off', all: true } : (x => x.kind === 'alarm' && x.act === 'off' && x.at ? x : null)(CMD.parse('cancel the ' + said.replace(/^(the|my) /, '').replace(/ (one|1|alarm)$/, '') + ' alarm', ctx));
       else if (f.k === 'which-remind') c = all ? { kind: 'remind', act: 'off', all: true } : { kind: 'remind', act: 'off', all: false, t: said.replace(/^(the|my) /, '').replace(/ (one|1|reminder)$/, '') };
-      if (c) { w.follow = null; const r = await runVoice(uid, said, free, Object.assign({ heard: said }, c)); return finish(uid, w, { heard: said, say: r.say || '', do: r.do || {}, follow: r.follow }); }
+      if (c) { w.follow = null; const r = await runVoice(uid, said, free, { parsed: Object.assign({ heard: said }, c) }); return finish(uid, w, { heard: said, say: r.say || '', do: r.do || {}, follow: r.follow }); }
     }
     const tries = [said, heardG].filter(Boolean);
     for (const t of tries) {
@@ -728,7 +728,7 @@ async function listenerHeard(uid, text, free, woke, grammar) {
   // The car never starts from a guess: both hearings must say so
   if (woke && grammar && parsed && parsed.kind === 'car' && parsed.act === 'start' && ![text, grammar].every(t => /\b(car|engine|elantra|hyundai)\b/.test(CMD.norm(t)))) { words = ''; parsed = null; }
   console.log('voice:', JSON.stringify({ whisper: text, vosk: grammar || '', used: words, from: best.src, kind: parsed ? parsed.intent || parsed.kind : '' }));
-  const r = await runVoice(uid, words, free, parsed && parsed.kind !== 'unknown' ? parsed : null);
+  const r = await runVoice(uid, words, free, { parsed: parsed && parsed.kind !== 'unknown' ? parsed : null });
   return finish(uid, w, { heard: words, say: r.say || '', do: r.do || {}, follow: r.follow });
 }
 // Says the answer (Piper when it's running), tells the screens, and keeps a question open for its answer.
