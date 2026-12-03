@@ -46,6 +46,24 @@ sudo loginctl enable-linger "$USER"
 sleep 1
 systemctl --user --no-pager status home-it | head -5 || true
 
+# Always-on voice: listens for the wake word even with the screen dark (voice-listener.py)
+if [ -x "$DEST/data/voice/venv/bin/python" ]; then
+  mkdir -p "$HOME/.config/systemd/user"
+  # whisper and Piper (Home Assistant Assist's offline parts) first, so the listener finds them when it starts
+  for part in whisper piper; do
+    if [ -x "$DEST/data/voice/$part/bin/python" ]; then
+      cp "$DEST/home-it-$part.service" "$HOME/.config/systemd/user/"
+      systemctl --user daemon-reload
+      systemctl --user enable "home-it-$part" >/dev/null 2>&1 || true
+      systemctl --user restart "home-it-$part" || true
+    fi
+  done
+  cp "$DEST/home-it-voice.service" "$HOME/.config/systemd/user/"
+  systemctl --user daemon-reload
+  systemctl --user enable home-it-voice >/dev/null 2>&1 || true
+  systemctl --user restart home-it-voice || true
+fi
+
 # 3b. Update by itself from GitHub every 10 minutes (only when this folder is a git copy)
 if [ -d "$DEST/.git" ]; then
   chmod +x "$DEST/update.sh"

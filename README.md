@@ -25,11 +25,25 @@ To show a calendar you already keep (Apple, Google, Outlook), share it as a link
 
 Home it asks each app every few minutes, the same way an AI assistant would. The key is kept in `data/users.json` on your computer and never sent to a screen. `unlink-split` and `unlink-budget` undo it. See [CHANGELOG.md](CHANGELOG.md) for what's new.
 
-## Voice commands ("Oye, lights off")
+## Voice commands ("Jar, lights off")
 
-Say the wake word, then what you want: "Oye, lights off", "Oye, bedroom lights 30 percent", "Oye, movie mode", "Oye, lights off in 20 minutes", "Oye, add milk to shopping", "Oye, timer 10 minutes", "Oye, what's the weather", "Oye, TV off", "Oye, open Netflix", "Oye, PS5 on", "Oye, I'm leaving", "Oye, goodnight". "Oye, help" lists more. Starting the car by voice asks you to say "yes" first.
+Say the wake word, then what you want: "Jar, lights off", "Jar, bedroom lights 30 percent", "Jar, movie mode", "Jar, play Taylor Swift on the TV", "Jar, next song", "Jar, wake me up at 6:30", "Jar, remind me in 20 minutes to check the oven", "Jar, what bills are due", "Jar, good morning", "Jar, add milk to shopping", "Jar, timer 10 minutes", "Jar, what's the weather tomorrow", "Jar, open Netflix", "Jar, I'm leaving", "Jar, goodnight". "Jar, help" lists more. Starting the car by voice asks you to say "yes" first. Voice works only on the Home it laptop, never on phones or other computers.
 
-Everything is heard on the laptop itself by [Vosk](https://alphacephei.com/vosk/), a small offline speech recogniser that runs inside the screen's browser. Nothing you say is sent anywhere, and there is no AI or account behind it: simple word rules in `commands.js` turn the words into an action. `install.sh` downloads the recogniser and its English model once (about 45 MB, into `data/voice/`) with `voice-setup.sh`. The wake word can be Oye, Hey home or Computer (Settings, Voice). Answers are spoken when the laptop has a voice installed (`sudo apt install speech-dispatcher espeak-ng` on Ubuntu); otherwise they show on screen.
+**Music** comes from Spotify (Premium): make a free app at developer.spotify.com/dashboard with the redirect address Settings, Music shows, paste its Client ID, and connect (`spotify.js`; the sign-in stays in `data/spotify.json`). **Alarms, reminders and voice timers** are kept by the laptop (`alarms.js`, `data/alarms.json`) and ring on the screen, or out loud when no screen is open.
+
+Everything is heard on the laptop itself by [Vosk](https://alphacephei.com/vosk/), a small offline speech recogniser that runs inside the screen's browser. Nothing you say is sent anywhere, and there is no AI or account behind it: simple word rules in `commands.js` turn the words into an action. `install.sh` downloads the recogniser and its English model once (about 45 MB, into `data/voice/`) with `voice-setup.sh`. The wake word can be Jar (Jarvis works too), Oye or Computer (Settings, Voice and look).
+
+**Always listening.** So voice works with the screen asleep or Home it closed, `voice-listener.py` runs as its own service (`home-it-voice`) beside the app. It hears through the laptop's microphone with the same offline model, limited to Home it's words, and passes each sentence to the app at 127.0.0.1 with the laptop-only secret in `data/server.lock`; the app acts only on sentences that start with the wake word. `voice-setup.sh` gives it its own Python with Vosk (`data/voice/venv`, needs `python3-venv`), and it records with `arecord` (`alsa-utils`). Check on it with `systemctl --user status home-it-voice` and `journalctl --user -u home-it-voice`. Answers are spoken when the laptop has a voice installed (`sudo apt install speech-dispatcher espeak-ng` on Ubuntu); otherwise they show on screen.
+
+**Whisper, Piper and openWakeWord (from Home Assistant’s Assist).** `voice-setup.sh` also installs the offline voice parts Home Assistant's Assist uses, each free and open source:
+
+| Part | What it does | Where it runs |
+| --- | --- | --- |
+| [openWakeWord](https://github.com/dscripka/openWakeWord) 0.6.0 (Apache-2.0) | hears "Hey Jarvis" when the wake word is Jarvis ("Jar" is caught by Vosk, which then hands over to whisper) | inside `voice-listener.py`, ONNX models in its own Python |
+| [wyoming-faster-whisper](https://github.com/rhasspy/wyoming-faster-whisper) (MIT) | turns what you say after the wake word into words, `base-int8` model | service `home-it-whisper`, 127.0.0.1:10300 |
+| [wyoming-piper](https://github.com/rhasspy/wyoming-piper) (MIT), voice `en_US-lessac-medium` | speaks answers, alarms and reminders | service `home-it-piper`, 127.0.0.1:10200 |
+
+They talk the [Wyoming protocol](https://github.com/rhasspy/wyoming) (`wyoming.js` and the listener's small client), bound to 127.0.0.1 only, since Wyoming has no password. Whisper's and Piper's models download the first time each service starts (about 150 MB together) into `data/voice/whisper-data` and `data/voice/piper-data`; after that no internet is needed. On the Home it laptop (Core i3-1115G4, about 3 GB of memory free) the `base-int8` model (about 300 MB of memory) should take a second or two per sentence on 2 CPU threads (switch to `tiny-int8` in `home-it-whisper.service` if it feels slow). If any part is missing or stopped, voice falls back to Vosk and the system voice. Check on them with `systemctl --user status home-it-whisper home-it-piper`.
 
 The bedroom screen listens all the time. Any other screen, and the phone, has a mic button at the top: tap it and say the command without the wake word.
 

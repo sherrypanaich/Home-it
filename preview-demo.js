@@ -41,11 +41,26 @@
     });
     hooks.set('LIGHTS', LIGHTS);
   }
+  var MUSIC = { linked: true, who: 'Sherry', device: 'tv', redirect: 'http://127.0.0.1:8100/api/music/spotify/back', hasClient: true,
+    devices: [{ id: 'tv', name: 'Living room TV', kind: 'tv', active: true }, { id: 'ph', name: 'Sherry’s phone', kind: 'phone', active: false }],
+    now: { playing: true, title: 'Anti-Hero', by: 'Taylor Swift', device: { name: 'Living room TV', kind: 'tv', volume: 30 } } };
+  var ALARMS = (function(){ var d = new Date(); d.setDate(d.getDate() + 1); d.setHours(6, 30, 0, 0); var r = new Date(Date.now() + 40 * 60e3);
+    return [{ id: 'a1', kind: 'remind', at: r.getTime(), t: 'take the laundry out' }, { id: 'a2', kind: 'alarm', at: d.getTime(), t: '', music: true }]; })();
   window.HI_DEMO_API = function(path, body){
     return new Promise(function(ok, no){
       setTimeout(function(){
         try {
           if (path === 'api/state') return ok(view());
+          if (path === 'api/music' || path === 'api/music/do' || path === 'api/music/setup'){
+            if (path === 'api/music/do' && body){ if (body.act === 'pause') MUSIC.now.playing = false; if (body.act === 'resume') MUSIC.now.playing = true; if (body.act === 'next') MUSIC.now = Object.assign({}, MUSIC.now, { title: 'Cruel Summer', by: 'Taylor Swift' }); if (body.act === 'volume') MUSIC.now.device.volume = Math.max(0, Math.min(100, MUSIC.now.device.volume + body.step)); }
+            if (path === 'api/music/setup' && body && body.device != null) MUSIC.device = body.device;
+            return ok(Object.assign({ ok: true, msg: path === 'api/music' ? undefined : 'Done (preview)' }, MUSIC));
+          }
+          if (path === 'api/alarms'){
+            if (body && body.act === 'del') ALARMS = ALARMS.filter(function(a){ return a.id !== body.id; });
+            if (body && body.act === 'add'){ var p2 = body.at.split(':'), d2 = new Date(); d2.setHours(+p2[0], +p2[1], 0, 0); if (d2 < new Date()) d2.setDate(d2.getDate() + 1); ALARMS.push({ id: 'a' + Date.now(), kind: 'alarm', at: d2.getTime(), t: '', music: !!body.music }); }
+            return ok({ ok: true, alarms: ALARMS, msg: body ? 'Saved (preview)' : undefined });
+          }
           if (path === 'api/op'){ var m = H.apply(S, body.op, body.args, { today: today, now: Date.now(), rid: function(p){ return p + Math.random().toString(36).slice(2, 9); } }); return ok(view(m)); }
           if (path === 'api/lights/set'){ setBulbs(body.target, body); return ok({ ok: true, msg: body.on === false ? 'Off' : 'On' }); }
           if (path === 'api/lights' ) return ok(LIGHTS);
