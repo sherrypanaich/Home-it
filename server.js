@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.3.0';
+const VERSION = '2.3.1';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -123,6 +123,15 @@ function applyOp(uid, op, args) {
   const s = stateOf(uid), msg = H.apply(s, op, args, { today: today(), rid, now: Date.now() });
   saveDb(); return msg;
 }
+
+// v2.3.1, once: Sherry picked "Jar" as the wake word (Dec 3), so homes still on the old default "Oye" move to Jar.
+// Anyone can switch back in Settings, Voice and look; this never runs again (data/.wake-jar remembers it).
+(() => {
+  const mark = path.join(DATA_DIR, '.wake-jar');
+  if (fs.existsSync(mark)) return;
+  for (const uid of Object.keys(db.people || {})) if (stateOf(uid).settings.wake === 'oye') applyOp(uid, 'settings.set', { key: 'wake', value: 'jar' });
+  try { fs.writeFileSync(mark, new Date().toISOString() + '\n'); } catch {}
+})();
 
 // ---------- passwords and sessions ----------
 const hashPw = (pw, salt = crypto.randomBytes(16).toString('hex')) => ({ salt, hash: crypto.scryptSync(pw, salt, 64).toString('hex') });
@@ -650,6 +659,7 @@ async function handle(req, res) {
     if (req.url === '/api/local/voice/words') { const set = stateOf(uid).settings; const wake = set.wake || 'jar'; return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), wake, wakeWords: CMD.WAKES[wake] || CMD.WAKES.jar, heyJarvis: wake === 'jarvis', on: set.voice !== 'off', screens: screensOf(uid) }); }
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
     const b = await readBody(req);
+    if (b.hearing === true) { tell(uid, 'voice', { listening: true }); return send(res, 200, { ok: true, screens: screensOf(uid) }); }   // whisper is taking in a sentence: screens glow
     return send(res, 200, await listenerHeard(uid, H.text(b.text, 200), H.text(b.free, 200), b.woke === true));
   }
   const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;

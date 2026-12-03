@@ -111,7 +111,7 @@
       var cur = x[0] === curTab();
       return '<a class="hi-nav__item' + (cur ? ' is-current' : '') + '" href="#' + x[0] + '" data-go="' + x[0] + '"' + (cur ? ' aria-current="page"' : '') + '>' + ico(x[1], cur ? 'fill' : '') + x[2] + tabBadge(x[0]) + '</a>';
     }).join('');
-    if (rail) a += '<span class="hi-nav__spacer"></span><a class="hi-nav__item" href="#more" data-sheet="more">' + ico('sliders-horizontal') + 'More</a>';
+    if (rail) a += '<span class="hi-nav__spacer"></span>' + (S && S.settings.voice !== 'off' && (DEMO || (ME && ME.laptop)) ? '<button class="hi-nav__ear" data-mic type="button">' + ico('microphone') + '<span data-voicestate-short>Voice</span></button>' : '') + '<a class="hi-nav__item" href="#more" data-sheet="more">' + ico('sliders-horizontal') + 'More</a>';
     return '<nav class="hi-nav' + (rail ? ' hi-nav--rail' : '') + '" aria-label="Screens">' + a + '</nav>';
   }
   function pill(kind, icon, text){ return '<span class="hi-pill' + (kind ? ' hi-pill--' + kind : '') + '">' + (icon ? ico(icon, '', 'hi-ico--sm') : '') + esc(text) + '</span>'; }
@@ -121,7 +121,7 @@
   function wakeWord(){ var w = S.settings.wake || 'jar'; return w.charAt(0).toUpperCase() + w.slice(1); }
   function voiceHint(phrase){
     if (S.settings.voice === 'off' || !(DEMO || ME.laptop)) return '';   // voice is on the Home it laptop only
-    return '<button class="hi-voice" data-mic type="button"><span class="hi-voice__mic">' + ico('microphone') + '</span>Say “' + esc(wakeWord()) + ', ' + esc(phrase) + '”</button>';
+    return '<button class="hi-voice" data-mic type="button"><span class="hi-voice__mic">' + ico('microphone') + '</span><span class="hi-voice__lines"><span class="hi-voice__say">Say “' + esc(wakeWord()) + ', ' + esc(phrase) + '”</span><span class="hi-voice__state" data-voicestate>Checking the mic…</span></span></button>';
   }
   function empty(icon, kind, title, note, button){
     return '<div class="hi-empty"><span class="hi-disc' + (kind ? ' hi-disc--' + kind : '') + '">' + ico(icon) + '</span><p class="hi-empty__title">' + esc(title) + '</p>' + (note ? '<p class="hi-empty__note">' + esc(note) + '</p>' : '') + (button || '') + '</div>';
@@ -310,7 +310,7 @@
   function dRoom(){
     var b = lights(), on = litLights();
     var sub = (onCount() ? onCount() + ' on' : 'Everything off') + (WX && WX.ok ? ' · ' + deg(WX.temp) + ' outside' : '');
-    var tiles = b.map(function(x){ return bulbTile(x, b.length > 4); }).join('') + tvTile(b.length > 4) + ps5Tile(b.length > 4);
+    var tiles = b.map(function(x){ return bulbTile(x, b.length > 4); }).join('') + ps5Tile(b.length > 4);   // the TV has its own card on the right
     var gone = bulbs().filter(function(x){ return x.gone; });
     var auto = DEV && DEV.away;
     return '<div class="room">' + nav(true)
@@ -319,12 +319,12 @@
       + (hasHome() ? (b.length ? scene('bright', 'sun', 'Lights on', 'Every light at full') + scene('relax', 'lamp', 'Relax', 'Warm and low, 30%') : '')
         + (away() ? scene('home', 'house-line', 'I’m home', 'Away since ' + (auto.since ? H.fmtTime(H.hhmm(new Date(auto.since).getHours() * 60 + new Date(auto.since).getMinutes())) : 'earlier'), true) : scene('out', 'person-simple-walk', 'Heading out', 'Lights and TV off'))
         + (auto && auto.hasPhone ? '<div class="hi-setting room__away"><span>Off when I leave<span class="hi-setting__note">Everything turns off once ' + esc(auto.phone || 'your phone') + ' is out of the house</span></span><button class="hi-switch" role="switch" aria-checked="' + !!auto.auto + '" aria-label="Turn everything off when I leave" data-awayauto></button></div>' : '') : '')
-      + '<div class="room__voice">' + voiceHint('lights off') + btn('quiet', 'Set up lights and devices', 'data-act="set" data-v="lights"', 'sliders-horizontal', true) + '</div></section>'
-      + (hasHome() ? '<section class="room__tiles' + (b.length > 4 ? ' room__tiles--many' : '') + '">' + tiles + '</section>'
+      + '<div class="room__voice">' + voiceHint('lights off') + '</div></section>'
+      + (hasHome() ? '<section class="room__mid"><div class="room__tiles' + (b.length > 4 ? ' room__tiles--many' : '') + '">' + tiles + '</div>' + musicCard()
+        + (gone.length ? notice('wifi-slash', 'alert', gone.length > 1 ? gone.length + ' lights aren’t answering' : gone[0].name + ' is offline', 'Check the switch on the wall', '<button class="hi-btn hi-btn--secondary" data-find>Retry</button>') : '') + '</section>'
         + '<section class="room__panel">' + (on.length || (LIGHTS && LIGHTS.sleep) ? '<div class="hi-card room__card"><div class="room__cardhead"><p class="hi-caption">Brightness</p>' + btn('quiet', 'Colour and timer', 'data-act="sheet" data-v="lightc"', 'lightbulb', true) + '</div>' + on.slice(0, 3).map(function(x){ return slider(x); }).join('') + sleepLine() + '</div>' : '')
-        + tvCard('room') + musicCard()
-        + (gone.length ? notice('wifi-slash', 'alert', gone.length > 1 ? gone.length + ' lights aren’t answering' : gone[0].name + ' is offline', 'Check the switch on the wall', '<button class="hi-btn hi-btn--secondary" data-find>Retry</button>') : '')
-        + '</section>'
+        + tvCard('room')
+        + '<div class="room__setup">' + btn('quiet', 'Set up lights and devices', 'data-act="set" data-v="lights"', 'sliders-horizontal', true) + '</div></section>'
         : '<section class="hi-card room__none">' + (LIGHTS === null ? empty('lightbulb', '', 'Looking for your lights…', 'This takes a few seconds.') : empty('lightbulb', '', 'No lights or TV yet', 'Home it looks for WiZ lights and a Samsung TV on your Wi-Fi.', '<button class="hi-btn hi-btn--secondary" data-find>' + ico('arrows-clockwise') + 'Look for them</button>')) + '</section>')
       + '</div>';
   }
@@ -1309,13 +1309,13 @@
         es.addEventListener('ring', function(e){ try { ringOn(JSON.parse(e.data)); } catch(x){} });
         es.addEventListener('voice', function(e){ try { if (window.Voice && Voice.remote) Voice.remote(JSON.parse(e.data)); } catch(x){} });
         es.addEventListener('changed', function(){ loadState().catch(function(){}); loadMoney(); loadCar(); loadLights(); loadDevices(); loadMusic(); loadAlarms(); });
-        es.onopen = function(){ if (ui.offline){ ui.offline = false; ui.wasOffline = Date.now(); render(); setTimeout(render, 4100); } };
+        es.onopen = function(){ if (ui.offline){ ui.offline = false; ui.wasOffline = Date.now(); loadAll().catch(function(){}); render(); setTimeout(render, 4100); } };   // back after an update: loadState reloads the page if the version changed
         es.onerror = function(){ if (!ui.offline){ ui.offline = true; render(); } };
       } catch(e){}
       document.addEventListener('visibilitychange', function(){ if (!document.hidden) loadState().catch(function(){}); });
       var keepOn = function(){ if (MODE === 'display' && navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(function(){}); };
       keepOn(); document.addEventListener('visibilitychange', keepOn);
-      setInterval(loadWeather, 15 * 60e3); setInterval(loadMoney, 5 * 60e3); setInterval(loadLights, 60e3); setInterval(loadDevices, 60e3); setInterval(loadCar, 60e3);
+      setInterval(function(){ loadState().catch(function(){}); }, 5 * 60e3); setInterval(loadWeather, 15 * 60e3); setInterval(loadMoney, 5 * 60e3); setInterval(loadLights, 60e3); setInterval(loadDevices, 60e3); setInterval(loadCar, 60e3);
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
     }
     setInterval(tick, 1000);

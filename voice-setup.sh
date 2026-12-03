@@ -67,9 +67,15 @@ for part in whisper piper; do
   # after a failed try, wait a day before trying again (updates run every 10 minutes)
   if { [ ! -x "$DIR/$part/bin/python" ] || ! "$DIR/$part/bin/python" -c "import $mod" 2>/dev/null; } && [ -z "$(find "$DIR/$part.tried" -mmin -1440 2>/dev/null)" ]; then
     echo "Getting $part…"
-    rm -rf "$DIR/$part"; touch "$DIR/$part.tried"
-    { python3 -m venv "$DIR/$part" 2>/dev/null && "$DIR/$part/bin/pip" install --quiet --disable-pip-version-check "$pkg" && rm -f "$DIR/$part.tried"; } ||
-      { rm -rf "$DIR/$part"; echo "Couldn’t get $part. Voice still works without it."; }
+    rm -rf "$DIR/$part"
+    if ! python3 -m venv "$DIR/$part" 2>/dev/null; then
+      rm -rf "$DIR/$part"; echo "Python can’t make its own space here (sudo apt install python3-venv fixes that). Skipping $part for now."
+    else
+      # only a failed download counts as a try; a missing python3-venv is retried on the next update
+      touch "$DIR/$part.tried"
+      { "$DIR/$part/bin/pip" install --quiet --disable-pip-version-check "$pkg" && rm -f "$DIR/$part.tried"; } ||
+        { rm -rf "$DIR/$part"; echo "Couldn’t get $part. Voice still works without it."; }
+    fi
   fi
   mkdir -p "$DIR/$part-data"
 done
