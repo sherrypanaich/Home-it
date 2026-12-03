@@ -178,3 +178,19 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     assert.equal(b1.st.state, false);
   } finally { proc.kill(); await new Promise(r => proc.on('exit', r)); fs.rmSync(DATA2, { recursive: true, force: true }); }
 });
+
+test('phone nearby: none saved, gone, back, seen recently by Away mode', async () => {
+  const DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'home-it-near-'));
+  let nb = [];
+  const D = require('../devices')({ DATA_DIR: DIR, readBody: null, send: null, changed: () => {}, lights: null, neighbours: async () => nb });
+  let r = await D.phoneNear('u9');
+  assert.equal(r.near, false); assert.match(r.why, /Save your phone/);
+  fs.writeFileSync(path.join(DIR, 'devices.json'), JSON.stringify({ u9: { away: { auto: false, mac: 'aa:bb:cc:dd:ee:ff', phone: 'Pixel', seen: 0 } } }));
+  const D2 = require('../devices')({ DATA_DIR: DIR, readBody: null, send: null, changed: () => {}, lights: null, neighbours: async () => nb });
+  r = await D2.phoneNear('u9'); assert.equal(r.near, false); assert.match(r.why, /Pixel/);
+  nb = [{ ip: '192.168.1.30', mac: 'aa:bb:cc:dd:ee:ff', state: 'STALE' }];
+  assert.equal((await D2.phoneNear('u9')).near, false, 'an old neighbour entry doesn’t count');
+  nb = [{ ip: '192.168.1.30', mac: 'aa:bb:cc:dd:ee:ff', state: 'REACHABLE' }];
+  assert.equal((await D2.phoneNear('u9')).near, true);
+  D.stop(); D2.stop(); fs.rmSync(DIR, { recursive: true, force: true });
+});

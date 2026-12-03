@@ -308,3 +308,15 @@ test('one address can’t fill the list of assistants', async () => {
   const bad = await fetch(BASE + '/oauth/authorize?client_id=__proto__&redirect_uri=x', { redirect: 'manual' });
   assert.equal(bad.status, 400);
 });
+
+test('the bedroom screen needs your phone home to start or unlock the car', async () => {
+  assert.equal((await call('/api/kiosk', { on: true })).json.me.kiosk, true);   // straight from this computer
+  const start = await call('/api/car/start', {});
+  assert.equal(start.status, 403); assert.match(start.json.error, /Save your phone/);
+  const unlock = await call('/api/car/lock', { on: false });
+  assert.equal(unlock.status, 403);
+  const lock = await call('/api/car/lock', { on: true });
+  assert.notEqual(lock.status, 403, 'locking always works');
+  assert.equal((await call('/api/kiosk', { on: false })).json.me.kiosk, false);
+  assert.notEqual((await call('/api/car/start', {})).status, 403, 'other screens aren’t asked');
+});

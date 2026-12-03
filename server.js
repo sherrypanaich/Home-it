@@ -220,11 +220,12 @@ function out(res, code, headers, body) {
   res.writeHead(code, h); res.end(req && req.method === 'HEAD' ? undefined : buf);
 }
 const send = (res, code, body, type = 'application/json') => out(res, code, { 'Content-Type': type, 'Cache-Control': 'no-store' }, typeof body === 'string' ? body : JSON.stringify(body));
-const readBody = (req, limit = 2e5) => new Promise((res, rej) => {
+// Read once and kept on the request, so a check before a route can look at the body and the route still gets it.
+const readBody = (req, limit = 2e5) => req._body || (req._body = new Promise((res, rej) => {
   let n = 0; const chunks = [];
   req.on('data', c => { n += c.length; if (n > limit) { rej(Object.assign(new Error('That’s too big.'), { status: 413 })); req.destroy(); } else chunks.push(c); });
   req.on('end', () => { try { const j = JSON.parse(Buffer.concat(chunks).toString() || '{}'); res(j && typeof j === 'object' && !Array.isArray(j) ? j : {}); } catch (e) { rej(Object.assign(new Error('Bad request'), { status: 400 })); } });
-});
+}));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
 const fileCache = new Map();
@@ -301,11 +302,11 @@ function appsFor(uid) {
   for (const a of list) if (!a.here && links.origin(set[a.id + 'Url'])) a.url = links.origin(set[a.id + 'Url']);   // what you typed in Settings wins
   return { here: 'home', apps: list.length > 1 ? list : [] };
 }
-async function openApp(uid, a, req) {
+async function openApp(uid, a, req, { signedOut = false } = {}) {
   const link = users.users[uid]?.apps?.[a.id], local = link && links.origin(link.url);
   // On the bedroom screen (this computer), open the copy on this computer, where the screen's frame can sign in
   const base = local && links.isLoopback(req.headers.host) && links.isLoopback(new URL(local).host) ? local : a.url;
-  if (!link) return base;
+  if (!link || signedOut) return base;
   try {
     const r = await fetch(local + '/api/handoff', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + link.key }, body: '{}' });
@@ -545,7 +546,13 @@ async function handle(req, res) {
   if (p === '/api/apps/open' && m === 'POST') {
     const id = String((await readBody(req)).id || ''), a = appsFor(uid).apps.find(x => x.id === id && !x.here);
     if (!a) return send(res, 404, { error: 'That app isn’t set up here.' });
+    // The bedroom screen opens your money apps already signed in only while your phone is home; otherwise their sign-in page
+    if (ses.kiosk) { const n = await devices.phoneNear(uid); if (!n.near) return send(res, 200, { url: await openApp(uid, a, req, { signedOut: true }), msg: n.why }); }
     return send(res, 200, { url: await openApp(uid, a, req) });
+  }
+  // The bedroom screen starts or unlocks the car only while your phone is home (locking and stopping always work)
+  if (ses.kiosk && m === 'POST' && (p === '/api/car/start' || (p === '/api/car/lock' && (await readBody(req, 4000)).on === false))) {
+    const n = await devices.phoneNear(uid); if (!n.near) return send(res, 403, { error: n.why });
   }
   if (await car(req, res, uid, p, m)) return;   // start the car (car.js)
   if (await lights.handle(req, res, uid, p, m)) return;    // WiZ lights (lights.js)
