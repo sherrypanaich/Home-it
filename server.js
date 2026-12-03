@@ -163,6 +163,27 @@ function checkLogin(req, name, password) {   // returns the uid, or null (and co
   noteMiss(req, found && found[0]);
   return null;
 }
+// ---------- where a request comes from ----------
+// A page on another site (even one on the same domain, like another *.budgetit.ca address) must not be able to make
+// a signed-in browser change things here: the lights, the TV, the car. Writes to /api/, /auth/ and the assistant sign-in
+// page must come from Home it's own pages when the browser says where they come from. Assistants (/mcp, /oauth/token,
+// /oauth/register) use their own keys and are left alone; so are laptop scripts that say nothing.
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+function fromElsewhere(req, p) {
+  if (!WRITE_METHODS.has(req.method) || !(p.startsWith('/api/') || p.startsWith('/auth/') || p === '/oauth/authorize')) return false;
+  let from = req.headers.origin;
+  if (from === undefined && req.headers.referer) from = req.headers.referer;
+  if (from === undefined) return false;
+  let host; try { host = new URL(String(from)).host.toLowerCase(); } catch { return true; }   // "null" or junk
+  if (!host) return true;
+  const ok = [req.headers.host];
+  if (isLocal(req.socket.remoteAddress)) ok.push(String(req.headers['x-forwarded-host'] || '').split(',')[0]);   // through the tunnel on this computer
+  for (const v of [process.env.PUBLIC_URL, process.env.HOME_IT_URL]) { try { if (v) ok.push(new URL(v).host); } catch {} }
+  return !ok.some(x => x && String(x).trim().toLowerCase() === host);
+}
+// Straight from this computer (the bedroom screen), not passed on by the tunnel or a proxy running on it.
+const FORWARD_HEADERS = ['x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded', 'cf-connecting-ip'];
+const isDirect = req => isLocal(req.socket.remoteAddress) && !FORWARD_HEADERS.some(k => req.headers[k] !== undefined);
 // Sign a person out: their sessions (all, or all but `keep`) and the live streams those sessions opened.
 // The bedroom screen is signed out too, so a new password really does lock everything; kiosk-link brings it back.
 const listeners = new Map();   // res -> uid
@@ -224,7 +245,7 @@ function file(res, name, type, cache, dir) {
 }
 const PUBLIC_FILES = new Set(['/manifest.webmanifest', '/sw.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png']);
 
-const mcp = require('./mcp')({ DATA_DIR, users: () => users, findUser, checkLogin, tooManyTries, noteMiss, secure, H, stateOf: uid => withCal(uid), today, version: VERSION,
+const mcp = require('./mcp')({ DATA_DIR, users: () => users, findUser, checkLogin, tooManyTries, noteMiss, secure, clientIp, H, stateOf: uid => withCal(uid), today, version: VERSION,
   applyOp: (uid, op, args) => { const msg = applyOp(uid, op, args); changed(uid); return msg; },   // the screen updates as the assistant works
   weather: uid => weatherFor(stateOf(uid).settings),
   lights: new Proxy({}, { get: (_, k) => lights[k] }), devices: new Proxy({}, { get: (_, k) => devices[k] }), voice: (uid, t) => runVoice(uid, t),
@@ -462,8 +483,9 @@ async function handle(req, res) {
     if (req.method !== 'POST' || !direct || !want.length || tok.length !== want.length || !crypto.timingSafeEqual(tok, want)) return send(res, 404, { error: 'not found' });
     return send(res, 200, localCommand(await readBody(req)));
   }
-  if (await mcp.handle(req, res)) return;   // AI assistants (mcp.js)
   const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;
+  if (fromElsewhere(req, p)) return send(res, 403, { error: 'That came from another website, so it was stopped. Open Home it itself and try again.' });
+  if (await mcp.handle(req, res)) return;   // AI assistants (mcp.js)
   const ses = sessionOf(req), uid = ses ? ses.uid : null;
   // Tells the updater (and anyone checking on the laptop) that the app is up and can read its data.
   if (p === '/api/health' && m === 'GET') return send(res, 200, { ok: true, version: VERSION, backup: lastBackup });
@@ -553,6 +575,8 @@ async function handle(req, res) {
   // Turn the screen you're on into the bedroom screen (or back): it stays signed in and gets night and idle modes.
   if (p === '/api/kiosk' && m === 'POST') {
     const { on } = await readBody(req), t = cookies(req).hi;
+    // A bedroom screen stays signed in for ten years, so only the screen on this computer can become one.
+    if (on && !isDirect(req)) return send(res, 403, { error: 'Only the screen on the Home it computer itself can be the bedroom screen.' });
     if (on) { ses.kiosk = true; ses.exp = Date.now() + KIOSK_DAYS * 864e5; setCookie(req, res, t, KIOSK_DAYS * 86400); }
     else { delete ses.kiosk; ses.exp = Date.now() + SESSION_DAYS * 864e5; setCookie(req, res, t, SESSION_DAYS * 86400); }
     saveUsers();
