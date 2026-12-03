@@ -16,6 +16,11 @@
   - Set it up once in Settings, Music (it needs Spotify Premium). A Music card on Room shows what's playing, with Back, Pause and Next.
 - **Alarms and reminders that ring with the screen dark.** "Jar, wake me up at 6:30", "set an alarm for 7 am with music", "remind me in 20 minutes to check the oven", "remind me at 5 pm to call mom", "when is my alarm", "cancel my alarm", "snooze". The screen shows Stop and Snooze while it rings; with no screen open, the laptop says it out loud. Also in Settings, Alarms and reminders.
 - **More to ask**: "good morning" (the time, weather, your day and bills due), "what bills are due", "when do I work next", "when should I leave", "what's next", "what's tomorrow", "what's the weather tomorrow", "what's on my shopping list", "what day is it". And a few for fun: "tell me a joke", "flip a coin", "roll a die".
+- **"Hey Jarvis", with much better hearing.** Home it now uses the free, open-source voice parts from Home Assistant's Assist, all running on the laptop with no internet and no account:
+  - **openWakeWord** listens for "Hey Jarvis". After it, Home it hears your whole sentence with **faster-whisper**, so song and artist names, reminders and longer asks come through far more accurately.
+  - **Piper** gives answers, alarms and reminders a natural voice when no screen is open, instead of the robotic system voice.
+  - "Jar" still works as before. "Hey Jarvis" works when the wake word is Jar or Jarvis. If whisper or Piper isn't running, voice carries on with the old offline recogniser and system voice.
+  - Settings, Voice and look shows "Always listening for “Jar” and “Hey Jarvis”" when it's all running.
 - **Kitchen timers by voice keep counting with no screen open**: the laptop says when they're done.
 - **New Home iT logo** on the app icon, the phone's home screen icon and the sign-in pages: the house with its door lit.
 

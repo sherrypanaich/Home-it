@@ -3,3 +3,4 @@ home-it.env
 *.log
 *.zip
 preview/
+__pycache__/

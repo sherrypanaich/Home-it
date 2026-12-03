@@ -52,10 +52,19 @@ if ! answers; then
 fi
 echo "Home it updated to $NAME ($(git log -1 --format='%h %s'))"
 # voice commands need a one-time download; try again after each update until it's there
-{ [ -s "${DATA_DIR:-data}/voice/model.tar.gz" ] && [ -x "${DATA_DIR:-data}/voice/venv/bin/python" ]; } || bash ./voice-setup.sh >/dev/null 2>&1 || true
+{ [ -s "${DATA_DIR:-data}/voice/model.tar.gz" ] && [ -x "${DATA_DIR:-data}/voice/venv/bin/python" ] && [ -x "${DATA_DIR:-data}/voice/whisper/bin/python" ] && [ -x "${DATA_DIR:-data}/voice/piper/bin/python" ]; } || bash ./voice-setup.sh >/dev/null 2>&1 || true
 # Always-on voice: listens for the wake word even with the screen dark (voice-listener.py)
 if [ -x "$PWD/data/voice/venv/bin/python" ]; then
   mkdir -p "$HOME/.config/systemd/user"
+  # whisper and Piper (Home Assistant Assist's offline parts) first, so the listener finds them when it starts
+  for part in whisper piper; do
+    if [ -x "$PWD/data/voice/$part/bin/python" ]; then
+      cp "$PWD/home-it-$part.service" "$HOME/.config/systemd/user/"
+      systemctl --user daemon-reload
+      systemctl --user enable "home-it-$part" >/dev/null 2>&1 || true
+      systemctl --user restart "home-it-$part" || true
+    fi
+  done
   cp "$PWD/home-it-voice.service" "$HOME/.config/systemd/user/"
   systemctl --user daemon-reload
   systemctl --user enable home-it-voice >/dev/null 2>&1 || true

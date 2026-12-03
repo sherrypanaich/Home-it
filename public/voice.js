@@ -9,7 +9,7 @@
 // Voice.mic(button) makes a button that listens once without the wake word.
 (function(){
   'use strict';
-  var o = null, mode = 'off', model = null, rec = null, actx = null, stream = null, waitingUntil = 0, confirm = null, quietUntil = 0, starting = false, lastErr = '';
+  var o = null, mode = 'off', model = null, rec = null, actx = null, stream = null, waitingUntil = 0, confirm = null, quietUntil = 0, starting = false, lastErr = '', assist = false;
   var css = '#vbub{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:90;max-width:min(92vw,720px);display:flex;align-items:center;gap:12px;border:3px solid var(--edge);border-radius:18px;background:var(--surface);color:var(--ink);box-shadow:5px 5px 0 var(--pop);padding:10px 16px 10px 12px;font-weight:700}'
     + '#vbub[hidden]{display:none}#vbub .vi{flex:none;width:44px;height:44px;border-radius:50%;border:2.5px solid var(--edge);background:var(--hl);display:grid;place-items:center}'
     + '#vbub.on .vi{animation:vpulse 1s ease-in-out infinite}@keyframes vpulse{50%{transform:scale(1.12)}}'
@@ -84,7 +84,7 @@
   function startVosk(){
     if (starting || mode === 'vosk') return Promise.resolve(); starting = true;
     return o.api('api/voice/words').then(function(w){
-      if (w.listener){ mode = 'listener'; starting = false; lastErr = ''; paint(); return; }   // the laptop's always-on listener has the mic
+      if (w.listener){ assist = !!w.assist; mode = 'listener'; starting = false; lastErr = ''; paint(); return; }   // the laptop's always-on listener has the mic
       if (!w.ready) throw new Error('Voice isn’t set up on this laptop yet (it downloads once with voice-setup.sh).');
       return (window.Vosk ? Promise.resolve() : loadScript('voice/vosk.js')).then(function(){ return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); })
         .then(function(s){ stream = s; return window.Vosk.createModel(new URL('voice/model.tar.gz', location.href).href); })
@@ -143,6 +143,6 @@
 
   window.Voice = { init: function(opts){ o = opts; }, mic: mic, sync: sync, heard: heard, speak: speak, say: function(top, main){ bubble(top, main); speak(main); },
     remote: remote,
-    status: function(){ return mode === 'listener' ? 'Always listening for “' + wakeName() + '”, even with the screen dark' : mode === 'vosk' ? 'Listening for “' + wakeName() + '”' : (o && !o.laptop() ? 'Voice works only on the Home it laptop' : lastErr || 'Off'); },
+    status: function(){ return mode === 'listener' ? 'Always listening for “' + wakeName() + '”' + (assist && /^(Jar|Jarvis)$/.test(wakeName()) ? ' and “Hey Jarvis”' : '') + ', even with the screen dark' : mode === 'vosk' ? 'Listening for “' + wakeName() + '”' : (o && !o.laptop() ? 'Voice works only on the Home it laptop' : lastErr || 'Off'); },
     retry: function(){ lastErr = ''; sync(); }, type: function(){ typeBox('Type what you would say'); } };
 })();

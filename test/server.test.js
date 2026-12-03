@@ -207,6 +207,21 @@ test('voice is for the Home it laptop only, and alarms and reminders are kept by
   assert.equal((await heard('jar lights off')).ignored, true);
   r = await heard('oye change the wake word to jar'); assert.equal(r.say, 'Okay. Say Jar to talk to me');
   r = await call('/api/alarms', { act: 'add', at: '07:15' }); assert.match(r.json.msg, /^Alarm set for 7:15 AM/);
+
+});
+
+test('"Hey Jarvis": after openWakeWord hears it, whisper’s whole sentence is the command', async () => {
+  const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
+  const hdr = { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' };
+  const heard = body => fetch(BASE + '/api/local/voice', { method: 'POST', headers: hdr, body: JSON.stringify(body) }).then(r => r.json());
+  const w = await fetch(BASE + '/api/local/voice/words', { headers: hdr }).then(r => r.json());
+  assert.equal(w.heyJarvis, true);   // on with Jar (and Jarvis), off with Oye or Computer
+  let r = await heard({ text: 'What day is it?', free: 'What day is it?', woke: true });
+  assert.match(r.say, /^It’s \w+day, \w+ \d+$/); assert.equal(r.spoken, true);   // no screen open: the laptop says it (HOME_IT_QUIET keeps tests silent)
+  r = await heard({ text: 'Hey Jarvis, what day is it?', woke: true }); assert.match(r.say, /^It’s \w+day/);   // whisper sometimes keeps the wake word
+  r = await heard({ text: 'hey jarvis what day is it' }); assert.match(r.say, /^It’s \w+day/);   // Vosk hearing it works too
+  assert.equal((await heard({ text: 'what day is it', woke: 'yes' })).ignored, true);   // only a real true counts
+  assert.equal((await heard({ text: '', woke: true })).ignored, true);
 });
 
 // ---------- the AI assistant connector (mcp.js) ----------

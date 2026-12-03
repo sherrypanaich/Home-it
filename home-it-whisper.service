@@ -1,0 +1,15 @@
+[Unit]
+Description=Home it voice: faster-whisper, hears whole sentences (offline, this laptop only)
+After=network-online.target
+
+[Service]
+# Part of the voice kit Home Assistant's Assist uses, talking the Wyoming protocol. Bound to 127.0.0.1 only:
+# Wyoming has no password, so nothing outside this laptop may reach it. voice-setup.sh installs it.
+WorkingDirectory=%h/home-it
+ExecStart=%h/home-it/data/voice/whisper/bin/python -m wyoming_faster_whisper --uri tcp://127.0.0.1:10300 --model base-int8 --language en --beam-size 1 --cpu-threads 2 --data-dir %h/home-it/data/voice/whisper-data --download-dir %h/home-it/data/voice/whisper-data
+Restart=always
+RestartSec=15
+Nice=5
+
+[Install]
+WantedBy=default.target

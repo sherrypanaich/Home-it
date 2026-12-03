@@ -331,15 +331,21 @@ async function isDark(uid) {
 const devices = require('./devices')({ DATA_DIR, readBody, send, changed, lights, isDark });
 // ---------- music (spotify.js) and alarms, reminders, voice timers (alarms.js) ----------
 const spotify = require('./spotify')({ DATA_DIR, readBody, send, changed, openTvApp: () => { const uid = ownerUid(); return uid && devices.has(uid) ? devices.tvDo(uid, 'app', 'spotify') : Promise.reject(new Error('no TV')); } });
-// Say something out loud through the laptop's speakers (when no screen is open to do it). Quietly skipped without a voice installed.
+// Say something out loud through the laptop's speakers (when no screen is open to do it). Piper (home-it-piper, the
+// offline voice from Home Assistant's Assist) when it's running, else the plain system voice. Quietly skipped without either.
 const { spawn } = require('child_process');
-function sayAloud(text) {
+const WY = require('./wyoming');
+const PIPER_PORT = +process.env.PIPER_PORT || 10200;
+let speaking = Promise.resolve();
+function sayAloud(text, { chime = false } = {}) {
   if (process.env.HOME_IT_QUIET === '1' || !text) return;
-  const run = (cmd, args) => new Promise(r => { try { const c = spawn(cmd, args, { stdio: 'ignore' }); c.on('error', () => r(false)); c.on('exit', () => r(true)); } catch { r(false); } });
-  (async () => {
-    await run('paplay', ['/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga']);
+  const run = (cmd, args, input) => new Promise(r => { try { const c = spawn(cmd, args, { stdio: [input ? 'pipe' : 'ignore', 'ignore', 'ignore'] }); c.on('error', () => r(false)); c.on('exit', code => r(code === 0)); if (input) { c.stdin.on('error', () => {}); c.stdin.end(input); } } catch { r(false); } });
+  speaking = speaking.then(async () => {
+    if (chime) await run('paplay', ['/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga']);
+    const a = await WY.synthesize(text, { port: PIPER_PORT, timeoutMs: 15000 }).catch(() => null);
+    if (a && a.pcm.length && await run('aplay', ['-q', '-t', 'raw', '-f', a.width === 4 ? 'S32_LE' : 'S16_LE', '-r', String(a.rate), '-c', String(a.channels)], a.pcm)) return;
     for (const [cmd, args] of [['spd-say', ['-w', text]], ['espeak-ng', [text]], ['espeak', [text]]]) if (await run(cmd, args)) return;
-  })();
+  }).catch(() => {});
 }
 function ringWords(d) {
   if (d.kind === 'alarm') return d.t || 'It’s ' + sayTime(H.hhmm(new Date().getHours() * 60 + new Date().getMinutes())) + '. Time to get up';
@@ -349,7 +355,7 @@ function ringWords(d) {
 const alarms = require('./alarms')({ DATA_DIR, changed: uid => changed(uid), tickMs: +process.env.ALARM_TICK_MS || 5000, ring(uid, d) {
   if (!d.stop) d.say = ringWords(d);
   tell(uid, 'ring', d);
-  if (!d.stop && !screensOf(uid)) sayAloud(d.say);
+  if (!d.stop && !screensOf(uid)) sayAloud(d.say, { chime: true });
   if (d.first && d.music && spotify.linked(uid)) spotify.act(uid, { act: 'resume' }).catch(() => {});
 } });
 const whenWords = ms => { const d = new Date(ms), t = sayTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), day = H.ymd(d), td = today();
@@ -518,11 +524,12 @@ async function runVoice(uid, words, free) {
 
 // ---------- the always-on listener: hears every sentence, acts only after the wake word ----------
 // It works with the screen dark or the page closed; open screens show what it heard and say the answer.
-let listenerSeen = 0;
+let listenerSeen = 0, listenerAssist = false;   // assist: it has openWakeWord and whisper running too
 const listenerAlive = () => Date.now() - listenerSeen < 90e3;
 const heardWait = new Map();   // uid -> { woke: until, confirm: until }
 function ownerUid() { const e = Object.entries(users.users); const o = e.find(([, u]) => u.owner) || e[0]; return o ? o[0] : null; }
-async function listenerHeard(uid, text, free) {
+// woke: openWakeWord already heard the wake word ("Hey Jarvis"), so the whole sentence is the command.
+async function listenerHeard(uid, text, free, woke) {
   const set = stateOf(uid).settings, w = heardWait.get(uid) || {}, now = Date.now();
   heardWait.set(uid, w);
   if (!text || set.voice === 'off') return { ok: true, ignored: true };
@@ -536,6 +543,8 @@ async function listenerHeard(uid, text, free) {
     }
   }
   const wk = CMD.wake(text, set.wake);
+  if (woke && !wk.woke) { wk.woke = true; wk.rest = CMD.norm(text); }
+  if (woke && !wk.rest) return { ok: true, ignored: true, screens: screensOf(uid) };
   if (!wk.woke && !(w.woke > now)) return { ok: true, ignored: true };
   if (wk.woke && !wk.rest) { w.woke = now + 7000; tell(uid, 'voice', { listening: true }); return { ok: true, listening: true, screens: screensOf(uid) }; }
   w.woke = 0;
@@ -543,7 +552,9 @@ async function listenerHeard(uid, text, free) {
   if (out.do.car === 'confirm') { w.confirm = now + 12000; out.do = {}; }
   if (out.do.car && out.do.car !== 'confirm' && !screensOf(uid)) out.say = 'Open Home it on a screen for the car';
   tell(uid, 'voice', out);
-  return { ok: true, ...out, screens: screensOf(uid) };
+  const screens = screensOf(uid);
+  if (!screens && out.say) sayAloud(out.say);   // nobody is looking: the laptop answers out loud
+  return { ok: true, ...out, screens, spoken: !screens && !!out.say };
 }
 
 // ---------- a calendar link (Apple, Google, Outlook): read every 15 minutes, the next 60 days kept ----------
@@ -632,11 +643,11 @@ async function handle(req, res) {
     const tok = Buffer.from(String(req.headers['x-local-token'] || '')), want = Buffer.from(localToken || '');
     if (!isDirect(req) || !want.length || tok.length !== want.length || !crypto.timingSafeEqual(tok, want)) return send(res, 404, { error: 'not found' });
     const uid = ownerUid(); if (!uid) return send(res, 409, { error: 'No one has signed up yet.' });
-    listenerSeen = Date.now();
-    if (req.url === '/api/local/voice/words') { const set = stateOf(uid).settings; return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), wake: set.wake || 'jar', on: set.voice !== 'off', screens: screensOf(uid) }); }
+    listenerSeen = Date.now(); listenerAssist = req.headers['x-assist'] === '1';
+    if (req.url === '/api/local/voice/words') { const set = stateOf(uid).settings; const wake = set.wake || 'jar'; return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), wake, heyJarvis: wake === 'jar' || wake === 'jarvis', on: set.voice !== 'off', screens: screensOf(uid) }); }
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
     const b = await readBody(req);
-    return send(res, 200, await listenerHeard(uid, H.text(b.text, 200), H.text(b.free, 200)));
+    return send(res, 200, await listenerHeard(uid, H.text(b.text, 200), H.text(b.free, 200), b.woke === true));
   }
   const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;
   if (fromElsewhere(req, p)) return send(res, 403, { error: 'That came from another website, so it was stopped. Open Home it itself and try again.' });
@@ -740,7 +751,7 @@ async function handle(req, res) {
     if (!listenerAlive()) return send(res, 409, { error: 'The laptop isn’t listening right now.' });
     const w = heardWait.get(uid) || {}; w.woke = Date.now() + 7000; heardWait.set(uid, w); tell(uid, 'voice', { listening: true }); return send(res, 200, { ok: true });
   }
-  if (p === '/api/voice/words' && m === 'GET') return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), listener: listenerAlive(), ready: fs.existsSync(path.join(DATA_DIR, 'voice', 'model.tar.gz')) && fs.existsSync(path.join(DATA_DIR, 'voice', 'vosk.js')) });
+  if (p === '/api/voice/words' && m === 'GET') return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), listener: listenerAlive(), assist: listenerAlive() && listenerAssist, ready: fs.existsSync(path.join(DATA_DIR, 'voice', 'model.tar.gz')) && fs.existsSync(path.join(DATA_DIR, 'voice', 'vosk.js')) });
   if ((p === '/voice/vosk.js' || p === '/voice/model.tar.gz') && m === 'GET') {
     const f = path.join(DATA_DIR, 'voice', path.basename(p));
     if (!fs.existsSync(f)) return send(res, 404, { error: 'Voice isn’t set up yet. Run: bash voice-setup.sh' });
