@@ -30,8 +30,24 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
   const keep = (uid, tok) => { const me = mine(uid); if (me.tv && tok && tok !== me.tv.token) { me.tv.token = tok; save(); } };
 
   // ---------- TV ----------
-  async function tvDo(uid, act, arg) {
+  // The router may hand the TV a new address. When it stops answering at the saved one, look for its Wi-Fi
+  // address (MAC) among the neighbours and check that a Samsung TV answers there. true = found at a new address.
+  let lastLook = 0;
+  async function refindTv(uid) {
+    const me = mine(uid), tv = me.tv;
+    if (!tv || !tv.mac || Date.now() - lastLook < (+process.env.TV_REFIND_GAP_MS || 60000)) return false;
+    lastLook = Date.now();
+    await knock(); if (!NB) await new Promise(r => setTimeout(r, 1500));
+    const at = (await readNeigh()).find(x => x.mac === tv.mac && x.ip !== tv.ip && !/FAILED|INCOMPLETE/.test(x.state));
+    if (!at) return false;
+    try { await TV.info(at.ip); } catch { return false; }
+    tv.ip = at.ip; save();
+    return true;
+  }
+
+  async function tvDo(uid, act, arg, again) {
     const me = mine(uid), tv = me.tv; if (!tv) bad('No TV yet. Open Devices and tap Find my TV.');
+    if (!again && tv.mac && await TV.power(tv.ip) === 'off' && await refindTv(uid)) return tvDo(uid, act, arg, true);
     let tok, msg;
     try {
       if (act === 'on') { tok = await TV.turnOn(tv); msg = 'TV on'; }

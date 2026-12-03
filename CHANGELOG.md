@@ -1,5 +1,10 @@
 # What's new in Home it
 
+## v2.1.1 · December 3, 2026
+
+### Fixed
+- **Lights and TV are found again when their address changes.** Some routers don't pass "who's there?" messages between devices, so after a bulb was set up again, or the router handed out new addresses, Home it kept saying the lights weren't answering. Home it now also asks each address on the home network by itself, and finds the TV again by its Wi-Fi address.
+
 ## v2.1.0 · December 3, 2026
 
 **Only the new look.** The old screens are gone; everything they did now lives in the new design.
