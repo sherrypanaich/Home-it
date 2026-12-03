@@ -189,6 +189,8 @@ test('voice is for the Home it laptop only, and alarms and reminders are kept by
   assert.equal((await call('/api/state')).json.me.laptop, true);
   assert.equal((await fetch(BASE + '/api/state', { headers: fwd }).then(r => r.json())).me.laptop, false);   // through the tunnel: a phone
   assert.equal((await fetch(BASE + '/api/voice/words', { headers: fwd })).status, 403);
+  assert.equal((await fetch(BASE + '/api/voice/say', { method: 'POST', headers: { ...fwd, 'Content-Type': 'application/json' }, body: '{"text":"hi"}' })).status, 403);   // a phone can't make the laptop talk
+  assert.equal((await call('/api/voice/say', { text: 'Hello' })).json.spoken, false);   // no Piper in tests: the screen uses its own voice
   assert.equal((await fetch(BASE + '/voice/model.tar.gz', { headers: fwd })).status, 403);
   const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
   const heard = text => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(r => r.json());

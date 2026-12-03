@@ -345,7 +345,14 @@ const spotify = require('./spotify')({ DATA_DIR, readBody, send, changed, openTv
 const { spawn } = require('child_process');
 const WY = require('./wyoming');
 const PIPER_PORT = +process.env.PIPER_PORT || 10200;
-let speaking = Promise.resolve();
+let speaking = Promise.resolve(), piperSeen = { at: 0, up: false };
+// Is Piper running? Checked at most every 30 seconds.
+function piperUp() {
+  if (process.env.HOME_IT_QUIET === '1') return Promise.resolve(false);
+  if (Date.now() - piperSeen.at < 30e3) return Promise.resolve(piperSeen.up);
+  return new Promise(r => { const s = require('net').connect({ host: '127.0.0.1', port: PIPER_PORT }); const done = up => { s.destroy(); piperSeen = { at: Date.now(), up }; r(up); };
+    s.setTimeout(800, () => done(false)); s.on('connect', () => done(true)); s.on('error', () => done(false)); });
+}
 function sayAloud(text, { chime = false } = {}) {
   if (process.env.HOME_IT_QUIET === '1' || !text) return;
   const run = (cmd, args, input) => new Promise(r => { try { const c = spawn(cmd, args, { stdio: [input ? 'pipe' : 'ignore', 'ignore', 'ignore'] }); c.on('error', () => r(false)); c.on('exit', code => r(code === 0)); if (input) { c.stdin.on('error', () => {}); c.stdin.end(input); } } catch { r(false); } });
@@ -572,10 +579,13 @@ async function listenerHeard(uid, text, free, woke, grammar) {
   const r = await runVoice(uid, words, free), out = { heard: words, say: r.say || '', do: r.do || {} };
   if (out.do.car === 'confirm') { w.confirm = now + 12000; out.do = {}; }
   if (out.do.car && out.do.car !== 'confirm' && !screensOf(uid)) out.say = 'Open Home it on a screen for the car';
-  tell(uid, 'voice', out);
   const screens = screensOf(uid);
-  if (!screens && out.say) sayAloud(out.say);   // nobody is looking: the laptop answers out loud
-  return { ok: true, ...out, screens, spoken: !screens && !!out.say };
+  // Piper (the natural voice) answers whenever it's running, screen on or off; open screens then stay quiet.
+  // Without Piper, an open screen speaks, and with no screen the laptop's system voice does.
+  const talk = out.say && set.talk !== 'off', piper = talk && await piperUp();
+  if (talk && (piper || !screens)) { sayAloud(out.say); out.spoken = true; }
+  tell(uid, 'voice', out);
+  return { ok: true, ...out, screens, spoken: !!out.spoken };
 }
 
 // ---------- a calendar link (Apple, Google, Outlook): read every 15 minutes, the next 60 days kept ----------
@@ -768,6 +778,11 @@ async function handle(req, res) {
     if (!heard) return send(res, 400, { error: 'I didn’t hear anything.' });
     const r = await runVoice(uid, heard);
     return send(res, 200, { ok: true, heard: CMD.norm(heard), ...r });
+  }
+  if (p === '/api/voice/say' && m === 'POST') {   // the laptop screen asks for its answer in Piper's voice
+    const b = await readBody(req), text = H.text(b.text, 300);
+    if (!text || !(await piperUp())) return send(res, 200, { spoken: false });
+    sayAloud(text); return send(res, 200, { spoken: true });
   }
   if (p === '/api/voice/wake' && m === 'POST') {   // the mic button while the laptop listener has the mic: take the next sentence
     if (!listenerAlive()) return send(res, 409, { error: 'The laptop isn’t listening right now.' });

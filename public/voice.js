@@ -43,7 +43,14 @@
   }
   // Spoken answers, when the computer has a voice for it (Linux needs speech-dispatcher; it's skipped quietly if not)
   function speak(text){
-    if (!text || o.settings().talk === 'off' || !window.speechSynthesis) return;
+    if (!text || o.settings().talk === 'off') return;
+    quietUntil = Date.now() + 1500 + text.length * 70;   // don't listen to ourselves
+    // On the laptop, Piper (the natural voice) says it through the speakers; the browser's own voice only if Piper isn't there
+    if (o.laptop() && !o.demo) return o.api('api/voice/say', { text: text }).then(function(j){ if (!j.spoken) browserSpeak(text); }, function(){ browserSpeak(text); });
+    browserSpeak(text);
+  }
+  function browserSpeak(text){
+    if (!window.speechSynthesis) return;
     try {
       var u = new SpeechSynthesisUtterance(text.replace(/\(preview\)/, '')), vs = speechSynthesis.getVoices().filter(function(v){ return /^en/i.test(v.lang); });
       if (vs.length) u.voice = vs.filter(function(v){ return /female|samantha|zira|en-gb|en-ca/i.test(v.name + v.lang); })[0] || vs[0];
@@ -151,7 +158,7 @@
     if (!o || !d || !o.laptop()) return;
     if (d.listening){ chime(); bubble('', 'Listening…', true); return; }
     var r = d.do || {};
-    if (d.say){ bubble(d.heard ? '“' + d.heard + '”' : '', d.say); speak(d.say); } else if (r.page) hide();
+    if (d.say){ bubble(d.heard ? '“' + d.heard + '”' : '', d.say); if (!d.spoken) speak(d.say); } else if (r.page) hide();
     o.run(r, d);
   }
 
