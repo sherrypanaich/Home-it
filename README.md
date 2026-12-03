@@ -117,9 +117,9 @@ Set your time zone in `compose.yaml` (`TZ`), so "today" and the night hours matc
 
 Home it, [Split it](https://github.com/sherrypanaich/split-it) and [Budget it](https://github.com/sherrypanaich/Budget-it) run side by side on one computer. The `all-apps` folder has one command for all three: `all-apps/apps start`, `status`, `update`, and `all-apps/apps link YOURNAME`, which links your money cards and makes the Open buttons open those apps already signed in (inside this screen, with a Back button). See [all-apps/README.md](all-apps/README.md).
 
-## Pages and news
+## Pages and the Inbox
 
-The big screen is a row of full pages: Home, Today, Lights, Lists, Week, Weather, Money, Car, TV & Away and News. Swipe left or right, or tap a name at the bottom. The News page reads one news feed (RSS or Atom) every 15 minutes; it starts with CBC top stories, and Settings, under Apps, takes another feed's link. Home it shows the headline and the feed's own summary, nothing else.
+The big screen is a row of full pages: Home, Today, Inbox, Lights, Lists, Week, Weather, Money, Car and TV & Away. Swipe left or right, or tap a name at the bottom. The Inbox shows what needs you (sent by your assistant, or added by you) next to the bills coming up from Budget it.
 
 ## Connect an AI assistant (MCP)
 

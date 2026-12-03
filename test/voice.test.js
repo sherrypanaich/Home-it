@@ -59,7 +59,7 @@ test('everything else', () => {
   assert.equal(say('oye turn off everything').kind, 'alloff');
   assert.equal(say('oye whats the weather').what, 'weather');
   assert.equal(say('oye what do i owe').what, 'money');
-  assert.equal(say('oye show me the news').page, 'news');
+  assert.equal(say('oye show me the inbox').page, 'inbox');
   assert.equal(say('oye yes').kind, 'yes');
   assert.equal(say('oye blah blah').kind, 'unknown');
   assert.ok(C.vocab(ctx).includes('groceries') && C.vocab(ctx).includes('desk'));

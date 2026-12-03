@@ -55,7 +55,7 @@
   const TV_APPS = { netflix: 'netflix', youtube: 'youtube', 'prime video': 'prime', prime: 'prime', amazon: 'prime', 'disney plus': 'disney', disney: 'disney',
     spotify: 'spotify', 'apple tv': 'appletv', crave: 'crave', plex: 'plex', twitch: 'twitch' };
   const PAGES = { devices: 'devices', tv: 'devices', ps5: 'devices', home: 'home', today: 'today', lists: 'lists', list: 'lists', todo: 'lists', todos: 'lists', week: 'week', shifts: 'week', schedule: 'week', weather: 'weather',
-    money: 'money', news: 'news', car: 'car', lights: 'lights', light: 'lights' };
+    money: 'money', inbox: 'inbox', news: 'inbox', updates: 'inbox', bills: 'inbox', car: 'car', lights: 'lights', light: 'lights' };
 
   const has = (s, re) => re.test(s);
   const words = s => ' ' + s + ' ';
@@ -182,7 +182,7 @@
       return out(lightCmd(s, ctx, t));
     }
 
-    // pages: "show the news", "open weather"
+    // pages: "show the inbox", "open weather"
     m = /^(?:show|open|go to|switch to|take me to)\s+(?:me\s+)?(?:the |my )?(\w+)(?: page)?$/.exec(s);
     if (m && PAGES[m[1]]) return out({ kind: 'page', page: PAGES[m[1]] });
 
@@ -204,7 +204,7 @@
     const base = ('turn switch on off lights light lamp bulbs the my all set make to percent brighter dimmer dim bright brightness up down full warm cool white daylight candle soft neutral ' +
       'red orange yellow green teal cyan blue purple violet pink magenta mode scene movie tv time relax focus party cozy sunset ocean forest fireplace night bedtime romance reading ' +
       'add put remind me shopping list today later on in for minutes minute hours hour seconds timer cancel stop start car lock unlock goodnight good company ' +
-      'what whats is it how weather temperature cold outside time day shift work owe money balance show open news week lists home yes no okay please never mind help ' +
+      'what whats is it how weather temperature cold outside time day shift work owe money balance show open news inbox updates bills week lists home yes no okay please never mind help ' +
       'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred half an a ' +
       'oye oy oi hoy hey computer tv television volume mute louder quieter netflix youtube prime video disney spotify playstation leaving im back everything hdmi').split(' ');
     const extra = [];

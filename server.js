@@ -41,7 +41,6 @@ const COPY_DIR = (process.env.BACKUP_COPY_DIR || '').trim();
 let lastBackup = null;
 const KEEP_BACKUPS = 30, SESSION_DAYS = 90, KIOSK_DAYS = 3650;
 // Weather comes from Open-Meteo (free, no key, no account). Tests point these somewhere else.
-const NEWS_URL = process.env.NEWS_URL || 'https://www.cbc.ca/webfeed/rss/rss-topstories';   // used until you set your own feed in Settings
 const WEATHER_URL = process.env.WEATHER_URL || 'https://api.open-meteo.com/v1/forecast';
 const GEOCODE_URL = process.env.GEOCODE_URL || 'https://geocoding-api.open-meteo.com/v1/search';
 fs.mkdirSync(BACKUP_DIR, { recursive: true, mode: 0o700 });
@@ -296,25 +295,6 @@ async function openApp(uid, a, req) {
   return base;
 }
 
-// ---------- news: headlines from one feed (RSS or Atom), asked at most every 15 minutes, the last answer kept ----------
-// The answer says when it was read (`at`); if the feed can't be reached the last answer is sent again marked `stale`.
-// Story pictures are only addresses: the screen loads them straight from the news site (the img-src rule above allows https pictures).
-const RSS = require('./rss');
-const newsCache = new Map();   // url -> { at, data }
-async function newsFor(set) {
-  const url = set.newsUrl || NEWS_URL, hit = newsCache.get(url);
-  if (hit && Date.now() - hit.at < 15 * 60e3) return hit.data;
-  try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'home-it', Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' } });
-    if (!r.ok) throw new Error('answered ' + r.status);
-    const feed = RSS.read((await r.text()).slice(0, 2e6), 30);
-    if (!feed.items.length) throw new Error('no headlines');
-    const data = { ok: true, title: feed.title, items: feed.items, at: Date.now() };
-    if (newsCache.size > 50) newsCache.clear();
-    newsCache.set(url, { at: Date.now(), data }); return data;
-  } catch (e) { return hit ? { ...hit.data, stale: true } : { ok: false }; }
-}
-
 // ---------- the car (car.js): Bluelink sign-in stays in data/car.json ----------
 const car = require('./car')({ DATA_DIR, readBody, send, changed, weatherFor: set => weatherFor(set), settingsOf: uid => stateOf(uid).settings });
 
@@ -517,7 +497,6 @@ async function handle(req, res) {
     changed(uid);
     return send(res, 200, { ok: true, msg, ...viewFor(uid, req) });
   }
-  if (p === '/api/news' && m === 'GET') return send(res, 200, await newsFor(stateOf(uid).settings));
   if (p === '/api/weather' && m === 'GET') return send(res, 200, await weatherFor(stateOf(uid).settings));
   if (p === '/api/money' && m === 'GET') return send(res, 200, await moneyFor(uid));
   // The "Your apps" button and the money pages' Open buttons (links.js, public/apps.js)

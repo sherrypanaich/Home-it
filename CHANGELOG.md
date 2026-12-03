@@ -11,6 +11,9 @@
 - **Phone**: a new Inbox tab with the same list and bills, and the same two buttons on Today.
 - **Assistant connector**: new tools `add_update`, `list_updates`, `finish_update`, `snooze_update`, `remove_update` and `whats_due` (bills, due Inbox items, events and shifts in one list). An assistant gives each item its own key, so sending it again updates it instead of adding a second one. Home it still has no AI inside: the assistant decides what to send, you decide what to do with it.
 
+### Removed
+- **The News page**, on the big screen and the phone, its news-site setting, and the assistant's add_news, list_news and remove_news tools. The Inbox takes its place: an assistant that sent you stories can send them as heads-ups ("FYI") with add_update. Saying "Oye, news" now opens the Inbox.
+
 ### Improved
 - Budget it's bills come in as numbers (Budget it v1.3.0), with a fallback that reads older Budget it answers.
 

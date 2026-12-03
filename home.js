@@ -20,13 +20,12 @@
   const blank = () => ({
     lists: { today: [], later: [], shop: [] },
     myLists: [],    // lists the person made themselves: { id, name }; their items live in lists[id]
-    picks: [],      // stories an assistant picked for the person: { id, t, sum, src, url, at }; newest first
     inbox: [],      // things that need the person, mostly sent by their assistant: see the inbox section below
     shifts: [],     // one-off: { id, date, start, end, place }
     rules: [],      // weekly: { id, dow, start, end, place, from, until?, skip: [dates] }
     events: [],     // { id, date, time?, t, d?, rep?: 'weekly'|'monthly'|'yearly', done?: the day a repeating one was last ticked }
     settings: { guide: 'luffy', travel: 25, rate: 0, nightFrom: '23:30', nightTo: '07:00', idle: 10, look: 'auto',
-      city: 'Belleville, Ontario', lat: 44.1628, lon: -77.3832, splitUrl: '', budgetUrl: '', calUrl: '', newsUrl: '', company: '', hide: [], voice: 'on', wake: 'oye', talk: 'on' },
+      city: 'Belleville, Ontario', lat: 44.1628, lon: -77.3832, splitUrl: '', budgetUrl: '', calUrl: '', company: '', hide: [], voice: 'on', wake: 'oye', talk: 'on' },
     day: ''         // the last day the lists were tidied for
   });
 
@@ -364,8 +363,6 @@
   class Bad extends Error { constructor(m) { super(m); this.status = 400; } }
   const bad = m => { throw new Bad(m); };
   const text = (v, max = 80) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-  const PICK_MAX = 12, PICK_DAYS = 3;
-  const freshPicks = (s, now) => (s.picks || []).filter(x => x.at > (now || Date.now()) - PICK_DAYS * 864e5);
   const listOf = (s, k) => listKeys(s).includes(k) ? s.lists[k] : bad('No such list.');
   const need = (ok, m) => ok || bad(m);
   const shiftArgs = a => {
@@ -383,7 +380,6 @@
     nightTo: v => okTime(v) ? v : bad('Pick a time.'),
     splitUrl: v => { v = text(v, 200); return !v || /^https?:\/\/[^\s]+$/.test(v) ? v : bad('That should be a web address starting with https://'); },
     calUrl: v => { v = text(v, 400).replace(/^webcal:\/\//i, 'https://'); return !v || /^https?:\/\/[^\s]+$/.test(v) ? v : bad('That should be a calendar link starting with webcal:// or https://'); },
-    newsUrl: v => { v = text(v, 400).replace(/^feed:\/\//i, 'https://'); return !v || /^https?:\/\/[^\s]+$/.test(v) ? v : bad('That should be a news feed link starting with https://'); },
     voice: v => ['on', 'off'].includes(v) ? v : bad('Voice is on or off.'),
     talk: v => ['on', 'off'].includes(v) ? v : bad('Spoken answers are on or off.'),
     wake: v => ['oye', 'hey home', 'computer'].includes(v) ? v : bad('Pick Oye, Hey home or Computer.'),
@@ -425,17 +421,6 @@
       const i = s.myLists.findIndex(x => x.id === a.id); need(i >= 0, 'That list is gone.');
       const id = s.myLists[i].id; s.myLists.splice(i, 1); delete s.lists[id]; return 'List removed';
     },
-    // Stories an assistant sends for the News page. Twelve at most; older than three days fall off.
-    'pick.add'(s, a) {
-      const t = text(a.t, 160); need(t, 'Give the story a headline.');
-      const url = text(a.url, 400); need(!url || /^https:\/\/[^\s]+$/.test(url), 'The link should start with https://');
-      const now = this.now || Date.now();
-      s.picks = freshPicks(s, now).filter(x => x.t.toLowerCase() !== t.toLowerCase());
-      s.picks.unshift({ id: this.rid('n'), t, sum: text(a.sum, 600), src: text(a.src, 40), url, at: now });
-      s.picks.length = Math.min(s.picks.length, PICK_MAX); return 'Story added';
-    },
-    'pick.del'(s, a) { const i = s.picks.findIndex(x => x.id === a.id); need(i >= 0, 'That story is gone.'); s.picks.splice(i, 1); return 'Story removed'; },
-    'pick.clear'(s) { const n = s.picks.length; s.picks = []; return n ? 'Cleared ' + n : 'Nothing to clear'; },
     // ---------- the inbox ----------
     // An item with the same key as one already there (the assistant's own id for it, like an email thread) is updated, not added twice.
     'inbox.add'(s, a) {
@@ -581,8 +566,7 @@
     if (!Array.isArray(s.myLists)) s.myLists = [];
     s.myLists = s.myLists.filter(l => l && typeof l.id === 'string' && /^l[\w-]+$/.test(l.id) && !LISTS.includes(l.id) && typeof l.name === 'string' && l.name);
     for (const k of listKeys(s)) if (!Array.isArray(s.lists[k])) s.lists[k] = [];
-    s.picks = (Array.isArray(s.picks) ? s.picks : []).filter(x => x && typeof x.id === 'string' && typeof x.t === 'string' && x.t && typeof x.at === 'number')
-      .map(x => ({ id: x.id, t: text(x.t, 160), sum: text(x.sum, 600), src: text(x.src, 40), url: /^https:\/\/[^\s]+$/.test(x.url || '') ? x.url : '', at: x.at })).slice(0, PICK_MAX);
+    delete s.picks; delete s.settings.newsUrl;   // the News page is gone (v1.6.0); the Inbox took its place
     s.inbox = (Array.isArray(s.inbox) ? s.inbox : []).filter(x => x && typeof x.id === 'string' && typeof x.t === 'string' && x.t && typeof x.at === 'number')
       .map(x => { if (!KINDS.includes(x.kind)) x.kind = 'todo'; if (x.url && !/^https:\/\/[^\s]+$/.test(x.url)) x.url = ''; if (x.due && !okDate(x.due)) delete x.due; return x; }).slice(0, INBOX_MAX);
     for (const k of Object.keys(b.settings)) if (s.settings[k] === undefined) s.settings[k] = b.settings[k];
@@ -600,8 +584,6 @@
     if (!shiftsOn(s, today).length) s.shifts.push({ id: id('s', 9), date: today, start: '14:00', end: '22:00', place: 'Work' });
     s.events = [{ id: id('e', 1), date: today, time: '09:00', t: 'Gym', d: true }, { id: id('e', 2), date: today, time: '11:30', t: 'Call the dentist' },
       { id: id('e', 3), date: addDays(today, 2), time: '19:00', t: 'Dinner with Maya' }, { id: id('e', 4), date: addDays(today, 4), t: 'Rent due' }];
-    s.picks = [{ id: id('n', 1), t: 'Three easy meal-prep lunches for late shifts', sum: 'Rice bowls, wraps and a soup that all keep for four days. Each takes under half an hour on a day off.', src: 'Food blog', url: '', at: Date.now() - 50 * 60e3 },
-      { id: id('n', 2), t: 'Winter tire deals near Belleville this week', sum: 'Two shops have mail-in rebates until Sunday. Booking ahead saves the long wait after the first snow.', src: 'Local deals', url: '', at: Date.now() - 55 * 60e3 }];
     const ago = m => Date.now() - m * 60e3;
     s.inbox = [
       { id: id('i', 1), t: 'Reply to Maya about Saturday dinner', note: 'She asked if 7 PM at Tony’s works and whether to book for four.', kind: 'reply', from: 'Muse', who: 'Maya', due: today, at: ago(40), upd: ago(40), hi: true },
@@ -615,6 +597,6 @@
     return s;
   }
 
-  return { KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, LISTS, listKeys, listName, freshPicks, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
+  return { KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
     shiftMins, shiftsOn, week, months, nextShift, KEEP_DAYS, normalize, dayView, guide, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
 });

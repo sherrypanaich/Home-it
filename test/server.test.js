@@ -10,7 +10,7 @@ const { spawn, execFileSync } = require('child_process');
 const SERVER = path.join(__dirname, '..', 'server.js');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-test-'));
 const PORT = 8911, WX = 8912, BASE = `http://127.0.0.1:${PORT}`;
-const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: '127.0.0.1', WEATHER_URL: `http://127.0.0.1:${WX}/wx`, GEOCODE_URL: `http://127.0.0.1:${WX}/geo`, BACKUP_COPY_DIR: path.join(DATA, 'copy'), NEWS_URL: `http://127.0.0.1:${WX}/news.xml` };
+const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: '127.0.0.1', WEATHER_URL: `http://127.0.0.1:${WX}/wx`, GEOCODE_URL: `http://127.0.0.1:${WX}/geo`, BACKUP_COPY_DIR: path.join(DATA, 'copy') };
 const cli = (args, extra = {}) => execFileSync('node', [SERVER, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
 let proc, fake, cookie = '';
 
@@ -171,7 +171,7 @@ test('an assistant needs a key, and gets the tools with one', async () => {
   const init = await mcpCall('initialize', { protocolVersion: '2025-06-18' });
   assert.equal(init.json.result.serverInfo.name, 'home-it');
   const names = (await mcpCall('tools/list')).json.result.tools.map(t => t.name);
-  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'list_news', 'add_news', 'remove_news', 'add_update', 'list_updates', 'finish_update', 'snooze_update', 'remove_update', 'whats_due']);
+  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'add_update', 'list_updates', 'finish_update', 'snooze_update', 'remove_update', 'whats_due']);
   assert.equal((await call('/api/assistant')).json.connected, 1);
 });
 
@@ -209,13 +209,6 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match((await tool('list_events')).content[0].text, /Dentist downtown \(done\)/);
   assert.equal((await tool('change_event', { what: 'dent' })).isError, true);
   assert.match((await tool('remove_event', { what: 'dent' })).content[0].text, /Removed “Dentist downtown”/);
-  // stories for the News page
-  assert.match((await tool('list_news', {})).content[0].text, /No picked stories/);
-  assert.match((await tool('add_news', { headline: 'Snow tonight', summary: 'Up to 10 cm by morning.', source: 'CBC', link: 'https://example.com/snow' })).content[0].text, /Sent “Snow tonight”/);
-  assert.equal((await tool('add_news', { headline: 'Bad link', summary: 'x', link: 'javascript:1' })).isError, true);
-  assert.match((await tool('list_news', {})).content[0].text, /Snow tonight \(CBC\) https:\/\/example\.com\/snow/);
-  assert.match((await tool('remove_news', { headline: 'snow' })).content[0].text, /Removed “Snow tonight”/);
-  assert.match((await tool('remove_news', { all: true })).content[0].text, /There were none/);
   // the Inbox: an assistant sends things that need the person, and ticks them off
   assert.match((await tool('add_update', { title: 'Reply to Maya', kind: 'reply', person: 'Maya', key: 'mail-1', due: 'nope' })).content[0].text, /due day/);
   assert.match((await tool('add_update', { title: 'Reply to Maya', kind: 'reply', person: 'Maya', key: 'mail-1' })).content[0].text, /Added to your inbox: “Reply to Maya”/);
@@ -277,25 +270,3 @@ test('the app says it is up, and the day’s backup also lands in the second fol
   assert.deepEqual(fs.readdirSync(path.join(DATA, 'copy')), fs.readdirSync(path.join(DATA, 'backups')));
 });
 
-test('news headlines come from the feed: newest first, tags and unsafe links dropped', async () => {
-  const n = (await call('/api/news')).json;
-  assert.equal(n.ok, true); assert.equal(n.title, 'Test & News');
-  assert.deepEqual(n.items.map(i => i.t), ['Snow on the way – 10 cm', 'Older story']);
-  assert.equal(n.items[0].sum, 'Bundle up.'); assert.equal(n.items[0].url, ''); assert.match(n.items[1].sum, /^First line ?\.$/);
-  assert.equal(n.items[1].url, 'https://news.example/a');
-  const bad = await call('/api/op', { op: 'settings.set', args: { key: 'newsUrl', value: 'not a link' } });
-  assert.equal(bad.status, 400);
-});
-
-test('news says when it was read, gives https pictures only, and says plainly when a feed cannot be reached', async () => {
-  const before = Date.now(), r = await call('/api/news'), n = r.json;
-  assert.ok(n.at > before - 60e3 && n.at <= Date.now());
-  assert.equal(n.items[1].img, 'https://img.example/big.jpg?a=1&b=2');   // the widest picture the feed offers
-  assert.equal(n.items[0].img, '');                                      // "x.jpg" is not an https address
-  assert.match(r.headers.get('content-security-policy'), /img-src 'self' data: blob: https:;/);
-  const set = v => call('/api/op', { op: 'settings.set', args: { key: 'newsUrl', value: v } });
-  assert.equal((await set(`http://127.0.0.1:${WX}/news.xml?down=1`)).status, 200);
-  assert.deepEqual((await call('/api/news')).json, { ok: false });
-  assert.equal((await set('')).status, 200);
-  assert.equal((await call('/api/news')).json.ok, true);
-});
