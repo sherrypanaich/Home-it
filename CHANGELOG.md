@@ -24,7 +24,7 @@
 - Light colours, TV apps and inputs. Open them under More, or at `/classic` (`/classic-phone` on a phone).
 - Alarms, the night check, sleep sounds and the server page from the design system aren't built yet; they need new parts on the laptop first.
 
-## v1.6.0 (not released yet)
+## v1.6.0 (never shipped on its own; part of v2.0.0)
 
 **Your life admin in one place.** A new Inbox page for things that need you, which your assistant (Muse, Claude) fills in, and your bills and subscriptions from Budget it.
 
@@ -40,6 +40,16 @@
 
 ### Improved
 - Budget it's bills come in as numbers (Budget it v1.3.0), with a fallback that reads older Budget it answers.
+## v1.5.2 (never shipped on its own; part of v2.0.0)
+
+### Fixed
+- **Adding your car: the code step shows up.** After you typed your Bluelink sign-in, the big screen stayed on the form and never showed where Hyundai should send the code, or the box to type it in. It now moves to the next step by itself.
+
+## v1.5.1 · December 3, 2026
+
+### Fixed
+- **Adding your car works again.** Hyundai's site was turning Home it away with a 403 before it even checked the sign-in. Home it now connects to Hyundai the way other apps do.
+- When adding or using the car fails, Home it writes the step and Hyundai's answer to its log (never your email, password or PIN), so problems are quicker to find.
 
 ## v1.5.0 · December 3, 2026
 

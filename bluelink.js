@@ -2,6 +2,8 @@
 // hyundai_kia_connect_api project documents them. Not an official Hyundai API: it can change without notice.
 'use strict';
 const crypto = require('crypto');
+const http = require('http');
+const https = require('https');
 
 const BASE = (process.env.BLUELINK_URL || 'https://mybluelink.ca/tods/api/').replace(/\/?$/, '/');
 const HEADERS = { 'User-Agent': 'okhttp/4.12.0', 'Content-Type': 'application/json;charset=UTF-8', from: 'SPA', language: '0',
@@ -29,13 +31,28 @@ function hexTemp(c, year) {
   return (Math.max(0, i).toString(16) + 'H').padStart(3, '0').toUpperCase();
 }
 
+// One POST with Node's own http(s) client. Hyundai's site turns away the built-in fetch before any account is checked.
+function post(url, headers, body, timeout) {
+  return new Promise((resolve, reject) => {
+    const data = body == null ? null : Buffer.from(body);
+    const req = (url.startsWith('https:') ? https : http).request(url, { method: 'POST', timeout,
+      headers: data ? { ...headers, 'Content-Length': data.length } : headers }, res => {
+      const parts = []; res.on('data', c => parts.push(c)); res.on('error', reject);
+      res.on('end', () => { const text = Buffer.concat(parts).toString('utf8');
+        resolve({ status: res.statusCode, json: async () => JSON.parse(text),
+          headers: { get: k => { const v = res.headers[String(k).toLowerCase()]; return v == null ? null : String(v); } } }); });
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout'))); req.on('error', reject); req.end(data || undefined);
+  });
+}
+
 async function call(path, { body, headers = {}, deviceId, token, vehicleId, timeout = 20000 } = {}) {
   const h = { ...HEADERS, offset: offset(), ...headers };
   if (deviceId) h.Deviceid = deviceId;
   if (token) h.accessToken = token;
   if (vehicleId) h.vehicleId = vehicleId;
   let r;
-  try { r = await fetch(BASE + path, { method: 'POST', headers: h, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout) }); }
+  try { r = await post(BASE + path, h, body ? JSON.stringify(body) : null, timeout); }
   catch (e) { throw new BluelinkError('Can’t reach Hyundai right now.', 'net'); }
   let j; try { j = await r.json(); } catch { throw new BluelinkError('Hyundai sent back something odd (' + r.status + ').', 'shape'); }
   const head = j && j.responseHeader;

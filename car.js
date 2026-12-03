@@ -190,6 +190,7 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
       }
       return send(res, 404, { error: 'not found' }), true;
     } catch (e) {
+      console.error('car:', p, 'failed:', e.code || '-', e.message);   // the step and Hyundai's answer, never the sign-in
       return fail(res, e, e instanceof BL.BluelinkError ? 502 : 400), true;
     }
   };
