@@ -1212,7 +1212,9 @@
   }
   function carTap(act){
     if (act === 'stop') return busy('car', function(){ return api('api/car/stop', {}).then(function(j){ toast(j.msg); loadCar(); }); });
-    if (Date.now() - ui.carArm > 5000){ ui.carArm = Date.now(); render(); setTimeout(render, 5100); return; }
+    var since = Date.now() - ui.carArm;
+    if (since > 5000){ ui.carArm = Date.now(); render(); setTimeout(render, 5100); return; }
+    if (since < 800) return;   // a quick double tap (or a sleepy one) never starts the car: the second tap must be on purpose
     ui.carArm = 0;
     return busy('car', function(){ return api('api/car/start', { from: MODE === 'phone' ? 'phone' : 'big screen' }).then(function(j){ toast(j.msg); loadCar(); }); });
   }

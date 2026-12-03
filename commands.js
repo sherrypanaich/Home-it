@@ -103,6 +103,7 @@
   const WHERE = { tv: 'tv', television: 'tv', telly: 'tv', laptop: 'computer', computer: 'computer', phone: 'phone', speaker: 'speaker', speakers: 'speaker' };
   function musicCmd(s) {
     const M = o => Object.assign({ kind: 'music' }, o);
+    if (/\bplay ?station\b/.test(s)) return null;   // the PS5, not a song
     if (/^(pause|pause (the )?(music|song|spotify|it)|stop (the )?(music|song|spotify|playing)|turn (off|down) the music completely|music off)$/.test(s)) return M({ act: 'pause' });
     if (/^(resume|continue|unpause|keep playing|play again|resume (the )?(music|song|spotify)|continue (the )?(music|song|playing)|music on|play music again)$/.test(s)) return M({ act: 'resume' });
     if (/^(next|skip|skip (it|this|this one|this song|the song|song|track)|next (song|track|one)|play (the )?next (song|track))$/.test(s)) return M({ act: 'next' });
@@ -153,6 +154,7 @@
     if (has(s, /\b(off|out|kill|shut)\b/) && !has(s, /\bturn (it|them|the lights?) on\b/)) { x.want = { on: false }; return x; }
     const pct = /\b(\d{1,3}) ?percent\b/.exec(s) || /\b(?:to|at|brightness|level)\b \b(\d{1,3})\b/.exec(s);
     if (pct) x.want.dimming = Math.max(10, Math.min(100, +pct[1]));
+    else if (has(s, /\bhalf\b/)) x.want.dimming = 50;
     else if (has(s, /\b(full|max|maximum|all the way up)\b/)) x.want.dimming = 100;
     else if (has(s, /\b(dim|dimmer|darker|lower|down|less bright|too bright)\b/)) x.want.step = -25;
     else if (has(s, /\b(brighter|brighten|lighter|up|more light|too dark)\b/)) x.want.step = 25;
@@ -189,21 +191,23 @@
     if (has(s, /^(snooze|snooze (it|the alarm|alarm)|(5|five|9|nine|10|ten) more minutes)$/)) return out({ kind: 'snooze' });
 
     // alarms: "wake me up at 6 30", "set an alarm for 7 am with music", "cancel my alarm", "when is my alarm"
-    if (has(s, /\balarms?\b|\bwake me( up)?\b/)) {
+    if (has(s, /\balarms?\b|\bwake me( up)?\b|\bget me up\b|\b(need|have|want) to (wake|get) up\b|\bwake up (at|by)\b/)) {
       if (has(s, /\b(cancel|delete|remove|clear|turn off|stop|off|no)\b/)) return out({ kind: 'alarm', act: 'off', all: has(s, /\b(all|alarms)\b/) });
       if (has(s, /^(when|what|whats|is|do i have|did i set|are there|any)\b|\bwhat time is my\b/)) return out({ kind: 'ask', what: 'alarms' });
       const c = clockIn(s), mins = minutesIn(s);
       if (c || mins != null) return out({ kind: 'alarm', act: 'set', at: c, inMin: c ? null : mins, music: has(s, /\b(music|spotify|song|songs|playlist)\b/), tomorrow: has(s, /\btomorrow\b/) });
+      if (has(s, /\b(set|turn on|make|put|add|new|create|start|need|want|wake|get me up)\b/) || /^alarms?$/.test(s)) return out({ kind: 'alarm', act: 'set', need: 'time', music: has(s, /\b(music|spotify|song|songs|playlist)\b/), tomorrow: has(s, /\btomorrow\b/) });   // asks "What time?"
       return out({ kind: 'ask', what: 'alarms' });
     }
     // reminders with a time: "remind me in 20 minutes to check the oven", "remind me at 5 to call mom"
-    let rm = /^remind me (?:to )?(.+)$/.exec(s);
+    let rm = /^(?:remind me|(?:set |make |add |create )?(?:a |an )?reminder|dont let me forget|do not let me forget|help me remember)(?: (?:for|to|that|about))?\s*(.*)$/.exec(s);
+    if (rm && !rm[1]) return out({ kind: 'remind', need: 'what' });   // "set a reminder": asks what and when
     if (rm) {
       const c = clockIn(rm[1]), mins = minutesIn(rm[1]);
       if (c || mins != null) {
         const t = rm[1].replace(/\b(in|after) \d+(?:\.\d+)? ?(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b/, '').replace(CLOCK_WORDS, ' ').replace(/^\s*(to|that)\s+/, '').replace(/\s+/g, ' ').trim();
         if (t) return out({ kind: 'remind', t, at: c, inMin: c ? null : mins, tomorrow: has(rm[1], /\btomorrow\b/) });
-      }
+      } else if (!/^remind me to /.test(s)) return out({ kind: 'remind', need: 'time', t: rm[1].replace(/^(to|that|about)\s+/, '') });   // asks "When?"
     }
 
     // music
@@ -235,7 +239,7 @@
     // the TV
     const app = Object.keys(TV_APPS).find(k => words(s).includes(' ' + k + ' '));
     if (app && has(s, /\b(open|put on|play|start|launch|watch|go to)\b|^\w+$/)) return out({ kind: 'tv', act: 'app', arg: TV_APPS[app] });
-    if (has(s, /\b(tv|television|telly)\b|\bvolume\b|\b(mute|unmute)\b|\b(louder|quieter)\b|\bhdmi ?\d\b/)) {
+    if (has(s, /\b(tv|television|telly)\b|\bvolume\b|\b(mute|unmute)\b|\b(louder|quieter|softer)\b|\bhdmi ?\d\b|^(turn|crank) (it|that) (up|down)$/)) {
       if (has(s, /\b(mute|unmute)\b/)) return out({ kind: 'tv', act: 'mute' });
       const n = /\b(\d{1,2})\b/.exec(s.replace(/\bhdmi ?\d\b/, ''));
       if (has(s, /\b(louder|volume up|turn (it )?up|up)\b/)) return out({ kind: 'tv', act: 'volup', arg: n ? +n[1] : 3 });
@@ -247,12 +251,13 @@
     }
 
     // timer
-    if (has(s, /\btimer\b/) || has(s, /^(set|start) (a )?\d+ ?(minute|min|hour|second)/)) {
+    if (has(s, /^how (much time|long) (is )?(left|remaining)\b/)) return out({ kind: 'ask', what: 'timer' });
+    if (has(s, /\btimer\b|\bcount ?down\b/) || has(s, /^(set|start) (a )?\d+ ?(minute|min|hour|second)/)) {
       if (has(s, /\b(cancel|stop|off|clear|delete|remove|end)\b/)) return out({ kind: 'timer', min: 0 });
       if (has(s, /\b(how (long|much)|left|remaining)\b/)) return out({ kind: 'ask', what: 'timer' });
       const m = minutesIn(s) ?? (/\b(\d+)\b/.exec(s) ? +/\b(\d+)\b/.exec(s)[1] : null);
       if (m) return out({ kind: 'timer', min: Math.max(1, Math.min(180, Math.round(m))) });
-      return out({ kind: 'page', page: 'timer' });
+      return out({ kind: 'timer', need: 'time' });   // asks "For how long?"
     }
 
     // to-dos: "add milk to groceries", "put eggs on the shopping list", "remind me to call mom"
@@ -262,6 +267,7 @@
       const hit = lists.find(l => norm(l.name) === ln) || lists.find(l => ln.includes(norm(l.name)) || norm(l.name).includes(ln)) ||
         (/(shop|grocer|store)/.test(ln) && lists.find(l => l.key === 'shop')) || (/(to ?do|today)/.test(ln) && lists.find(l => l.key === 'today'));
       if (hit) return out({ kind: 'todo', t: m[2], list: hit.key, listName: hit.name });
+      if (/^(list|to ?do|to ?dos|to do list)$/.test(ln)) return out({ kind: 'todo', t: m[2], list: 'today', listName: 'Today' });
     }
     m = /^(?:remind me to|i need to|add|todo|to do|add a to ?do)\s+(.+)$/.exec(s);
     if (m && !has(s, /\b(lights?|lamps?)\b/)) return out({ kind: 'todo', t: m[1].replace(/\s+(today|to my list|to the list|to my to ?do list)$/, ''), list: 'today', listName: 'Today' });
@@ -271,7 +277,7 @@
 
     // lights: anything that names lights, a room, a colour or a scene
     const t = target(s, ctx);
-    const lightWord = has(s, /\b(lights?|lamps?|bulbs?|lighting|brightness|bright|dim|dimmer|darker|brighter)\b/);
+    const lightWord = has(s, /\b(lights?|lamps?|bulbs?|lighting|brightness|bright|dim|dimmer|darker|brighter)\b|\btoo dark\b|\bcant see\b/);
     const colourish = COLORS.some(k => words(s).includes(' ' + k + ' ')) && has(s, /\b(make|turn|set|change|go|switch)\b/);
     const sceneish = has(s, /\b(mode|scene|vibe)\b/) || Object.keys(SCENE_WORDS).some(k => s === k || s === k + ' mode' || s === k + ' time');
     const whiteish = has(s, /^(make it |make them |set it to |go )?(warm|warmer|cool|cooler|soft|neutral|daylight|candle|candlelight)( white)?( lights?)?$/);
@@ -305,7 +311,7 @@
     if (has(s, /\b(shift|work|working|today|my day|plans?|schedule|agenda|to ?dos?)\b/)) return out({ kind: 'ask', what: 'today' });
 
     // small talk, kept short
-    if (has(s, /\b(tell me a joke|a joke|make me laugh|something funny)\b/)) return out({ kind: 'fun', what: 'joke' });
+    if (has(s, /\b(tell me a joke|a joke|make me laugh|something funny)\b|^(jokes?|another joke|one more joke)$/)) return out({ kind: 'fun', what: 'joke' });
     if (has(s, /\bflip a coin\b|\bheads or tails\b|\bcoin (flip|toss)\b/)) return out({ kind: 'fun', what: 'coin' });
     if (has(s, /\broll (a |the )?(die|dice)\b/)) return out({ kind: 'fun', what: 'dice' });
     if (has(s, /^(thank you|thanks|thanks a lot|thank you so much|cheers)$/)) return out({ kind: 'fun', what: 'thanks' });
@@ -320,6 +326,20 @@
     'Bedroom lights 30 percent', 'Make the lights blue', 'Movie mode', 'Lights off in 20 minutes', 'Play my chill playlist on the TV', 'Next song', 'Turn the music up', 'What’s playing',
     'Add milk to shopping', 'What’s on my shopping list', 'Remind me to call mom', 'Timer 10 minutes', 'When do I work next', 'What’s my day', 'Good morning',
     'Start the car', 'TV off', 'Open Netflix', 'PS5 on', 'I’m leaving', 'Everything off', 'Goodnight', 'Tell me a joke'];
+
+  // When nothing matches: the example that shares the most words with what was heard ("turn alarm" -> "Wake me up at 6 30")
+  const STOP = new Set('the a an my me to of on in at for it is please can you could would i im and this that be with jar jarvis oye hey turn set make what whats do get go up down off'.split(' '));
+  const KEYS = { alarm: 'Set an alarm', wake: 'Set an alarm', timer: 'Set a timer', remind: 'Set a reminder', reminder: 'Set a reminder', light: 'Lights on', lights: 'Lights on', lamp: 'Lights on',
+    music: 'Play some music', song: 'Next song', play: 'Play some music', tv: 'TV on', netflix: 'Open Netflix', youtube: 'Open YouTube', weather: 'What’s the weather', rain: 'What’s the weather',
+    time: 'What time is it', bills: 'What bills are due', bill: 'What bills are due', work: 'When do I work next', shift: 'When do I work next', list: 'What’s on my shopping list',
+    shopping: 'What’s on my shopping list', joke: 'Tell me a joke', playstation: 'PS5 on', ps5: 'PS5 on', car: 'Start the car', goodnight: 'Goodnight', morning: 'Good morning', volume: 'Turn the music up' };
+  function closest(text) {
+    const w = norm(text).split(' ').filter(x => x && !STOP.has(x));
+    for (const x of w) if (KEYS[x]) return KEYS[x];
+    let best = null, score = 0;
+    for (const e of EXAMPLES) { const ew = new Set(norm(e).split(' ').filter(x => !STOP.has(x))); const n = w.filter(x => ew.has(x)).length; if (n > score) { score = n; best = e; } }
+    return best;
+  }
 
   // The words the offline recogniser should expect (it hears these much better than random words).
   function vocab(ctx) {
@@ -341,5 +361,5 @@
     return [...new Set(base.concat(extra).filter(w => w && !/^\d+$/.test(w)))];
   }
 
-  return { norm, wake, parse, vocab, WAKES, WAKE_NAMES, EXAMPLES, COLORS, PAGES };
+  return { norm, wake, parse, vocab, closest, WAKES, WAKE_NAMES, EXAMPLES, COLORS, PAGES };
 });

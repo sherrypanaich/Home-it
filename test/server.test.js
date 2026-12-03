@@ -189,6 +189,8 @@ test('voice is for the Home it laptop only, and alarms and reminders are kept by
   assert.equal((await call('/api/state')).json.me.laptop, true);
   assert.equal((await fetch(BASE + '/api/state', { headers: fwd }).then(r => r.json())).me.laptop, false);   // through the tunnel: a phone
   assert.equal((await fetch(BASE + '/api/voice/words', { headers: fwd })).status, 403);
+  assert.equal((await fetch(BASE + '/api/voice/say', { method: 'POST', headers: { ...fwd, 'Content-Type': 'application/json' }, body: '{"text":"hi"}' })).status, 403);   // a phone can't make the laptop talk
+  assert.equal((await call('/api/voice/say', { text: 'Hello' })).json.spoken, false);   // no Piper in tests: the screen uses its own voice
   assert.equal((await fetch(BASE + '/voice/model.tar.gz', { headers: fwd })).status, 403);
   const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
   const heard = text => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(r => r.json());
@@ -223,6 +225,28 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'hey jarvis what day is it' }); assert.match(r.say, /^It’s \w+day/);   // Vosk hearing it works too
   assert.equal((await heard({ text: 'what day is it', woke: 'yes' })).ignored, true);   // only a real true counts
   assert.equal((await heard({ text: '', woke: true })).ignored, true);
+  // Vosk's hearing (Home it's own words) wins for commands; whisper's is used when Vosk's makes no sense
+  r = await heard({ text: 'Jar candle tonight', woke: true, grammar: 'jar what day is it' }); assert.match(r.say, /^It’s \w+day/);
+  r = await heard({ text: 'What day is it?', woke: true, grammar: 'jar the' }); assert.match(r.say, /^It’s \w+day/);
+  // the car never starts from one hearing alone, and a start always waits for a clear yes
+  r = await heard({ text: 'Start the timer', woke: true, grammar: 'jar start the car' }); assert.doesNotMatch(r.say, /car/i);
+  r = await heard({ text: 'Start the car.', woke: true, grammar: 'jar start the car' }); assert.match(r.say, /Start the car\? Say yes/);
+  r = await heard({ text: 'okay' }); assert.ok(r.ignored || !(r.do && r.do.car), JSON.stringify(r));   // "okay" isn't a yes for the car
+  r = await heard({ text: 'yes' }); assert.equal(r.do.car, 'go');
+  // questions: "turn on alarm" asks what time, and the answer needs no wake word
+  r = await heard({ text: 'Jar turn on alarm', woke: true }); assert.equal(r.say, 'What time should I set the alarm for?'); assert.equal(r.listen, true);
+  r = await heard({ text: '6 45 am' }); assert.match(r.say, /^Alarm set for 6:45 AM/);
+  r = await heard({ text: 'Jar set a timer', woke: true }); assert.equal(r.say, 'For how long?');
+  r = await heard({ text: 'blah' }); assert.match(r.say, /^Sorry, how long/);   // asks once more
+  r = await heard({ text: '10 minutes' }); assert.equal(r.say, 'Timer for 10 minutes');
+  r = await heard({ text: 'Jar set a reminder', woke: true }); assert.equal(r.say, 'What should I remind you about?');
+  r = await heard({ text: 'call mom' }); assert.equal(r.say, 'When should I remind you?');
+  r = await heard({ text: 'in 20 minutes' }); assert.equal(r.say, 'Okay, I’ll remind you in 20 minutes to call mom');
+  r = await heard({ text: 'Jar set alarm', woke: true }); r = await heard({ text: 'never mind' }); assert.equal(r.say, 'Okay');
+  // not understood: says what it heard and the closest command; "yes" runs it
+  r = await heard({ text: 'Jar the bill stuff', woke: true }); assert.match(r.say, /^I heard “the bill stuff”\. Did you mean “What bills are due”\?/);
+  r = await heard({ text: 'yes' }); assert.doesNotMatch(r.say, /^I heard/);   // yes runs the suggestion
+  await call('/api/alarms', { act: 'del', all: true }).catch(() => {});
   const h = await heard({ hearing: true }); assert.equal(h.ok, true); assert.equal(typeof h.screens, 'number');   // whisper taking in a sentence: screens glow
 });
 

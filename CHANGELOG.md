@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.4.0 · Draft, not released yet
+## v2.4.0 · December 3, 2026
 
 **Know what's answering, save your own scenes, and a warmer car after a cold night.** Plus the small things that were off on the bedroom screen and the phone.
 
@@ -19,6 +19,20 @@
 - **Budgets in Money details.** Amounts read "$212 of $400," with a stray comma at the end.
 - **Settings list on the bedroom screen.** With the new pages the list had grown past its card and Sign out hung off the bottom.
 - **Voice hint with no lights.** The hint said "lights off" in a home with no lights. It now suggests something that works: a timer on Today, "goodnight" in Room.
+
+## v2.3.2 · December 3, 2026
+
+### Fixed
+- **The car can't start from a quick double tap.** On the big screen, Start car still needs a second tap, but now only one made on purpose: a second tap within a moment of the first (a sleepy double tap) is ignored.
+- **Voice is much stricter about the car.** "Jar, start the car" only counts when both of Home it's ears heard "car", and it still waits for a clear "yes" (or "start it"). "Okay", "go" or "sure" no longer count, and saying "no" keeps the car off.
+- **No need to speak up.** The laptop's quiet microphone is now turned up automatically (up to 8 times) before Home it listens, so normal talking works from across the room.
+- **Better hearing after "Jar".** Home it hears each sentence twice: with whisper, and with the offline recogniser that knows only Home it's words. It uses whichever makes sense as a command, and whisper's words for song and artist names. A short pause mid-sentence no longer cuts you off, and "hey Jar" or "okay Jar" wakes it too.
+- **Piper's natural voice all the time.** On the laptop, answers, alarms and reminders are spoken by Piper whether the screen is on or off, instead of the browser's robotic voice while the screen is on. If Piper isn't running, the old voice fills in.
+- **It asks when something is missing.** "Jar, turn on alarm" asks "What time should I set the alarm for?" and listens for the answer without "Jar" again. The same for "set a timer" (for how long?) and "set a reminder" (what, then when). If it doesn't catch the answer it asks once more; "never mind" stops it.
+- **Many more ways to say things.** "Set alarm", "get me up at 7", "I need to wake up at 6", "countdown 10 minutes", "how much time is left", "reminder at 6 pm take medicine", "don't let me forget to take out the trash at 7", "it's too dark", "lights half", "turn it up" (the music when it's playing), "play station off", "put bread on my list" and more. About 170 everyday phrasings are now checked by tests.
+- **When it doesn't understand, it says what it heard** and suggests the closest command ("I heard “the bill stuff”. Did you mean “What bills are due”?"). Say yes and it does it.
+- The big screen's backup voice works again on the laptop (`--enable-speech-dispatcher`), and whisper is tuned for Home it's words.
+- The voice tip on Today now says "Jar, lights off" instead of suggesting starting the car.
 
 ## v2.3.1 · December 3, 2026
 
