@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -121,7 +121,7 @@ function stateOf(uid) {
 const withCal = uid => { const s = stateOf(uid), c = calFor(uid); return c.rows.length ? { ...s, cal: c.rows } : s; };   // calendar rows ride along; they are never saved
 const viewFor = (uid, req) => ({ me: { name: nameFor(uid), kiosk: !!sessionOf(req)?.kiosk }, version: VERSION, today: today(), state: withCal(uid), cal: calFor(uid).state });
 function applyOp(uid, op, args) {
-  const s = stateOf(uid), msg = H.apply(s, op, args, { today: today(), rid });
+  const s = stateOf(uid), msg = H.apply(s, op, args, { today: today(), rid, now: Date.now() });
   saveDb(); return msg;
 }
 
@@ -226,7 +226,7 @@ const PUBLIC_FILES = new Set(['/manifest.webmanifest', '/sw.js', '/icon.svg', '/
 
 const mcp = require('./mcp')({ DATA_DIR, users: () => users, findUser, checkLogin, tooManyTries, noteMiss, secure, H, stateOf: uid => withCal(uid), today, version: VERSION,
   applyOp: (uid, op, args) => { const msg = applyOp(uid, op, args); changed(uid); return msg; },   // the screen updates as the assistant works
-  weather: uid => weatherFor(stateOf(uid).settings),
+  weather: uid => weatherFor(stateOf(uid).settings), money: uid => moneyFor(uid),
   lights: new Proxy({}, { get: (_, k) => lights[k] }), devices: new Proxy({}, { get: (_, k) => devices[k] }), voice: (uid, t) => runVoice(uid, t),
   needsCode: uid => accounts.needsCode(uid), checkCode: (uid, code) => accounts.checkCode(uid, code) });
 const accounts = require('./accounts')({ appName: 'Home it', envFile: 'home-it.env', cookieName: 'hi', tagline: '',
@@ -258,6 +258,8 @@ async function moneyFor(uid) {
     try {
       const ans = await askApp(link, APPS[kind].tool);
       const card = { ok: true, at: Date.now(), ...H.moneyCard(kind, ans.text, ans.data) }, [tool, args, title] = APPS[kind].more;
+      // Budget it's bills and subscriptions, for the Inbox page and the "Rent due Friday" line on Home
+      if (kind === 'budget') try { const b = await askApp(link, 'list_bills'); card.bills = H.parseBills(b.text, b.data); } catch {}
       try { card.more = { title, lines: (await askApp(link, tool, args)).text.split('\n').map(l => l.replace(/^[-•]\s*/, '').trim()).filter(Boolean).slice(0, 8).map(l => l.slice(0, 140)) }; } catch {}
       moneyCache.set(key, { at: Date.now(), card }); res[kind] = card;
     } catch (e) { res[kind] = hit ? { ...hit.card, stale: true } : { ok: false }; }
@@ -474,6 +476,7 @@ async function handle(req, res) {
   if (p === '/car-ui.js') return file(res, 'car-ui.js', null, 'no-cache');
   if (p === '/voice.js') return file(res, 'voice.js', null, 'no-cache');
   if (p === '/home-ui.js') return file(res, 'home-ui.js', null, 'no-cache');
+  if (p === '/inbox-ui.js') return file(res, 'inbox-ui.js', null, 'no-cache');
   if (p === '/commands.js') return file(res, 'commands.js', null, 'no-cache', __dirname);
   if (p === '/login' && m === 'GET') return file(res, 'login.html');
   if (p === '/api/login' && m === 'POST') {

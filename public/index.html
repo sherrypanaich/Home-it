@@ -491,6 +491,13 @@ button.wkit:active{transform:translate(1px,1px)}
 .stack .g-two .pc[style*="grid-area:a"] > .dbody{-webkit-mask-image:none;mask-image:none}
 .stack .wkend{padding-bottom:4px}
 .g-money{grid-template:"a b" minmax(0,1fr) / 1fr 1fr}
+.g-inbox{grid-template:"a b" minmax(0,1fr) / 1.3fr 1fr}
+#pgnav .tabs i.nb{font-style:normal;display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--bad,#E23D3D);color:#fff;font-size:.78rem;font-weight:800;vertical-align:1px}
+.ibstrip{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px}
+.ibstrip button{display:inline-flex;align-items:center;gap:7px;border:2.5px solid var(--edge);border-radius:999px;padding:5px 14px;min-height:44px;font-weight:800;font-size:.95rem;background:var(--surface);color:var(--ink);box-shadow:2px 2px 0 var(--pop)}
+.ibstrip button.bill{background:var(--hl);color:var(--hl-ink)}
+.ibstrip button.late{background:var(--bad,#E23D3D);color:#fff}
+.ibstrip svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .g-car{grid-template:"a" minmax(0,1fr) / minmax(0,1fr)}
 .g-car .pc .dbody{max-width:640px;width:100%;margin:0 auto}
 .carback{margin:-4px 0;padding:4px 16px}
@@ -830,7 +837,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .otmr[hidden]{display:none}
 .otmr .ic{width:20px;height:20px}
 /* each page has its own colour */
-.pg[data-pg="today"]{--pgc:#2D5BFF}.pg[data-pg="week"]{--pgc:#8B5CF6}.pg[data-pg="weather"]{--pgc:#22B8E0}.pg[data-pg="money"]{--pgc:#16A765}.pg[data-pg="car"]{--pgc:#F0503C}.pg[data-pg="news"]{--pgc:#FF9A2E}.pg[data-pg="lights"]{--pgc:#FFB800}.pg[data-pg="devices"]{--pgc:#E0458B}
+.pg[data-pg="today"]{--pgc:#2D5BFF}.pg[data-pg="week"]{--pgc:#8B5CF6}.pg[data-pg="weather"]{--pgc:#22B8E0}.pg[data-pg="money"]{--pgc:#16A765}.pg[data-pg="car"]{--pgc:#F0503C}.pg[data-pg="news"]{--pgc:#FF9A2E}.pg[data-pg="lights"]{--pgc:#FFB800}.pg[data-pg="devices"]{--pgc:#E0458B}.pg[data-pg="inbox"]{--pgc:#0E9F96}
 .pg.full .h2{box-shadow:3px 3px 0 var(--pgc,var(--hl))}
 .pg.full .pghd .h2{box-shadow:4px 4px 0 var(--pgc,var(--hl))}
 .pgnav [data-go="today"]{--pgc:#2D5BFF}.pgnav [data-go="lists"]{--pgc:#EC4899}.pgnav [data-go="week"]{--pgc:#8B5CF6}.pgnav [data-go="weather"]{--pgc:#22B8E0}.pgnav [data-go="money"]{--pgc:#16A765}.pgnav [data-go="car"]{--pgc:#F0503C}.pgnav [data-go="news"]{--pgc:#FF9A2E}
@@ -921,6 +928,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 
     </section>
     <section class="pg full" data-pg="today" aria-label="Today"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
+    <section class="pg full" data-pg="inbox" aria-label="Inbox"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     <section class="pg full" data-pg="lights" aria-label="Lights"><div class="pgin"><div class="pghd"><h2 class="h2" data-pgt></h2><div class="pgact" data-pga></div></div><div class="dbody" data-pgb></div></div></section>
     <section class="pg full lists" data-pg="lists" aria-label="Lists"><div class="pgin"><div class="pghd"><h2 class="h2">LISTS</h2><div class="pgact"><span class="sub">Tap a line to tick it off</span><form class="add lnew" id="lnew" hidden><input class="kb" id="lnewname" type="text" maxlength="24" placeholder="Name the new list" aria-label="Name the new list" autocomplete="off"><button class="btn primary" type="submit">Add list</button><button class="btn" type="button" id="lnewx">Cancel</button></form><button class="btn sm" id="lnewbtn">+ New list</button></div></div>
       <div class="lgrid" id="lgrid"></div>
@@ -1062,6 +1070,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 <script src="apps.js" defer></script>
 <script src="commands.js"></script>
 <script src="home-ui.js"></script>
+<script src="inbox-ui.js"></script>
 <script src="voice.js"></script>
 <script>
 (function(){
@@ -1268,6 +1277,11 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
         + '<div class="where">' + (v.events.length ? v.events.length + ' thing' + (v.events.length === 1 ? '' : 's') + ' planned today' : 'Nothing on the schedule') + '</div>'
         + '<div class="leave">' + shiftLine(v) + '</div>' + tlHtml(rows);
     }
+    // What needs you and the next bill this week: one tap to the Inbox page
+    var ibs = InboxUI.summary(), strip = '';
+    if (ibs.open) strip += '<button data-goinbox class="' + (ibs.late || ibs.hi ? 'late' : '') + '"><svg viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg>' + ibs.open + ' need' + (ibs.open === 1 ? 's' : '') + ' you' + (ibs.late ? ' · ' + ibs.late + ' late' : '') + '</button>';
+    if (ibs.bill && !V.company) strip += '<button data-goinbox class="bill"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>' + esc(ibs.bill.line) + '</button>';
+    if (strip && v.phase !== 'soon'){ strip = '<div class="ibstrip">' + strip + '</div>'; h = h.indexOf('<ul class="tl">') >= 0 ? h.replace('<ul class="tl">', strip + '<ul class="tl">') : h + strip; }
     var g = H.guide(S, v), name = g.who === 'luffy' ? 'Luffy' : 'Hancock';
     el.innerHTML = h + '<div class="tadd"><button class="btn sm evbtn" id="tdbtn">+ To-do</button><button class="btn sm evbtn" id="evbtn">+ Event</button></div>'
       + '<div class="fig"><div class="bubble">' + esc(g.line).replace(/(\d+ to-dos?)/, '<span style="white-space:nowrap">$1</span>') + '</div><button id="figbtn" aria-label="Switch guide"><img src="art/' + g.who + '-' + g.mood + '.webp" alt="' + name + ', ' + g.mood + '"></button></div>';
@@ -1639,7 +1653,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   }
 
   // ---------- pages: Home first, then one full page each, swiped left and right ----------
-  var PAGES = [['home','Home'],['today','Today'],['lights','Lights'],['lists','Lists'],['week','Week'],['weather','Weather'],['money','Money'],['car','Car'],['devices','TV & Away'],['news','News']];
+  var PAGES = [['home','Home'],['today','Today'],['inbox','Inbox'],['lights','Lights'],['lists','Lists'],['week','Week'],['weather','Weather'],['money','Money'],['car','Car'],['devices','TV & Away'],['news','News']];
   var PAGE_OF = { today:'today', coming:'week', pay:'week', forecast:'weather', split:'money', budget:'money', car:'car', news:'news' };
   var pager = $('pager');
   function pageEl(name){ return pager.querySelector('[data-pg="' + name + '"]'); }
@@ -1688,6 +1702,11 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
           : !MONEY.split && !MONEY.budget && !(V.company || MONEY.hidden) ? '<div class="note">Link Split it and Budget it to see your money here. Settings, under Apps, says how.</div>'
           : shut ? '<div class="pgrid g-money"><section class="card mshut">' + LOCK + '<b>Hidden while you have company</b><span>Your money comes back tomorrow, or when you switch Company off on the Home page.</span></section></div>'
           : '<div class="pgrid g-money' + (sp && bu ? '' : ' solo') + '">' + (sp ? panel('a', one('split'), 'Split it', openBtn('split')) : '') + (bu ? panel(sp ? 'b' : 'a', one('budget'), 'Budget it', openBtn('budget')) : '') + '</div>';
+      } else if (name === 'inbox'){
+        if (InboxUI.typing()) return;   // don't redraw under someone typing
+        var ibs = InboxUI.summary(); title = 'INBOX';
+        sub = ibs.open ? ibs.open + ' need' + (ibs.open === 1 ? 's' : '') + ' you' + (ibs.late ? ' · ' + ibs.late + ' late' : '') + ' · tap one for more' : 'Things your assistant sends, and bills coming up';
+        h = '<div class="pgrid g-inbox">' + panel('a', InboxUI.needs(), 'Needs you') + panel('b', InboxUI.bills(), 'Bills coming up', MONEY.budget && MONEY.budget.ok && !(V.company || MONEY.hidden) ? openBtn('budget') : '') + '</div>';
       } else if (name === 'lights' || name === 'devices'){
         if (HomeUI.typing()) return;   // don't redraw under someone typing a name
         var lh = (name === 'lights' ? HomeUI.lights(true) : HomeUI.devices(true)).split('<!--cut:more-->'), lhd = HomeUI.heads(name), ld = HomeUI.data();
@@ -1714,7 +1733,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     });
     var pi = PAGES.map(function(pg){ return pg[0]; }).indexOf(ui.page);
     $('pgnav').innerHTML = '<button class="arr" data-go="' + PAGES[Math.max(0, pi - 1)][0] + '"' + (pi <= 0 ? ' disabled' : '') + ' aria-label="Page before"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="tabs">'
-      + PAGES.map(function(pg){ return '<button data-go="' + pg[0] + '"' + (pg[0] === ui.page ? ' aria-current="true"' : '') + '>' + pg[1] + '</button>'; }).join('')
+      + PAGES.map(function(pg){ var n = pg[0] === 'inbox' ? InboxUI.summary().open : 0; return '<button data-go="' + pg[0] + '"' + (pg[0] === ui.page ? ' aria-current="true"' : '') + '>' + pg[1] + (n ? '<i class="nb" aria-label="' + n + ' need you">' + n + '</i>' : '') + '</button>'; }).join('')
       + '</div><button class="arr" data-go="' + PAGES[Math.min(PAGES.length - 1, pi + 1)][0] + '"' + (pi >= PAGES.length - 1 ? ' disabled' : '') + ' aria-label="Next page"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>';
   }
   var noMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -2070,6 +2089,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     var td = e.target.closest('[data-td]'); if (td) return op('todo.toggle', { list:'today', id: td.dataset.td }, true);
     if (e.target.closest('#tdbtn')){ goPage('today'); return setTimeout(function(){ var i = $('tdadd'); if (i) i.focus(); }, 380); }
     if (e.target.closest('[data-today]')) return goPage('today');
+    if (e.target.closest('[data-goinbox]')) return goPage('inbox');
     var ev = e.target.closest('[data-ev]'); if (ev) return op('event.toggle', { id: ev.dataset.ev, date: V.date }, true);
     if (e.target.closest('#evbtn')) return show('eventsheet');
     if (e.target.closest('#figbtn')) op('settings.set', { key:'guide', value: S.settings.guide === 'luffy' ? 'hancock' : 'luffy' }, true);
@@ -2128,7 +2148,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
   }
   function bodySubmit(e){
     e.preventDefault();
-    if (CarUI.submit(e) || HomeUI.submit(e)) return;
+    if (CarUI.submit(e) || HomeUI.submit(e) || InboxUI.submit(e)) return;
     if (e.target.id === 'tdaddform'){ var a = $('tdadd').value.trim(); if (!a) return; $('tdadd').value = ''; $('tdadd').blur(); return op('todo.add', { list:'today', t: a }, true); }
     if (e.target.id !== 'tdform') return;
     var v = $('tdname').value.trim(); if (!v) return ferr($('tdname'), 'Type what the to-do is first.');
@@ -2152,7 +2172,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     }
   }
   function bodyClick(e){
-    if (CarUI.click(e) || HomeUI.click(e) || weekClick(e)) return;
+    if (CarUI.click(e) || HomeUI.click(e) || InboxUI.click(e) || weekClick(e)) return;
     if (e.target.closest('[data-newsretry]')){ NEWS = null; renderPages(); return loadNews(true); }
     var pd = e.target.closest('[data-pickdel]'); if (pd){ ui.news = 0; return op('pick.del', { id: pd.dataset.pickdel }).then(renderPages); }
     var nw = e.target.closest('[data-news]'); if (nw){ ui.news = +nw.dataset.news; renderPages(); var on = pager.querySelector('.news .on'); if (on && on.scrollIntoView) on.scrollIntoView({ block:'nearest' }); return; }
@@ -2268,10 +2288,15 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
       it(1300, 'Free parking downtown on weekends through December', 'The city hopes it brings more shoppers to local stores.'),
       it(1500, 'Library extends weekend hours for the winter', 'Saturday closing moves from 5 to 8 PM starting next month.') ] };
   }
+  function demoBills(){
+    var t = H.ymd(now()), d = function(n){ return H.addDays(t, n); };
+    return [{ name:'Netflix', amount:16.49, due:d(1), sub:true }, { name:'Phone', amount:55, due:d(3) }, { name:'Rent', amount:1200, due:d(8) }, { name:'Internet', amount:70, due:d(12) },
+      { name:'Spotify', amount:11.99, due:d(17), sub:true }, { name:'Car insurance', amount:162.4, due:d(21) }, { name:'Gym', amount:24.99, due:d(26), sub:true }, { name:'iCloud', amount:3.99, due:d(-2), paid:true, sub:true }].map(function(b){ if (b.paid) b.due = H.addDays(b.due, 30); return b; });
+  }
   function demoMoney(){
     var at = Date.now() - 3 * 60e3;
     return { split: { ok:true, at:at, big:'$42.50', sub:'owed to you in total', rows:['Maya owes you $60.00', 'You owe Jordan $17.50'], more:{ title:'Lately', lines:['2026-11-09: Groceries $84.20, paid by you, your share $28.07 [House]', '2026-11-07: Internet $70.00, paid by Maya, your share $23.33 [House]', '2026-11-05: Jordan paid you $25.00 [House]', '2026-11-02: Hydro $96.40, paid by Jordan, your share $32.13 [House]', '2026-10-30: Pizza night $41.00, paid by you, your share $13.67 [House]'] } },
-             budget: { ok:true, at:at, big:'$318.00', sub:'safe to spend · $35.33 a day until Fri Nov 20', rows:['Phone $55.00 · Mon Nov 16', 'Internet $70.00 · Wed Nov 18'], more:{ title:'Budgets this month', lines:['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] } } };
+             budget: { ok:true, at:at, bills: demoBills(), big:'$318.00', sub:'safe to spend · $35.33 a day until Fri Nov 20', rows:['Phone $55.00 · Mon Nov 16', 'Internet $70.00 · Wed Nov 18'], more:{ title:'Budgets this month', lines:['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] } } };
   }
   function demoWeather(){
     var n = now(), h0 = n.getHours(), hours = [];
@@ -2335,6 +2360,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
     HomeUI.init({ api: api, toast: toast, esc: esc, demo: DEMO, tm: function(t){ return tm(t); }, top: function(){ var el = pageEl(ui.page), d = el && el.querySelector('.pc .dbody'); if (d) d.scrollTop = 0; },
       onChange: function(){ if (ui.page === 'lights' || ui.page === 'devices' || ui.page === 'home') renderPages(); } });
     HomeUI.bind(pager);
+    InboxUI.init({ op: op, toast: toast, esc: esc, phone: false, state: function(){ return S; }, money: function(){ return V && V.company ? { hidden: true } : MONEY; }, now: now,
+      onChange: function(){ renderPages(); } });
     Voice.init({ api: api, toast: toast, esc: esc, demo: DEMO, settings: function(){ return S ? S.settings : {}; }, kiosk: function(){ return !!(ME && ME.kiosk); }, run: voiceDo, demoRun: demoVoice });
     Voice.mic($('micbtn'));
     scale();

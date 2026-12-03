@@ -1,5 +1,19 @@
 # What's new in Home it
 
+## v1.6.0 (not released yet)
+
+**Your life admin in one place.** A new Inbox page for things that need you, which your assistant (Muse, Claude) fills in, and your bills and subscriptions from Budget it.
+
+### New
+- **Inbox page**, right after Today: what needs you, like "Reply to Maya about Saturday", "Pay the Hydro bill" or "Renew your licence". Each one says what kind it is (reply, to do, reminder, bill, heads-up), who it's about, a short note, and when it's due; late ones turn red and urgent ones go to the top. Tick it when it's handled, or tap it to snooze it (an hour, this evening, tomorrow, next week), make it a to-do, or remove it. Snoozed ones come back by themselves; finished ones stay a week, with an Undo. Add your own with the box on top.
+- **Bills coming up**, next to it: the bills and subscriptions Budget it found, plus bills your assistant sent, for the next five weeks. What's due in the next 7 days, what your subscriptions cost a month and a year, and which are already paid. Hidden while Company is on.
+- **Home shows it too**: "3 need you" and the next bill this week ("Rent $1,200 due Friday") sit above the Today list; one tap opens the Inbox. The Inbox tab shows how many need you.
+- **Phone**: a new Inbox tab with the same list and bills, and the same two buttons on Today.
+- **Assistant connector**: new tools `add_update`, `list_updates`, `finish_update`, `snooze_update`, `remove_update` and `whats_due` (bills, due Inbox items, events and shifts in one list). An assistant gives each item its own key, so sending it again updates it instead of adding a second one. Home it still has no AI inside: the assistant decides what to send, you decide what to do with it.
+
+### Improved
+- Budget it's bills come in as numbers (Budget it v1.3.0), with a fallback that reads older Budget it answers.
+
 ## v1.5.0 · December 3, 2026
 
 ### New

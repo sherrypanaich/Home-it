@@ -213,6 +213,12 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
     if (loose.length > 1) throw new Error(`More than one ${what} matches: ${loose.map(i => i.t).join(', ')}. Say which.`);
     return loose[0];
   };
+  // One Inbox item by id or key (a.id), or by title; finished ones only when `done` is true.
+  const inboxItem = (uid, a, done) => {
+    const all = h.stateOf(uid).inbox || [], pool = done ? all : all.filter(x => !x.done);
+    if (a.id) return all.find(x => x.id === a.id || (x.key && x.key === a.id)) || (() => { throw new Error(`No Inbox item with id or key "${a.id}". list_updates shows them.`); })();
+    return findOne(pool, a.title, 'Inbox item');
+  };
   const todoLine = x => `${x.d ? '[done]' : '[ ]'} ${x.t}${x.due ? ' (by ' + tm(x.due) + ')' : ''}${x.rep ? ' (' + x.rep + ')' : ''}`;
   const NAMES = { today: 'Today', later: 'Later', shop: 'Shopping' };
   // One of the person's own events (not a linked-calendar row), found by name and, if given, day.
@@ -468,6 +474,80 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         if (a.all === true) { const n = h.stateOf(uid).picks.length; h.applyOp(uid, 'pick.clear', {}); return n ? `Cleared ${n} picked ${n === 1 ? 'story' : 'stories'}.` : 'There were none.'; }
         const x = findOne(h.stateOf(uid).picks, a.headline, 'story');
         h.applyOp(uid, 'pick.del', { id: x.id }); return `Removed “${x.t}”.`;
+      } },
+
+    // ---------- the inbox: what needs the person (replies, to-dos, reminders, bills, heads-ups) ----------
+    { name: 'add_update', title: 'Send something to the Inbox', annotations: { destructiveHint: false },
+      description: 'Puts one thing that needs the person on their Home it Inbox (home screen and phone): a message to reply to, something to do, a reminder, a bill to pay, or a heads-up. Write the title as the action, like "Reply to Maya about Saturday" or "Pay the Hydro bill". Give key (your own id for it, like an email thread id) so sending it again updates the same item instead of adding a second one. Check list_updates first so nothing is sent twice. Bills with a due day and amount also show in the bills list, and "due" items show as late after their day.',
+      inputSchema: { type: 'object', properties: {
+        title: { type: 'string', description: 'What needs doing, up to 140 characters' },
+        kind: { type: 'string', enum: ['reply', 'todo', 'remind', 'bill', 'info'], description: 'reply: someone is waiting on an answer. todo: something to do. remind: something not to forget. bill: money to pay. info: a heads-up, nothing to do. Default todo.' },
+        note: { type: 'string', description: 'Up to 600 characters of plain text: what it is about, so the person can act without opening anything' },
+        from: { type: 'string', description: 'Where it came from, like Gmail, WhatsApp or Calendar (up to 30 characters)' },
+        person: { type: 'string', description: 'Who it is about or who is waiting, like Maya (up to 40 characters)' },
+        link: { type: 'string', description: 'An https address the phone can open, like the email' },
+        due: { type: 'string', description: 'The day it is due, YYYY-MM-DD' },
+        time: { type: 'string', description: 'A time that day, HH:MM (24-hour)' },
+        amount: { type: 'number', description: 'For a bill: how much' },
+        urgent: { type: 'boolean', description: 'Shows it at the top. Use rarely.' },
+        key: { type: 'string', description: 'Your own id for this item (up to 100 characters); the same key updates it' },
+        reopen: { type: 'boolean', description: 'With a key: bring it back if the person already finished it (for example a new reply arrived)' } }, required: ['title'] },
+      run(uid, a) {
+        const msg = h.applyOp(uid, 'inbox.add', { t: a.title, kind: a.kind, note: a.note, from: a.from, who: a.person, url: a.link, due: a.due, time: a.time, amt: a.amount, hi: a.urgent == null ? undefined : a.urgent === true, key: a.key, reopen: a.reopen === true });
+        const x = a.key ? h.stateOf(uid).inbox.find(y => y.key === H.text(a.key, 100)) : h.stateOf(uid).inbox[0];
+        return `${msg}: “${x.t}” (id ${x.id}${x.done ? ', already done' : ''}).`;
+      } },
+    { name: 'list_updates', title: 'What’s on the Inbox', annotations: { readOnlyHint: true },
+      description: 'Lists the person’s Inbox: what is open, what is snoozed (and until when), and what was finished in the last week. Each line has the item’s id and key, to use with finish_update, snooze_update and remove_update.',
+      inputSchema: { type: 'object', properties: { show: { type: 'string', enum: ['open', 'all'], description: 'open (default): open and snoozed. all: also finished ones.' } } },
+      run(uid, a) {
+        const s = h.stateOf(uid), now = Date.now(), v = H.inboxView(s, now, h.today()), d = new Date();
+        const line = x => `- [${H.KIND_NAMES[x.kind]}] ${x.t}${x.who ? ' (' + x.who + ')' : ''}${x.amt != null ? ' $' + x.amt.toFixed(2) : ''}${x.due ? ' · due ' + x.due + (x.time ? ' ' + x.time : '') : ''}${x.hi ? ' · urgent' : ''} · id ${x.id}${x.key ? ' · key ' + x.key : ''}`;
+        const out = [v.open.length ? `Open (${v.open.length}):\n` + v.open.map(line).join('\n') : 'Nothing open on the Inbox.'];
+        if (v.snoozed.length) out.push(`Snoozed (${v.snoozed.length}):\n` + v.snoozed.map(x => line(x) + ' · back ' + H.whenBack(x.snooze, d)).join('\n'));
+        if (a.show === 'all' && v.done.length) out.push(`Finished this week (${v.done.length}):\n` + v.done.map(line).join('\n'));
+        return out.join('\n\n');
+      } },
+    { name: 'finish_update', title: 'Mark an Inbox item done', annotations: { destructiveHint: false, idempotentHint: true },
+      description: 'Marks one Inbox item done (for a bill: paid), for example once the person has replied. Give its id or key, or its title or part of it. undo=true brings a finished one back.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The id or key from list_updates' }, title: { type: 'string' }, undo: { type: 'boolean' } } },
+      run(uid, a) {
+        const x = inboxItem(uid, a, a.undo === true);
+        if (!!x.done === (a.undo !== true)) return `“${x.t}” is already ${x.done ? 'done' : 'open'}.`;
+        h.applyOp(uid, 'inbox.done', { id: x.id }); return a.undo === true ? `“${x.t}” is back on the Inbox.` : `Done: “${x.t}”.`;
+      } },
+    { name: 'snooze_update', title: 'Snooze an Inbox item', annotations: { destructiveHint: false },
+      description: 'Hides one Inbox item until later, when it comes back by itself. until: hour, evening (6 PM), tomorrow (8 AM), week (next Monday 8 AM), a day YYYY-MM-DD (8 AM) or YYYY-MM-DDTHH:MM. Leave until out to bring it back now.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The id or key from list_updates' }, title: { type: 'string' }, until: { type: 'string' } } },
+      run(uid, a) {
+        const x = inboxItem(uid, a, true);
+        return `“${x.t}”: ` + h.applyOp(uid, 'inbox.snooze', { id: x.id, until: a.until || '' }) + '.';
+      } },
+    { name: 'remove_update', title: 'Remove an Inbox item', annotations: { destructiveHint: true },
+      description: 'Deletes one Inbox item for good (finish_update is usually better). Or set finished=true to clear every finished item.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The id or key from list_updates' }, title: { type: 'string' }, finished: { type: 'boolean' } } },
+      run(uid, a) {
+        if (a.finished === true) return h.applyOp(uid, 'inbox.clear', {}) + '.';
+        const x = inboxItem(uid, a, true); h.applyOp(uid, 'inbox.del', { id: x.id }); return `Removed “${x.t}”.`;
+      } },
+    { name: 'whats_due', title: 'What’s due soon', annotations: { readOnlyHint: true },
+      description: 'Everything with a day on it in the next days, in one list: bills (from Budget it and the Inbox), Inbox items with a due day, events and shifts. Good for a morning or evening check-in. Money is left out while company mode is on.',
+      inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days ahead, 1 to 31. Default 7.' } } },
+      async run(uid, a) {
+        const s = h.stateOf(uid), t = h.today(), n = Math.max(1, Math.min(31, Math.round(+a.days || 7))), last = H.addDays(t, n);
+        const m = await h.money(uid).catch(() => ({})), hidden = !!m.hidden, out = [];
+        const bills = hidden ? [] : H.billList(s, m.budget && m.budget.bills, t, n).filter(b => !b.paid);
+        const when = d => d < t ? 'late (' + d + ')' : d === t ? 'today' : d === H.addDays(t, 1) ? 'tomorrow' : H.fmtDate(d, true);
+        if (bills.length) out.push('Bills:\n' + bills.map(b => `- ${b.n}${b.a != null ? ' $' + b.a.toFixed(2) : ''} · ${when(b.due)}${b.sub ? ' (subscription)' : ''}${b.src === 'inbox' ? ' · on the Inbox' : ''}`).join('\n'));
+        else if (hidden) out.push('Bills are hidden while company mode is on.');
+        else if (!m.budget) out.push('Budget it isn’t linked, so only bills sent to the Inbox show.');
+        const items = H.inboxView(s, Date.now(), t).open.filter(x => x.due && x.due <= last && x.kind !== 'bill');
+        if (items.length) out.push('Inbox:\n' + items.map(x => `- ${x.t} · ${when(x.due)}${x.time ? ' at ' + tm(x.time) : ''}`).join('\n'));
+        const ev = [], sh = [];
+        for (let i = 0; i <= n; i++) { const d = H.addDays(t, i); for (const e of H.eventsOn(s, d)) if (!e.d) ev.push(`- ${e.t} · ${when(d)}${e.time ? ' at ' + tm(e.time) : ''}`); for (const x of H.shiftsOn(s, d)) sh.push(`- ${when(d)} ${shiftText(x)}`); }
+        if (ev.length) out.push('Events:\n' + ev.join('\n'));
+        if (sh.length) out.push('Shifts:\n' + sh.join('\n'));
+        return out.length ? out.join('\n\n') : `Nothing due in the next ${n} day${n === 1 ? '' : 's'}.`;
       } }
   ];
 
@@ -483,7 +563,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[1],
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: 'home-it', title: 'Home it', version: h.version },
-      instructions: 'Home it is a personal home screen kept on the person’s own laptop: work shifts, to-do lists (today, later, shop and the person’s own), events, the weather, and the home itself: WiZ lights, the Samsung TV, the PS5 and Away mode. Days are YYYY-MM-DD and times are 24-hour (14:00) in the person’s own time zone. Tools act as the person who signed in, and anything added shows on their home screen straight away. Before removing anything or adding a shift, check the details with the user.'
+      instructions: 'Home it is a personal home screen kept on the person’s own laptop: work shifts, to-do lists (today, later, shop and the person’s own), events, the weather, and the home itself: WiZ lights, the Samsung TV, the PS5 and Away mode. It also has an Inbox for things that need the person (replies, to-dos, reminders, bills, heads-ups): send them with add_update, using a key so an item is updated instead of sent twice, and mark them done with finish_update when they are handled. Home it does no thinking of its own; the assistant decides what is worth sending. Days are YYYY-MM-DD and times are 24-hour (14:00) in the person’s own time zone. Tools act as the person who signed in, and anything added shows on their home screen straight away. Before removing anything or adding a shift, check the details with the user.'
     });
     if (method === 'ping') return ok({});
     if (method === 'tools/list') return ok({ tools: tools.map(({ run, ...t }) => t) });

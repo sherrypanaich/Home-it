@@ -21,6 +21,7 @@
     lists: { today: [], later: [], shop: [] },
     myLists: [],    // lists the person made themselves: { id, name }; their items live in lists[id]
     picks: [],      // stories an assistant picked for the person: { id, t, sum, src, url, at }; newest first
+    inbox: [],      // things that need the person, mostly sent by their assistant: see the inbox section below
     shifts: [],     // one-off: { id, date, start, end, place }
     rules: [],      // weekly: { id, dow, start, end, place, from, until?, skip: [dates] }
     events: [],     // { id, date, time?, t, d?, rep?: 'weekly'|'monthly'|'yearly', done?: the day a repeating one was last ticked }
@@ -47,6 +48,8 @@
   const fmtHours = m => { const h = Math.round(m / 6) / 10; return (h % 1 ? h.toFixed(1) : String(h)) + ' h'; };
   const fmtDate = (date, long) => (long ? DAYS_LONG : DAYS)[dow(date)] + (long ? ', ' : ' ') + MONTHS[+date.slice(5, 7) - 1] + ' ' + +date.slice(8);
   const money = n => '$' + Math.round(n).toLocaleString('en-CA');
+  // $16.49, or $1,200 when there are no cents
+  const cents = n => '$' + (+n).toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   const shiftMins = x => { const d = mins(x.end) - mins(x.start); return d > 0 ? d : d + 1440; };   // an end at or before the start is the next day
 
   // ---------- shifts ----------
@@ -111,6 +114,9 @@
     s.events = s.events.filter(e => e.rep || e.date >= old);
     s.shifts = s.shifts.filter(x => x.date >= old);
     s.rules = s.rules.filter(r => !r.until || r.until >= old);
+    // Finished inbox items stay a week, so "Done" can be undone and the assistant can see what was handled.
+    const doneBefore = utc(today).getTime() - INBOX_DONE_DAYS * 864e5;
+    s.inbox = (s.inbox || []).filter(x => !x.done || x.done > doneBefore);
     s.day = today;
     return true;
   }
@@ -265,6 +271,95 @@
       rows: b ? b[1].split(', ').map(x => x.replace(/ on (\d{4}-\d\d-\d\d)$/, (_, d) => ' · ' + fmtDate(d))).slice(0, 3) : [] };
   }
 
+
+  // ---------- inbox: things that need the person, mostly sent by their assistant (Muse, Claude...) ----------
+  // { id, t, note, kind, from, who, url, due?: date, time?, amt?: bill amount, key?: the sender's own id for it,
+  //   hi?: urgent, at: added (ms), upd: last changed (ms), snooze?: hidden until (ms), done?: when it was finished (ms) }
+  // Home it does no thinking here: the assistant decides what is worth sending, the person ticks it off or snoozes it.
+  const KINDS = ['reply', 'todo', 'remind', 'bill', 'info'];
+  const KIND_NAMES = { reply: 'Reply', todo: 'To do', remind: 'Reminder', bill: 'Bill', info: 'FYI' };
+  const INBOX_MAX = 150, INBOX_DONE_DAYS = 7;
+  // 'late' | 'today' | 'tomorrow' | 'Fri' | 'Dec 12'
+  function dueLabel(due, today) {
+    if (!okDate(due)) return '';
+    if (due < today) return 'late';
+    if (due === today) return 'today';
+    if (due === addDays(today, 1)) return 'tomorrow';
+    return due <= addDays(today, 6) ? DAYS_LONG[dow(due)] : fmtDate(due).replace(/^\S+ /, '');
+  }
+  // Open items first (urgent, then by due day, then newest), then snoozed (soonest back first), then finished.
+  function inboxView(s, now, today) {
+    // a due day counts when it is within the week (or late); further off it waits its turn with the rest
+    const soon = addDays(today, 7), all = s.inbox || [], rank = x => (x.hi ? '0' : '1') + (x.due && x.due <= soon ? x.due + (x.time || '99:99') : '9999');
+    const open = all.filter(x => !x.done && !(x.snooze > now)).sort((a, b) => rank(a).localeCompare(rank(b)) || b.at - a.at);
+    const snoozed = all.filter(x => !x.done && x.snooze > now).sort((a, b) => a.snooze - b.snooze);
+    const done = all.filter(x => x.done).sort((a, b) => b.done - a.done);
+    return { open, snoozed, done, late: open.filter(x => x.due && x.due < today).length };
+  }
+  // When a snooze ends. until: 'hour' | 'evening' (6 PM) | 'tomorrow' (8 AM) | 'week' (next Monday 8 AM) | 'YYYY-MM-DD' (8 AM) | 'YYYY-MM-DDTHH:MM'.
+  // now is a Date in the person's own time; the answer is a time in ms.
+  function snoozeUntil(until, now) {
+    const at = (date, t) => new Date(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10), +t.slice(0, 2), +t.slice(3, 5)).getTime();
+    const today = ymd(now), u = String(until || '');
+    let ms = u === 'hour' ? now.getTime() + 3600e3
+      : u === 'evening' ? at(now.getHours() < 17 ? today : addDays(today, 1), '18:00')
+      : u === 'tomorrow' ? at(addDays(today, 1), '08:00')
+      : u === 'week' ? at(addDays(weekStart(today), 7), '08:00')
+      : okDate(u) ? at(u, '08:00')
+      : /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(u) && okDate(u.slice(0, 10)) && okTime(u.slice(11)) ? at(u.slice(0, 10), u.slice(11)) : NaN;
+    need(isFinite(ms), 'Snooze until when? An hour, this evening, tomorrow, next week or a day.');
+    need(ms > now.getTime(), 'Pick a time that hasn’t passed yet.');
+    need(ms < now.getTime() + 92 * 864e5, 'Snooze up to three months at most.');
+    return ms;
+  }
+  const whenBack = (ms, now) => { const d = new Date(ms), day = ymd(d), t = ymd(now);
+    return (day === t ? 'today' : day === addDays(t, 1) ? 'tomorrow' : fmtDate(day)) + ' at ' + fmtTime(pad(d.getHours()) + ':' + pad(d.getMinutes()), true); };
+
+  // ---------- bills: what Budget it found (sent along by the server, never saved here) plus bills sent to the inbox ----------
+  // budget: [{ name, amount, due, paid, sub, every, varies }] as Budget it's list_bills gives them.
+  // Each row: { n, a, due, days, paid, sub, every, varies, src: 'budget' | 'inbox', id? }, soonest first, up to `ahead` days out.
+  function billList(s, budget, today, ahead = 35) {
+    const out = [], num = v => typeof v === 'number' && isFinite(v), last = addDays(today, ahead), daysTo = d => Math.round((utc(d) - utc(today)) / 864e5);
+    for (const b of Array.isArray(budget) ? budget : []) {
+      if (!b || !okDate(b.due) || !num(b.amount) || !text(b.name)) continue;
+      out.push({ n: text(b.name, 40), a: b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: b.every === 'year' ? 'year' : 'month', varies: !!b.varies, src: 'budget' });
+    }
+    const near = (a, b) => Math.abs(utc(a.due) - utc(b.due)) <= 3 * 864e5;
+    const first = n => (n.toLowerCase().match(/[a-z0-9]{3,}/) || [''])[0];
+    const same = (a, b) => { const x = a.n.toLowerCase(), y = b.n.toLowerCase(); return x.includes(y) || y.includes(x) || (first(x) !== '' && first(x) === first(y)); };
+    for (const x of s.inbox || []) {
+      if (x.kind !== 'bill' || x.done || !okDate(x.due)) continue;
+      const row = { n: text(x.t, 40), a: num(x.amt) ? x.amt : null, due: x.due, paid: false, sub: false, every: '', varies: false, src: 'inbox', id: x.id };
+      if (!out.some(b => b.src === 'budget' && same(b, row) && near(b, row))) out.push(row);   // Budget it already knows this one
+    }
+    return out.filter(b => b.due <= last).map(b => ({ ...b, days: daysTo(b.due) })).sort((a, b) => a.due.localeCompare(b.due) || a.n.localeCompare(b.n));
+  }
+  // Budget it's list_bills answer -> [{ name, amount, due, paid, sub, every, varies }]. Newer Budget it sends data;
+  // older ones only sentences like: "Rent": $1,200.00 a month, due 2026-12-01 (subscription)
+  function parseBills(textIn, data) {
+    if (data && Array.isArray(data.bills)) return data.bills.filter(b => b && typeof b === 'object').slice(0, 60)
+      .map(b => ({ name: text(b.name, 40), amount: +b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: b.every === 'year' ? 'year' : 'month', varies: !!b.varies }))
+      .filter(b => b.name && isFinite(b.amount) && okDate(b.due));
+    const out = [];
+    for (const l of String(textIn || '').split('\n')) {
+      const m = /^"((?:[^"\\]|\\.)*)": (about )?-?[^\d\s-]*([\d,]+(?:\.\d+)?) (a month|a year), (paid this month, next|due) (\d{4}-\d\d-\d\d)( \(subscription\))?$/.exec(l.trim());
+      if (!m || !okDate(m[6])) continue;
+      let name = m[1]; try { name = JSON.parse('"' + m[1] + '"'); } catch {}
+      out.push({ name: text(name, 40), amount: +m[3].replace(/,/g, ''), due: m[6], paid: m[5] !== 'due', sub: !!m[7], every: m[4] === 'a year' ? 'year' : 'month', varies: !!m[2] });
+    }
+    return out.slice(0, 60);
+  }
+  // Subscriptions in Budget it's list, a month: yearly ones spread over twelve.
+  const subsMonthly = budget => (Array.isArray(budget) ? budget : []).filter(b => b && b.sub && typeof b.amount === 'number')
+    .reduce((t, b) => t + (b.every === 'year' ? b.amount / 12 : b.amount), 0);
+  // The one line Home shows: "Rent $1,200 due Friday" for the next unpaid bill this week, or null.
+  function billNext(rows, within = 6) {
+    const b = (rows || []).find(r => !r.paid && r.days <= within);
+    if (!b) return null;
+    const when = b.days < 0 ? 'late' : b.days === 0 ? 'due today' : b.days === 1 ? 'due tomorrow' : 'due ' + DAYS_LONG[dow(b.due)];
+    return { ...b, line: b.n + (b.a != null ? ' ' + cents(b.a) : '') + ' ' + when };
+  }
+
   // ---------- changes ----------
   class Bad extends Error { constructor(m) { super(m); this.status = 400; } }
   const bad = m => { throw new Bad(m); };
@@ -341,6 +436,52 @@
     },
     'pick.del'(s, a) { const i = s.picks.findIndex(x => x.id === a.id); need(i >= 0, 'That story is gone.'); s.picks.splice(i, 1); return 'Story removed'; },
     'pick.clear'(s) { const n = s.picks.length; s.picks = []; return n ? 'Cleared ' + n : 'Nothing to clear'; },
+    // ---------- the inbox ----------
+    // An item with the same key as one already there (the assistant's own id for it, like an email thread) is updated, not added twice.
+    'inbox.add'(s, a) {
+      const t = text(a.t, 140); need(t, 'Say what needs doing.');
+      const kind = a.kind == null || a.kind === '' ? 'todo' : a.kind; need(KINDS.includes(kind), 'Kind is reply, todo, remind, bill or info.');
+      const url = text(a.url, 400); need(!url || /^https:\/\/[^\s]+$/.test(url), 'The link should start with https://');
+      need(!a.due || okDate(a.due), 'The due day should look like 2026-12-05.');
+      need(!a.time || okTime(a.time), 'The time should look like 14:30.');
+      const amt = a.amt == null || a.amt === '' ? null : Math.round(+a.amt * 100) / 100; need(amt == null || (isFinite(amt) && amt >= 0 && amt < 1e7), 'That amount doesn’t look right.');
+      const key = text(a.key, 100), now = this.now || Date.now();
+      s.inbox = s.inbox || [];
+      const old = key && s.inbox.find(x => x.key === key);
+      const x = old || { id: this.rid('i'), at: now, note: '', kind, from: '', who: '', url: '' };
+      // an update only changes what it was sent; anything left out stays as it was
+      const f = { t, note: a.note == null ? undefined : text(a.note, 600), kind: a.kind == null || a.kind === '' ? undefined : kind,
+        from: a.from == null ? undefined : text(a.from, 30), who: a.who == null ? undefined : text(a.who, 40), url: a.url == null ? undefined : url };
+      for (const k of Object.keys(f)) if (f[k] !== undefined) x[k] = f[k];
+      x.upd = now;
+      for (const [k, v, given] of [['due', a.due, a.due != null], ['time', a.time, a.time != null], ['amt', amt, a.amt != null], ['key', key, !!key], ['hi', a.hi ? true : null, a.hi != null]])
+        if (!given && old) continue; else if (v == null || v === '') delete x[k]; else x[k] = v;
+      if (old) { if (a.reopen) { delete x.done; delete x.snooze; } return 'Updated in your inbox'; }
+      if (s.inbox.length >= INBOX_MAX) {   // make room by dropping the oldest finished one
+        const i = s.inbox.reduce((b, y, j) => y.done && (b < 0 || y.done < s.inbox[b].done) ? j : b, -1);
+        need(i >= 0, 'The inbox is full. Finish or remove some first.'); s.inbox.splice(i, 1);
+      }
+      s.inbox.unshift(x); return 'Added to your inbox';
+    },
+    'inbox.done'(s, a) {
+      const x = (s.inbox || []).find(y => y.id === a.id) || bad('That one is gone.');
+      if (x.done) { delete x.done; return 'Back in your inbox'; }
+      x.done = this.now || Date.now(); delete x.snooze; return x.kind === 'bill' ? 'Marked paid' : 'Done';
+    },
+    'inbox.snooze'(s, a) {
+      const x = (s.inbox || []).find(y => y.id === a.id) || bad('That one is gone.'), now = new Date(this.now || Date.now());
+      if (!a.until) { delete x.snooze; return 'Back in your inbox'; }
+      x.snooze = snoozeUntil(a.until, now); delete x.done; return 'Back ' + whenBack(x.snooze, now);
+    },
+    'inbox.del'(s, a) { const i = (s.inbox || []).findIndex(y => y.id === a.id); need(i >= 0, 'That one is gone.'); s.inbox.splice(i, 1); return 'Removed'; },
+    'inbox.clear'(s) { const n = (s.inbox || []).filter(x => x.done).length; s.inbox = (s.inbox || []).filter(x => !x.done); return n ? 'Cleared ' + n : 'Nothing to clear'; },
+    // Turn an inbox item into a to-do on one of the lists (today when left out); the item counts as done.
+    'inbox.todo'(s, a) {
+      const x = (s.inbox || []).find(y => y.id === a.id) || bad('That one is gone.'), l = listOf(s, a.list || 'today');
+      need(l.length < 200, 'That list is full. Clear some finished ones first.');
+      const td = { id: this.rid('t'), t: text(x.t, 80), d: false }; if (x.time && (!x.due || x.due === this.today)) td.due = x.time;
+      l.push(td); x.done = this.now || Date.now(); delete x.snooze; return 'Moved to ' + listName(s, a.list || 'today');
+    },
     'todo.move'(s, a) {
       const l = listOf(s, a.list), to = listOf(s, a.to), i = l.findIndex(y => y.id === a.id); need(i >= 0, 'That one is gone.');
       to.push(l.splice(i, 1)[0]); return 'Moved';
@@ -442,6 +583,8 @@
     for (const k of listKeys(s)) if (!Array.isArray(s.lists[k])) s.lists[k] = [];
     s.picks = (Array.isArray(s.picks) ? s.picks : []).filter(x => x && typeof x.id === 'string' && typeof x.t === 'string' && x.t && typeof x.at === 'number')
       .map(x => ({ id: x.id, t: text(x.t, 160), sum: text(x.sum, 600), src: text(x.src, 40), url: /^https:\/\/[^\s]+$/.test(x.url || '') ? x.url : '', at: x.at })).slice(0, PICK_MAX);
+    s.inbox = (Array.isArray(s.inbox) ? s.inbox : []).filter(x => x && typeof x.id === 'string' && typeof x.t === 'string' && x.t && typeof x.at === 'number')
+      .map(x => { if (!KINDS.includes(x.kind)) x.kind = 'todo'; if (x.url && !/^https:\/\/[^\s]+$/.test(x.url)) x.url = ''; if (x.due && !okDate(x.due)) delete x.due; return x; }).slice(0, INBOX_MAX);
     for (const k of Object.keys(b.settings)) if (s.settings[k] === undefined) s.settings[k] = b.settings[k];
     return s;
   }
@@ -459,10 +602,19 @@
       { id: id('e', 3), date: addDays(today, 2), time: '19:00', t: 'Dinner with Maya' }, { id: id('e', 4), date: addDays(today, 4), t: 'Rent due' }];
     s.picks = [{ id: id('n', 1), t: 'Three easy meal-prep lunches for late shifts', sum: 'Rice bowls, wraps and a soup that all keep for four days. Each takes under half an hour on a day off.', src: 'Food blog', url: '', at: Date.now() - 50 * 60e3 },
       { id: id('n', 2), t: 'Winter tire deals near Belleville this week', sum: 'Two shops have mail-in rebates until Sunday. Booking ahead saves the long wait after the first snow.', src: 'Local deals', url: '', at: Date.now() - 55 * 60e3 }];
+    const ago = m => Date.now() - m * 60e3;
+    s.inbox = [
+      { id: id('i', 1), t: 'Reply to Maya about Saturday dinner', note: 'She asked if 7 PM at Tony’s works and whether to book for four.', kind: 'reply', from: 'Muse', who: 'Maya', due: today, at: ago(40), upd: ago(40), hi: true },
+      { id: id('i', 2), t: 'Hydro bill', note: 'Elexicon e-bill came in. Auto-pay is off, so pay it by the due day.', kind: 'bill', from: 'Muse', amt: 84.12, due: addDays(today, 5), at: ago(90), upd: ago(90) },
+      { id: id('i', 3), t: 'Book a dentist cleaning', note: 'Last one was in May. They have openings next Tuesday and Thursday mornings.', kind: 'todo', from: 'Muse', at: ago(180), upd: ago(180) },
+      { id: id('i', 4), t: 'Answer the landlord’s email about the furnace check', kind: 'reply', from: 'Muse', who: 'Landlord', due: addDays(today, 1), at: ago(300), upd: ago(300) },
+      { id: id('i', 5), t: 'Your parcel arrives tomorrow', note: 'Canada Post, before 9 PM. Nobody needs to sign.', kind: 'info', from: 'Muse', at: ago(420), upd: ago(420) },
+      { id: id('i', 6), t: 'Renew your G2 licence', note: 'It runs out in five weeks. You can do it online.', kind: 'remind', from: 'Muse', due: addDays(today, 20), at: ago(1500), upd: ago(1500), snooze: Date.now() + 2 * 864e5 },
+      { id: id('i', 7), t: 'Send rent e-transfer', kind: 'bill', from: 'You', amt: 1200, at: ago(2000), upd: ago(2000), done: ago(1400), due: addDays(today, -1) }];
     s.settings.rate = 17.5; s.day = today;
     return s;
   }
 
-  return { LISTS, listKeys, listName, freshPicks, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money,
+  return { KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, LISTS, listKeys, listName, freshPicks, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
     shiftMins, shiftsOn, week, months, nextShift, KEEP_DAYS, normalize, dayView, guide, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
 });

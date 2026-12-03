@@ -138,6 +138,9 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--surface);b
 nav button{flex:1;min-width:0;padding:0;border:0;background:transparent;border-radius:12px;font-weight:800;font-size:.82rem;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted)}
 nav button[aria-pressed="true"]{background:var(--hl);color:#14112A;box-shadow:inset 0 0 0 2.5px #14112A,inset 0 -7px 0 var(--tc,#14112A)}
 nav [data-p="today"],nav [data-p="todo"]{--tc:#2D5BFF}nav [data-p="shifts"],nav [data-p="events"]{--tc:#8B5CF6}nav [data-p="news"]{--tc:#FF9A2E}
+nav [data-p="inbox"]{--tc:#0E9F96;position:relative}nav .nb{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--bad);color:#fff;font-size:.72rem;line-height:18px;font-style:normal}
+.ibstrip{display:flex;flex-wrap:wrap;gap:8px}.ibstrip button{display:inline-flex;align-items:center;gap:7px;border:2.5px solid var(--edge);border-radius:999px;padding:5px 14px;min-height:44px;font-weight:800;font-size:.95rem;background:var(--surface);color:var(--ink);font-family:inherit}
+.ibstrip button.bill{background:var(--hl);color:#14112A}.ibstrip button.late{background:var(--bad);color:#fff}
 nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--bg);font-weight:800;border-radius:12px;padding:10px 18px;box-shadow:3px 3px 0 var(--hl);max-width:88%;width:max-content;text-align:center}
 /* the car on Today: one line of why, the hold button, the rest folded away */
@@ -198,6 +201,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
 
   <section id="p-today" class="pane">
     <div class="card hero" id="hero"></div>
+    <div class="ibstrip" id="ibhome" hidden></div>
     <div class="card" id="carcard"><div class="chead"><h2 class="h2">CAR</h2><span id="carsum"></span></div><div id="carbody"></div></div>
     <div class="card" id="planscard"><h2 class="h2">PLANS TODAY</h2><ul class="list" id="plist"></ul></div>
     <div class="card"><h2 class="h2">TO-DO TODAY</h2>
@@ -259,6 +263,11 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     <div class="card"><h2 class="h2">COMING UP</h2><div id="ehave" style="display:flex;flex-direction:column;gap:6px"></div></div>
   </section>
 
+  <section id="p-inbox" class="pane" hidden>
+    <div class="card"><h2 class="h2">NEEDS YOU</h2><div id="ibneeds"></div></div>
+    <div class="card"><h2 class="h2">BILLS COMING UP</h2><div id="ibbills"></div></div>
+  </section>
+
   <section id="p-home" class="pane" hidden>
     <div class="card"><div class="chead"><h2 class="h2">LIGHTS</h2><span id="lightsum"></span></div><div id="lightsbody"></div></div>
     <div class="card"><h2 class="h2">TV, PS5 AND AWAY</h2><div id="devbody"></div></div>
@@ -286,6 +295,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
 </div>
 <nav id="nav" aria-label="Sections">
   <button data-p="today"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/></svg>Today</button>
+  <button data-p="inbox"><svg viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg>Inbox</button>
   <button data-p="todo"><svg viewBox="0 0 24 24"><path d="M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7"/></svg>To-do</button>
   <button data-p="shifts"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Shifts</button>
   <button data-p="events"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Events</button>
@@ -309,6 +319,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
 <script src="apps.js" defer></script>
 <script src="commands.js"></script>
 <script src="home-ui.js"></script>
+<script src="inbox-ui.js"></script>
 <script src="voice.js"></script>
 <script>
 (function(){
@@ -524,10 +535,21 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     ui.day = v.date;
     $('date').textContent = H.fmtDate(v.date, true);
     $('wx').textContent = WX && WX.ok ? WX.temp + '° in ' + String(WX.city).split(',')[0] + ' · high ' + WX.hi + '°' : '';
-    renderToday(v); renderWx(); renderMoney(v); renderItems(); renderShifts(); renderEvents(); renderNews(); renderMore(v); if (ui.pane === 'home') drawHome();
-    ['today','todo','shifts','events','home','news','more'].forEach(function(p){ $('p-' + p).hidden = p !== ui.pane; });
+    renderToday(v); renderWx(); renderMoney(v); renderItems(); renderShifts(); renderEvents(); renderNews(); renderMore(v); renderInbox(v); if (ui.pane === 'home') drawHome();
+    ['today','inbox','todo','shifts','events','home','news','more'].forEach(function(p){ $('p-' + p).hidden = p !== ui.pane; });
     document.querySelectorAll('#nav button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.p === ui.pane); });
     $('morebtn').setAttribute('aria-pressed', ui.pane === 'more'); $('morebtn').textContent = ui.pane === 'more' ? 'Done' : 'Settings';
+  }
+  // ---------- the Inbox (inbox-ui.js): what needs you, and bills coming up ----------
+  function renderInbox(v){
+    var sm = InboxUI.summary(), h = '';
+    if (sm.open) h += '<button data-goinbox class="' + (sm.late || sm.hi ? 'late' : '') + '">' + sm.open + ' need' + (sm.open === 1 ? 's' : '') + ' you' + (sm.late ? ' · ' + sm.late + ' late' : '') + '</button>';
+    if (sm.bill && !v.company) h += '<button data-goinbox class="bill">' + esc(sm.bill.line) + '</button>';
+    $('ibhome').innerHTML = h; $('ibhome').hidden = !h;
+    var nb = document.querySelector('#nav [data-p="inbox"] .nb'); if (nb) nb.remove();
+    if (sm.open){ var i = document.createElement('i'); i.className = 'nb'; i.textContent = sm.open; document.querySelector('#nav [data-p="inbox"]').appendChild(i); }
+    if (ui.pane !== 'inbox' || InboxUI.typing()) return;
+    $('ibneeds').innerHTML = InboxUI.needs(); $('ibbills').innerHTML = InboxUI.bills();
   }
   function go(p){ if (p === 'home' && ui.pane !== 'home'){ HomeUI.reset(); HomeUI.load(); } ui.pane = p; try { sessionStorage.setItem('homeit.pane', p); } catch(e){} render(); window.scrollTo(0, 0); }
 
@@ -610,9 +632,14 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
   on('company', 'click', function(){ op('company.set', { on: this.getAttribute('aria-pressed') !== 'true' }); });
 
   // ---------- preview: sample money and news ----------
+  function demoBills(){
+    var t = today(), d = function(n){ return H.addDays(t, n); };
+    return [{ name:'Netflix', amount:16.49, due:d(1), sub:true }, { name:'Phone', amount:55, due:d(3) }, { name:'Rent', amount:1200, due:d(8) }, { name:'Internet', amount:70, due:d(12) },
+      { name:'Spotify', amount:11.99, due:d(17), sub:true }, { name:'Car insurance', amount:162.4, due:d(21) }, { name:'Gym', amount:24.99, due:d(26), sub:true }];
+  }
   function demoMoney(){
     return { split: { ok:true, big:'$42.50', sub:'owed to you in total', rows:['Maya owes you $60.00', 'You owe Jordan $17.50'] },
-             budget: { ok:true, big:'$318', sub:'safe to spend · $35 a day until Fri Nov 20', rows:[], more:{ title:'Budgets this month', lines:['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] } } };
+             budget: { ok:true, bills: demoBills(), big:'$318', sub:'safe to spend · $35 a day until Fri Nov 20', rows:[], more:{ title:'Budgets this month', lines:['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] } } };
   }
   function demoNews(){
     var n = Date.now(), it = function(m, a, b){ return { t: a, sum: b, at: n - m * 60e3, url: '' }; };
@@ -648,6 +675,9 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     CarUI.init({ api: api, toast: toast, esc: esc, demo: DEMO, from: 'phone', openPage: function(){ go('today'); $('carcard').scrollIntoView({ behavior:'smooth' }); }, demoWeather: function(){ return WX; }, onChange: drawCar });
     CarUI.bind($('carbody'));
     HomeUI.init({ api: api, toast: toast, esc: esc, demo: DEMO, phone: true, onChange: drawHome });
+    InboxUI.init({ op: op, toast: toast, esc: esc, phone: true, state: function(){ return S; }, money: function(){ return S && S.settings.company === today() ? { hidden: true } : MONEY || {}; }, now: function(){ return new Date(); }, onChange: render });
+    ['ibneeds', 'ibbills'].forEach(function(id){ on(id, 'click', function(e){ InboxUI.click(e); }); on(id, 'submit', function(e){ InboxUI.submit(e); }); });
+    on('ibhome', 'click', function(e){ if (e.target.closest('[data-goinbox]')) go('inbox'); });
     ['lightsbody', 'devbody'].forEach(function(id){ HomeUI.bind($(id)); on(id, 'click', function(e){ HomeUI.click(e); }); on(id, 'submit', function(e){ HomeUI.submit(e); }); });
     Voice.init({ api: api, toast: toast, esc: esc, demo: DEMO, phone: true, settings: function(){ return S ? S.settings : {}; }, run: voiceDo, demoRun: function(t){
       var c = CMD.parse(t, { rooms:['Bedroom','Hallway'], lights:[], lists: H.listKeys(S).map(function(k){ return { key:k, name:H.listName(S, k) }; }) });

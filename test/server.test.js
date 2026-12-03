@@ -171,7 +171,7 @@ test('an assistant needs a key, and gets the tools with one', async () => {
   const init = await mcpCall('initialize', { protocolVersion: '2025-06-18' });
   assert.equal(init.json.result.serverInfo.name, 'home-it');
   const names = (await mcpCall('tools/list')).json.result.tools.map(t => t.name);
-  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'list_news', 'add_news', 'remove_news']);
+  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'list_news', 'add_news', 'remove_news', 'add_update', 'list_updates', 'finish_update', 'snooze_update', 'remove_update', 'whats_due']);
   assert.equal((await call('/api/assistant')).json.connected, 1);
 });
 
@@ -216,6 +216,22 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match((await tool('list_news', {})).content[0].text, /Snow tonight \(CBC\) https:\/\/example\.com\/snow/);
   assert.match((await tool('remove_news', { headline: 'snow' })).content[0].text, /Removed “Snow tonight”/);
   assert.match((await tool('remove_news', { all: true })).content[0].text, /There were none/);
+  // the Inbox: an assistant sends things that need the person, and ticks them off
+  assert.match((await tool('add_update', { title: 'Reply to Maya', kind: 'reply', person: 'Maya', key: 'mail-1', due: 'nope' })).content[0].text, /due day/);
+  assert.match((await tool('add_update', { title: 'Reply to Maya', kind: 'reply', person: 'Maya', key: 'mail-1' })).content[0].text, /Added to your inbox: “Reply to Maya”/);
+  assert.match((await tool('add_update', { title: 'Reply to Maya about Saturday', kind: 'reply', key: 'mail-1' })).content[0].text, /Updated/);
+  assert.match((await tool('add_update', { title: 'Hydro bill', kind: 'bill', amount: 84.12, due: '2099-01-05' })).content[0].text, /Added/);
+  let lu = (await tool('list_updates')).content[0].text;
+  assert.match(lu, /\[Reply\] Reply to Maya about Saturday \(Maya\).*key mail-1/); assert.match(lu, /\[Bill\] Hydro bill \$84\.12 · due 2099-01-05/);
+  assert.match((await tool('snooze_update', { id: 'mail-1', until: 'tomorrow' })).content[0].text, /Back tomorrow at 8 AM/);
+  assert.match((await tool('list_updates')).content[0].text, /Snoozed \(1\)/);
+  assert.match((await tool('finish_update', { title: 'maya' })).content[0].text, /Done: “Reply to Maya about Saturday”/);
+  assert.match((await tool('finish_update', { id: 'mail-1' })).content[0].text, /already done/);
+  assert.match((await tool('list_updates', { show: 'all' })).content[0].text, /Finished this week \(1\)/);
+  assert.match((await tool('whats_due', { days: 3 })).content[0].text, /Shifts:|Events:|Nothing due|Bills/);
+  assert.match((await tool('remove_update', { title: 'hydro' })).content[0].text, /Removed “Hydro bill”/);
+  assert.match((await tool('remove_update', { finished: true })).content[0].text, /Cleared 1/);
+  assert.equal((await tool('finish_update', { id: 'nope' })).isError, true);
   assert.equal((await tool('add_shift', { date: 'someday', start: '9:00', end: '17:00' })).isError, true);
   const s = (await call('/api/state')).json.state;
   assert.equal(s.lists.shop.at(-1).t, 'Oat milk x2'); assert.equal(s.lists.today[0].d, true); assert.equal(s.rules.length, 1); assert.equal(s.events.length, 0);

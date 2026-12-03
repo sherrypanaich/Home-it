@@ -13,6 +13,6 @@ fs.copyFileSync(path.join(__dirname, 'home.js'), path.join(out, 'home.js'));
 fs.copyFileSync(path.join(__dirname, 'carplan.js'), path.join(out, 'carplan.js'));
 fs.copyFileSync(path.join(__dirname, 'public', 'car-ui.js'), path.join(out, 'car-ui.js'));
 fs.copyFileSync(path.join(__dirname, 'commands.js'), path.join(out, 'commands.js'));
-for (const f of ['home-ui.js', 'voice.js']) fs.copyFileSync(path.join(__dirname, 'public', f), path.join(out, f));
+for (const f of ['home-ui.js', 'voice.js', 'inbox-ui.js']) fs.copyFileSync(path.join(__dirname, 'public', f), path.join(out, f));
 for (const f of fs.readdirSync(path.join(__dirname, 'public', 'art'))) fs.copyFileSync(path.join(__dirname, 'public', 'art', f), path.join(out, 'art', f));
 console.log('Preview written to ' + out);

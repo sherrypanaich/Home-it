@@ -123,7 +123,7 @@ The big screen is a row of full pages: Home, Today, Lights, Lists, Week, Weather
 
 ## Connect an AI assistant (MCP)
 
-Home it has a connector so an assistant such as Claude or Meta's Muse can answer "what's my day like?", add a to-do, a shift or an event, or work the house: "turn the bedroom lights purple", "turn off the TV", "I've left, turn everything off". Tools: `home_status`, `set_lights`, `control_tv`, `control_ps5`, `set_away` and `home_command` (any command you could say to the screen), next to the day, to-do, shift, event and news tools. It can't start the car, change settings or passwords.
+Home it has a connector so an assistant such as Claude or Meta's Muse can answer "what's my day like?", add a to-do, a shift or an event, or work the house: "turn the bedroom lights purple", "turn off the TV", "I've left, turn everything off". Tools: `home_status`, `set_lights`, `control_tv`, `control_ps5`, `set_away` and `home_command` (any command you could say to the screen), next to the day, to-do, shift, event and news tools. It can also fill your **Inbox** with things that need you (`add_update`, `list_updates`, `finish_update`, `snooze_update`, `remove_update`) and tell you what's due soon (`whats_due`). Ask it to check your email each morning and send what needs a reply, bills to pay and reminders; you tick them off on the screen. It can't start the car, change settings or passwords.
 
 It needs the laptop to be reachable at an https address (see the phone screen above). Then either:
 
