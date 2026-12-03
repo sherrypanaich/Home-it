@@ -54,7 +54,7 @@ body{min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent;
 .pane{display:flex;flex-direction:column;gap:14px}
 #p-today,#p-todo{--pgc:#2D5BFF}#p-shifts,#p-events,#comingcard{--pgc:#8B5CF6}#wxcard{--pgc:#22B8E0}#moneycard{--pgc:#16A765}#carcard{--pgc:#F0503C}#p-news{--pgc:#FF9A2E}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.top .d{font-weight:800;line-height:1.15}
+.top .d{font-weight:800;line-height:1.15;flex:1;min-width:0}
 .top .d small{display:block;color:var(--muted);font-weight:600;font-size:.82rem}
 .btn{border:2.5px solid var(--edge);box-shadow:3px 3px 0 var(--pop);font-weight:800;border-radius:12px;background:var(--surface);color:var(--ink);min-height:48px;padding:6px 14px;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--pop)}
@@ -194,7 +194,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><div class="d"><span id="date"></span><small id="wx"></small></div><span style="display:flex;gap:8px"><button class="btn sm" type="button" data-apps style="display:none" aria-haspopup="menu" aria-expanded="false">Apps</button><button class="btn sm" id="morebtn" aria-pressed="false">Settings</button></span></div>
+  <div class="top"><div class="d"><span id="date"></span><small id="wx"></small></div><span style="display:flex;gap:8px"><button class="btn sm" type="button" data-apps style="display:none" aria-haspopup="menu" aria-expanded="false">Apps</button><button class="btn sm" id="micbtn" aria-label="Talk to Home it"></button><button class="btn sm" id="morebtn" aria-pressed="false">Settings</button></span></div>
 
   <section id="p-today" class="pane">
     <div class="card hero" id="hero"></div>
@@ -259,6 +259,11 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     <div class="card"><h2 class="h2">COMING UP</h2><div id="ehave" style="display:flex;flex-direction:column;gap:6px"></div></div>
   </section>
 
+  <section id="p-home" class="pane" hidden>
+    <div class="card"><div class="chead"><h2 class="h2">LIGHTS</h2><span id="lightsum"></span></div><div id="lightsbody"></div></div>
+    <div class="card"><h2 class="h2">TV, PS5 AND AWAY</h2><div id="devbody"></div></div>
+  </section>
+
   <section id="p-news" class="pane" hidden>
     <div class="card"><h2 class="h2">NEWS</h2><div id="newsbody"></div></div>
   </section>
@@ -272,7 +277,8 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
       <div class="line"><div>Company<small>Hides the money cards on the big screen until tomorrow</small></div><button class="sw" id="company" aria-pressed="false" aria-label="Company mode"></button></div>
       <form id="calform" style="flex-direction:row;align-items:flex-end"><label>Calendar link (Apple, Google or Outlook)<input id="set-calUrl" type="text" inputmode="url" maxlength="400" placeholder="webcal://" autocomplete="off"></label><button class="btn">Save</button></form>
       <div class="note" id="calnote"></div>
-      <div class="note">Cards, colours, night hours and the weather town are set on the big screen.</div>
+      <div class="line"><div>Answer out loud<small>After a voice command (the mic at the top)</small></div><button class="sw" id="talksw" aria-pressed="false" aria-label="Answer out loud"></button></div>
+      <div class="note">Cards, colours, night hours, the weather town and the wake word are set on the big screen.</div>
       <div class="line" id="acct"><div><span id="who"></span><small id="ver"></small></div><a class="btn" href="api/logout">Sign out</a></div>
       <a class="btn" id="fulllink" href="./?full=1">Open the big screen view</a>
     </div>
@@ -283,6 +289,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
   <button data-p="todo"><svg viewBox="0 0 24 24"><path d="M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7"/></svg>To-do</button>
   <button data-p="shifts"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Shifts</button>
   <button data-p="events"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Events</button>
+  <button data-p="home"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>Lights</button>
   <button data-p="news"><svg viewBox="0 0 24 24"><path d="M4 5h12v14H6a2 2 0 0 1-2-2zM16 9h4v8a2 2 0 0 1-2 2h-2M8 9h4M8 13h4"/></svg>News</button>
 </nav>
 <div class="pop" id="pop" hidden>
@@ -300,6 +307,9 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
 <script src="carplan.js"></script>
 <script src="car-ui.js"></script>
 <script src="apps.js" defer></script>
+<script src="commands.js"></script>
+<script src="home-ui.js"></script>
+<script src="voice.js"></script>
 <script>
 (function(){
   'use strict';
@@ -504,7 +514,7 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     if (document.activeElement !== $('set-rate')) $('set-rate').value = s.rate || '';
     if (document.activeElement !== $('set-calUrl')) $('set-calUrl').value = s.calUrl || '';
     $('calnote').textContent = !s.calUrl ? 'Paste a shared calendar’s link and its events show on Today and Coming up. Home it only reads it.' : CAL === 'ok' ? 'Calendar connected. Checked every 15 minutes.' : CAL === 'fail' ? 'That link can’t be read. Check it is the calendar’s public link.' : 'Reading the calendar…';
-    $('company').setAttribute('aria-pressed', v.company);
+    $('company').setAttribute('aria-pressed', v.company); $('talksw').setAttribute('aria-pressed', S.settings.talk !== 'off');
     $('who').textContent = DEMO ? 'Preview' : 'Signed in as ' + ME.name; $('ver').textContent = 'Home it ' + (VERSION || 'preview');
     $('acct').querySelector('a').hidden = DEMO; $('fulllink').hidden = DEMO;
   }
@@ -514,12 +524,12 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     ui.day = v.date;
     $('date').textContent = H.fmtDate(v.date, true);
     $('wx').textContent = WX && WX.ok ? WX.temp + '° in ' + String(WX.city).split(',')[0] + ' · high ' + WX.hi + '°' : '';
-    renderToday(v); renderWx(); renderMoney(v); renderItems(); renderShifts(); renderEvents(); renderNews(); renderMore(v);
-    ['today','todo','shifts','events','news','more'].forEach(function(p){ $('p-' + p).hidden = p !== ui.pane; });
+    renderToday(v); renderWx(); renderMoney(v); renderItems(); renderShifts(); renderEvents(); renderNews(); renderMore(v); if (ui.pane === 'home') drawHome();
+    ['today','todo','shifts','events','home','news','more'].forEach(function(p){ $('p-' + p).hidden = p !== ui.pane; });
     document.querySelectorAll('#nav button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.p === ui.pane); });
     $('morebtn').setAttribute('aria-pressed', ui.pane === 'more'); $('morebtn').textContent = ui.pane === 'more' ? 'Done' : 'Settings';
   }
-  function go(p){ ui.pane = p; try { sessionStorage.setItem('homeit.pane', p); } catch(e){} render(); window.scrollTo(0, 0); }
+  function go(p){ if (p === 'home' && ui.pane !== 'home'){ HomeUI.reset(); HomeUI.load(); } ui.pane = p; try { sessionStorage.setItem('homeit.pane', p); } catch(e){} render(); window.scrollTo(0, 0); }
 
   function on(id, ev, fn){ $(id).addEventListener(ev, fn); }
   on('nav', 'click', function(e){ var b = e.target.closest('button'); if (b) go(b.dataset.p); });
@@ -619,9 +629,34 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
     api('api/money').then(function(m){ MONEY = m; render(); }).catch(function(){});
     api('api/news').then(function(n){ NEWS = n; render(); }).catch(function(){ if (!NEWS){ NEWS = { ok:false }; render(); } });
   }
+  // ---------- lights, TV and away (home-ui.js) ----------
+  function drawHome(){
+    if (ui.pane !== 'home' || HomeUI.typing()) return;
+    var d = HomeUI.data(), l = d.lights;
+    $('lightsbody').innerHTML = HomeUI.lights(false); $('devbody').innerHTML = HomeUI.devices(false);
+    $('lightsum').textContent = l && l.bulbs.length ? l.bulbs.filter(function(b){ return b.now && b.now.on; }).length + ' of ' + l.bulbs.length + ' on' : '';
+  }
+  function voiceDo(d){
+    if (d.page){ var m = { lights:'home', devices:'home', today:'today', lists:'todo', week:'shifts', news:'news', car:'today' }[d.page]; if (m) go(m); }
+    if (d.car === 'confirm' || d.car === 'page'){ go('today'); CarUI.act('ask'); }
+    if (d.car === 'go') CarUI.act('go');
+    if (d.car === 'lock' || d.car === 'stop') CarUI.act(d.car);
+    if (d.timer != null) toast('Timers run on the big screen');
+    if (ui.pane === 'home') HomeUI.load();
+  }
   function start(){
     CarUI.init({ api: api, toast: toast, esc: esc, demo: DEMO, from: 'phone', openPage: function(){ go('today'); $('carcard').scrollIntoView({ behavior:'smooth' }); }, demoWeather: function(){ return WX; }, onChange: drawCar });
     CarUI.bind($('carbody'));
+    HomeUI.init({ api: api, toast: toast, esc: esc, demo: DEMO, phone: true, onChange: drawHome });
+    ['lightsbody', 'devbody'].forEach(function(id){ HomeUI.bind($(id)); on(id, 'click', function(e){ HomeUI.click(e); }); on(id, 'submit', function(e){ HomeUI.submit(e); }); });
+    Voice.init({ api: api, toast: toast, esc: esc, demo: DEMO, phone: true, settings: function(){ return S ? S.settings : {}; }, run: voiceDo, demoRun: function(t){
+      var c = CMD.parse(t, { rooms:['Bedroom','Hallway'], lights:[], lists: H.listKeys(S).map(function(k){ return { key:k, name:H.listName(S, k) }; }) });
+      if (c.kind === 'lights') return { say: HomeUI.demoApply(c.target, c.want) };
+      if (c.kind === 'todo'){ op('todo.add', { list: c.list, t: c.t }, true); return { say: 'Added ' + c.t + ' to ' + c.listName }; }
+      if (c.kind === 'away'){ HomeUI.demoAway(c.on); return { say: c.on ? 'Away: lights off, TV off (preview)' : 'Welcome home (preview)' }; }
+      return { say: 'In the preview the phone does lights, lists and away. The laptop does the rest.' }; } });
+    Voice.mic($('micbtn'));
+    on('talksw', 'click', function(){ op('settings.set', { key:'talk', value: S.settings.talk === 'off' ? 'on' : 'off' }, true); });
     on('carbody', 'click', function(e){ if (e.target.closest('[data-carmore]')){ ui.carMore = !ui.carMore; return drawCar(); } CarUI.click(e); });
     on('carbody', 'contextmenu', function(e){ if (e.target.closest('.car-hold')) e.preventDefault(); });   // a long press must not open a menu
     on('carbody', 'submit', function(e){ CarUI.submit(e); });
@@ -634,11 +669,11 @@ nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;st
       var last = S && (S.shifts[S.shifts.length - 1] || S.rules[S.rules.length - 1]) || { start:'14:00', end:'22:00' };
       $('sstart').innerHTML = opts(times(15), last.start); $('send').innerHTML = opts(times(15), last.end); render();
     };
-    if (DEMO){ first(); CarUI.load().then(function(){ CarUI.status(false); }); }
+    if (DEMO){ first(); HomeUI.load(); CarUI.load().then(function(){ CarUI.status(false); }); }
     else {
       var boot = function(){ loadState().then(function(){ first(); extras(); CarUI.load().then(function(){ CarUI.status(false); }); }, function(){ toast('Can’t reach Home it. Trying again…'); setTimeout(boot, 5000); }); };
       boot();
-      try { var es = new EventSource('api/events'); es.addEventListener('changed', function(){ loadState().catch(function(){}); CarUI.load(); }); es.onopen = function(){ if (S) loadState().catch(function(){}); }; } catch(e){}
+      try { var es = new EventSource('api/events'); es.addEventListener('changed', function(){ loadState().catch(function(){}); CarUI.load(); if (ui.pane === 'home') HomeUI.load(); }); es.onopen = function(){ if (S) loadState().catch(function(){}); }; } catch(e){}
       var lastX = Date.now();
       document.addEventListener('visibilitychange', function(){ if (!document.hidden){ loadState().catch(function(){}); if (Date.now() - lastX > 5 * 60e3){ lastX = Date.now(); extras(); } } });
       setInterval(function(){ if (!document.hidden){ lastX = Date.now(); extras(); } }, 10 * 60e3);

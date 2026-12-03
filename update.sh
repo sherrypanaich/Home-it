@@ -51,3 +51,5 @@ if ! answers; then
   echo "The new version ($NAME) didn't start properly. Went back to the old one."; exit 1
 fi
 echo "Home it updated to $NAME ($(git log -1 --format='%h %s'))"
+# voice commands need a one-time download; try again after each update until it's there
+[ -s "${DATA_DIR:-data}/voice/model.tar.gz" ] || bash ./voice-setup.sh >/dev/null 2>&1 || true

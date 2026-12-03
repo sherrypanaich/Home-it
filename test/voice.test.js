@@ -1,0 +1,180 @@
+// Voice commands, WiZ lights, the TV, the PS5 and Away mode, against stand-ins on 127.0.0.1. Run with: node --test
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, execFileSync } = require('child_process');
+
+Object.assign(process.env, { WIZ_BROADCAST: '127.0.0.1:40101,127.0.0.1:40102', WIZ_FIND_MS: '400', WIZ_TIMEOUT_MS: '150',
+  TV_HTTP_PORT: '40111', TV_WS_PORT: '40112', TV_WS_PLAIN: '1', TV_SSDP_HOST: '127.0.0.1', TV_SSDP_PORT: '40113', TV_FIND_MS: '200', PS5_PORT: '40121', PS5_BROADCAST: '127.0.0.1', PS5_FIND_MS: '300', WOL_HOST: '127.0.0.1' });
+const C = require('../commands');
+const fake = require('./fake-home');
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-voice-'));
+let b1, b2, tv, ps;
+test.before(async () => { b1 = await fake.bulb(40101, 'a8bb50000001'); b2 = await fake.bulb(40102, 'a8bb50000002'); tv = await fake.tv(40111, 40112); ps = await fake.ps5(40121); });
+test.after(() => { b1.close(); b2.close(); tv.close(); ps.close(); fs.rmSync(DATA, { recursive: true, force: true }); });
+
+const ctx = { rooms: ['Bedroom', 'Kitchen'], lights: [{ mac: 'x1', name: 'Desk lamp' }], lists: [{ key: 'today', name: 'Today' }, { key: 'shop', name: 'Shopping' }, { key: 'lg', name: 'Groceries' }], scenes: require('../wiz').SCENES };
+const say = t => { const w = C.wake(t, 'oye'); assert.ok(w.woke, 'should wake: ' + t); return C.parse(w.rest, ctx); };
+
+test('the wake word, heard a few ways', () => {
+  for (const t of ['Oye, lights off', 'oy lights off', 'oh yay lights off', 'hoy lights off', 'OYE']) assert.equal(C.wake(t, 'oye').woke, true, t);
+  for (const t of ['lights off', 'boyfriend is here', 'oyster sauce']) assert.equal(C.wake(t, 'oye').woke, false, t);
+  assert.equal(C.wake('computer lights off', 'computer').rest, 'lights off');
+  assert.equal(C.wake('hey home lights off', 'oye').woke, false);
+});
+
+test('light commands', () => {
+  assert.deepEqual(say('oye turn off the lights'), { heard: 'turn off the lights', kind: 'lights', target: 'all', want: { on: false } });
+  assert.deepEqual(say('oye bedroom lights to thirty five percent').want, { dimming: 35 });
+  assert.equal(say('oye bedroom lights to thirty five percent').target, 'room:Bedroom');
+  assert.equal(say('oye desk lamp on').target, 'mac:x1');
+  assert.deepEqual(say('oye make the lights blue').want, { color: 'blue' });
+  assert.deepEqual(say('oye movie mode').want, { scene: 18 });
+  assert.deepEqual(say('oye cozy').want, { scene: 6 });
+  assert.deepEqual(say('oye warm white').want, { temp: 2700 });
+  assert.deepEqual(say('oye dim the kitchen').want, { step: -25 });
+  assert.deepEqual(say('oye lights off in half an hour'), { heard: 'lights off in 30 minutes', kind: 'sleep', target: 'all', minutes: 30 });
+});
+
+test('everything else', () => {
+  assert.deepEqual(say('oye add milk to groceries'), { heard: 'add milk to groceries', kind: 'todo', t: 'milk', list: 'lg', listName: 'Groceries' });
+  assert.equal(say('oye put eggs on the shopping list').list, 'shop');
+  assert.equal(say('oye remind me to call mom').t, 'call mom');
+  assert.equal(say('oye set a timer for ten minutes').min, 10);
+  assert.equal(say('oye cancel the timer').min, 0);
+  assert.equal(say('oye start the car').act, 'start');
+  assert.equal(say('oye lock the car').act, 'lock');
+  assert.equal(say('oye goodnight').kind, 'goodnight');
+  assert.deepEqual([say('oye tv off').kind, say('oye tv off').act], ['tv', 'off']);
+  assert.deepEqual([say('oye open netflix').act, say('oye open netflix').arg], ['app', 'netflix']);
+  assert.equal(say('oye volume down two').arg, 2);
+  assert.equal(say('oye switch to hdmi two').arg, 'KEY_HDMI2');
+  assert.deepEqual([say('oye turn on the ps5').kind, say('oye turn on the ps5').act], ['ps5', 'on']);
+  assert.equal(say('oye playstation off').act, 'off');
+  assert.equal(say('oye im leaving').kind, 'away');
+  assert.equal(say('oye im home').on, false);
+  assert.equal(say('oye turn off everything').kind, 'alloff');
+  assert.equal(say('oye whats the weather').what, 'weather');
+  assert.equal(say('oye what do i owe').what, 'money');
+  assert.equal(say('oye show me the news').page, 'news');
+  assert.equal(say('oye yes').kind, 'yes');
+  assert.equal(say('oye blah blah').kind, 'unknown');
+  assert.ok(C.vocab(ctx).includes('groceries') && C.vocab(ctx).includes('desk'));
+});
+
+test('lights: find, name, rooms, set, brighter, scenes, a bulb that stops answering', async () => {
+  const L = require('../lights')({ DATA_DIR: DATA, readBody: null, send: null, changed: () => {} });
+  assert.equal(await L.find('u1', true), 2);
+  let v = await L.view('u1', true);
+  assert.deepEqual(v.bulbs.map(b => b.name), ['Light 1', 'Light 2']);
+  await assert.rejects(L.apply('u1', 'room:Bedroom', { on: false }), /don’t know/);
+  // name and room (as the Lights page does)
+  const data = JSON.parse(fs.readFileSync(path.join(DATA, 'lights.json')));
+  assert.equal(data.u1.bulbs.length, 2);
+  const me = L.words('u1'); assert.equal(me.lights.length, 2);
+  assert.match(await L.apply('u1', 'all', L.want({ on: true, dimming: 40 })), /All lights at 40%/);
+  assert.equal(b1.st.state, true); assert.equal(b2.st.dimming, 40);
+  assert.match(await L.apply('u1', 'all', L.want({ step: 25 })), /brighter/); assert.equal(b1.st.dimming, 65);
+  assert.match(await L.apply('u1', 'mac:a8bb50000001', L.want({ color: 'blue' })), /Light 1 blue/); assert.deepEqual([b1.st.r, b1.st.g, b1.st.b], [0, 60, 255]);
+  assert.match(await L.apply('u1', 'all', L.want({ scene: 6 })), /Cozy/); assert.equal(b2.st.sceneId, 6);
+  assert.throws(() => L.want({ scene: 99 }), /scenes/);
+  bulb_mute('a8bb50000002', true);
+  assert.match(await L.apply('u1', 'all', { on: false }), /All lights off \(1 didn’t answer\)/);
+  bulb_mute('a8bb50000002', false);
+  assert.equal(b1.st.state, false);
+  assert.match(L.sleepIn('u1', 'all', 20), /off in 20 min/);
+  L.stop();
+});
+const bulb_mute = (mac, on) => on ? fake.bulb.mute.add(mac) : fake.bulb.mute.delete(mac);
+
+test('schedules run at their minute, once', async () => {
+  let clock = new Date('2026-12-07T07:00:10');   // a Monday
+  const L = require('../lights')({ DATA_DIR: DATA, readBody: null, send: null, changed: () => {}, now: () => clock });
+  const data = JSON.parse(fs.readFileSync(path.join(DATA, 'lights.json')));
+  data.u1.schedules = [{ id: 's1', at: '07:00', days: [1], target: 'all', act: { on: true, dimming: 80 } }];
+  fs.writeFileSync(path.join(DATA, 'lights.json'), JSON.stringify(data));
+  const L2 = require('../lights')({ DATA_DIR: DATA, readBody: null, send: null, changed: () => {}, now: () => clock });
+  b1.st.state = false; L2.runSchedules(); await new Promise(r => setTimeout(r, 300));
+  assert.equal(b1.st.state, true); assert.equal(b1.st.dimming, 80);
+  b1.st.state = false; L2.runSchedules(); await new Promise(r => setTimeout(r, 200));
+  assert.equal(b1.st.state, false, 'runs once a minute');
+  L.stop(); L2.stop();
+});
+
+test('TV: Allow token kept, on from standby, off, volume, apps, PS5 through HDMI, away mode', async () => {
+  const L = require('../lights')({ DATA_DIR: DATA, readBody: null, send: null, changed: () => {} });
+  let nb = [{ ip: '192.168.1.20', mac: '3a:1f:9c:22:7b:e0', state: 'REACHABLE' }];
+  const D = require('../devices')({ DATA_DIR: DATA, readBody: null, send: null, changed: () => {}, lights: L, isDark: async () => true, neighbours: async () => nb });
+  assert.match(await D.findAll('u1'), /Found Samsung Q60 · found PS5-Sherry/);
+  tv.t.power = 'standby';
+  assert.equal(await D.tvDo('u1', 'on'), 'TV on'); assert.equal(tv.t.power, 'on');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(DATA, 'devices.json'))).u1.tv.token, 'tok123');
+  await D.tvDo('u1', 'volup', 2); assert.deepEqual(tv.t.keys.slice(-2), ['KEY_VOLUP', 'KEY_VOLUP']);
+  assert.equal(await D.tvDo('u1', 'app', 'netflix'), 'Opening Netflix'); assert.equal(tv.t.apps.pop(), '3201907018807');
+  assert.match(tv.t.lastUrl, /token=tok123/);
+  assert.match(await D.psDo('u1', 'on'), /PS5 waking/); assert.equal(tv.t.keys.pop(), 'KEY_HDMI1');
+  assert.equal(await D.tvDo('u1', 'off'), 'TV off'); assert.equal(tv.t.power, 'standby');
+  const n = tv.t.keys.length; await D.tvDo('u1', 'off'); assert.equal(tv.t.keys.length, n, 'never presses power on a sleeping TV');
+  assert.equal((await D.view('u1')).ps5.state, 'rest');
+  // away: phone gone for longer than the wait -> lights and TV off; back after dark -> lights on
+  await L.apply('u1', 'all', { on: true }); tv.t.power = 'on';
+  const dev = JSON.parse(fs.readFileSync(path.join(DATA, 'devices.json')));
+  const D2 = require('../devices')({ DATA_DIR: DATA, readBody: null, send: null, changed: () => {}, lights: L, isDark: async () => true, neighbours: async () => nb });
+  const me = { auto: true, after: 15, mac: '3a:1f:9c:22:7b:e0', phone: 'iPhone', welcome: true, state: 'home', since: Date.now() - 3600e3, seen: Date.now() - 20 * 60e3, log: [] };
+  dev.u1.away = me; fs.writeFileSync(path.join(DATA, 'devices.json'), JSON.stringify(dev));
+  const D3 = require('../devices')({ DATA_DIR: DATA, readBody: null, send: null, changed: () => {}, lights: L, isDark: async () => true, neighbours: async () => nb });
+  nb = [];
+  await D3.watch();
+  let v = await D3.view('u1');
+  assert.equal(v.away.state, 'away'); assert.match(v.away.log[0].t, /lights off, TV off/);
+  assert.equal(b1.st.state, false); assert.equal(tv.t.power, 'standby');
+  nb = [{ ip: '192.168.1.20', mac: '3a:1f:9c:22:7b:e0', state: 'REACHABLE' }];
+  await D3.watch();
+  v = await D3.view('u1');
+  assert.equal(v.away.state, 'home'); assert.match(v.away.log[0].t, /Lights on/); assert.equal(b1.st.state, true); assert.equal(b1.st.temp, 2700);
+  [D, D2, D3].forEach(x => x.stop()); L.stop();
+});
+
+test('the server: voice commands, the Lights page answers, and the assistant tools', async () => {
+  const DATA2 = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-voice2-'));
+  const PORT = 8931, BASE = 'http://127.0.0.1:' + PORT, SERVER = path.join(__dirname, '..', 'server.js');
+  const env = { ...process.env, DATA_DIR: DATA2, PORT: String(PORT), HOST: '127.0.0.1', WEATHER_URL: 'http://127.0.0.1:1/wx' };
+  execFileSync('node', [SERVER, 'add-user', 'Sherry'], { env: { ...env, NEW_PASSWORD: 'correct horse' } });
+  const proc = spawn('node', [SERVER], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise(res => proc.stdout.on('data', d => String(d).includes('running at') && res()));
+  try {
+    const login = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Sherry', password: 'correct horse' }) });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const post = async (p, body) => (await fetch(BASE + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body) })).json();
+    const get = async p => (await fetch(BASE + p, { headers: { Cookie: cookie } })).json();
+    let r = await get('/api/lights');   // finds the bulbs by itself the first time
+    assert.equal(r.bulbs.length, 2);
+    r = await post('/api/lights/edit', { mac: 'a8bb50000001', name: 'Bed lamp', room: 'Bedroom' });
+    assert.deepEqual(r.rooms, ['Bedroom']);
+    r = await post('/api/voice', { text: 'bedroom lights to twenty percent' });
+    assert.equal(r.say, 'Bedroom lights at 20%'); assert.equal(b1.st.dimming, 20);
+    r = await post('/api/voice', { text: 'add milk to shopping' });
+    assert.equal(r.say, 'Added milk to Shopping');
+    assert.equal((await get('/api/state')).state.lists.shop[0].t, 'milk');
+    r = await post('/api/voice', { text: 'start the car' }); assert.deepEqual(r.do, { car: 'confirm' });
+    r = await post('/api/voice', { text: 'timer five minutes' }); assert.deepEqual(r.do, { timer: 5 });
+    r = await post('/api/voice', { text: 'what is this' }); assert.equal(r.missed, true);
+    r = await post('/api/lights/schedule', { at: '07:30', days: [1, 2, 3, 4, 5], target: 'room:Bedroom', act: 'wake', fade: 20 });
+    assert.equal(r.schedules[0].fade, 20);
+    assert.equal((await post('/api/lights/schedule', { at: '7', days: [1], act: 'on' })).error, 'Pick a time.');
+    assert.equal((await get('/api/voice/words')).ready, false);
+    // the assistant (Muse, Claude): a key, then the home tools
+    const key = execFileSync('node', [SERVER, 'mcp-key', 'Sherry'], { env, encoding: 'utf8' }).match(/[A-Za-z0-9_-]{30,}/)[0];
+    const tool = async (name, args) => (await (await fetch(BASE + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).json()).result.content[0].text;
+    assert.equal(await tool('set_lights', { which: 'bedroom', color: 'purple' }), 'Bedroom lights purple.');
+    assert.match(await tool('set_lights', { scene: 'nope' }), /WiZ scenes/);
+    assert.match(await tool('home_status', {}), /Bed lamp \(Bedroom\): on/);
+    assert.equal(await tool('home_command', { command: 'start the car' }), 'The car can only be started from the home screen or the phone.');
+    assert.match(await tool('set_away', { away: true }), /Away: lights off/);
+    assert.equal(b1.st.state, false);
+  } finally { proc.kill(); await new Promise(r => proc.on('exit', r)); fs.rmSync(DATA2, { recursive: true, force: true }); }
+});

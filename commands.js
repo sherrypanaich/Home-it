@@ -1,0 +1,218 @@
+// Voice commands: turns what was heard ("oye turn the bedroom lights to thirty percent") into one plain
+// action. Simple word rules, no AI: it runs on the laptop and on the preview page the same way.
+//
+//   wake(text, word)     -> { woke, rest }   did the sentence start with the wake word?
+//   parse(text, ctx)     -> { kind, ... }    ctx: { rooms: [], lights: [{ mac, name }], lists: [{ key, name }], scenes: { id: name } }
+//
+// kinds: lights, sleep, todo, timer, goodnight, company, car, page, ask, yes, no, cancel, help, unknown
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(); else root.CMD = make(); })(this, function () {
+  'use strict';
+
+  // The wake words Home it listens for. Offline speech hears "oye" a few different ways.
+  const WAKES = {
+    oye: ['oye', 'oy', 'oi', 'oyeh', 'oyea', 'oh yay', 'oh ye', 'o yay', 'oh yeah', 'o yeah', 'hoy', 'hoye', 'hoya', 'oye home', 'boy ye'],   // offline speech may hear any of these
+    'hey home': ['hey home', 'hi home', 'a home', 'hey homie'],
+    computer: ['computer']
+  };
+
+  const ONES = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+    thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+
+  // lower case, no punctuation, number words as digits ("twenty five" -> "25", "half an hour" -> "30 minutes")
+  function norm(t) {
+    let s = String(t || '').toLowerCase().replace(/[’']/g, '').replace(/%/g, ' percent').replace(/[^a-z0-9 :]+/g, ' ').replace(/\s+/g, ' ').trim();
+    s = s.replace(/\bhalf an? hour\b/g, '30 minutes').replace(/\ban hour\b/g, '1 hour').replace(/\ba (minute|min)\b/g, '1 minute')
+      .replace(/\b(a )?couple( of)? minutes\b/g, '2 minutes').replace(/\bhundred percent\b/g, '100 percent').replace(/\bfull brightness\b/g, '100 percent')
+      .replace(/\bper cent\b/g, 'percent');
+    const w = s.split(' '), out = [];
+    for (let i = 0; i < w.length; i++) {
+      if (w[i] === 'one' && w[i + 1] === 'hundred' || w[i] === 'a' && w[i + 1] === 'hundred') { out.push('100'); i++; continue; }
+      if (w[i] === 'hundred') { out.push('100'); continue; }
+      if (TENS[w[i]] != null) { let n = TENS[w[i]]; if (ONES[w[i + 1]] != null && ONES[w[i + 1]] < 10) { n += ONES[w[i + 1]]; i++; } out.push(String(n)); continue; }
+      if (ONES[w[i]] != null && !(w[i] === 'one' && /^(of|more|light|lamp)$/.test(w[i + 1] || ''))) { out.push(String(ONES[w[i]])); continue; }
+      out.push(w[i]);
+    }
+    return out.join(' ');
+  }
+
+  function wake(text, word) {
+    const s = norm(text), list = (WAKES[word] || WAKES.oye).slice().sort((a, b) => b.length - a.length);
+    for (const w of list) {
+      if (s === w) return { woke: true, rest: '' };
+      if (s.startsWith(w + ' ')) return { woke: true, rest: s.slice(w.length + 1).replace(/^(please|hey|so|okay|ok) /, '') };
+    }
+    return { woke: false, rest: s };
+  }
+
+  const COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'cyan', 'blue', 'purple', 'violet', 'pink', 'magenta'];
+  const WHITES = { candle: 2200, candlelight: 2200, warm: 2700, warmer: 2700, soft: 3000, neutral: 4000, white: 4000, cool: 5000, cooler: 5000, cold: 5000, daylight: 6500, bright: null };
+  // Extra ways to say WiZ scenes. Scene names from the bulbs themselves are matched too.
+  const SCENE_WORDS = { movie: 18, movies: 18, tv: 18, 'tv time': 18, 'movie time': 18, relax: 16, relaxing: 16, chill: 16, focus: 15, study: 15, reading: 15, read: 15,
+    party: 4, disco: 26, club: 26, romance: 2, romantic: 2, 'date night': 2, cozy: 6, cosy: 6, sunset: 3, ocean: 1, forest: 7, fireplace: 5, fire: 5,
+    'night light': 14, nightlight: 14, bedtime: 10, 'wake up': 9, christmas: 27, halloween: 28, spring: 20, summer: 21, fall: 22, autumn: 22, jungle: 24, mojito: 25,
+    pastel: 8, 'deep dive': 23, steampunk: 32, 'golden white': 30, golden: 30, 'true colors': 17, plant: 19 };
+  const TV_APPS = { netflix: 'netflix', youtube: 'youtube', 'prime video': 'prime', prime: 'prime', amazon: 'prime', 'disney plus': 'disney', disney: 'disney',
+    spotify: 'spotify', 'apple tv': 'appletv', crave: 'crave', plex: 'plex', twitch: 'twitch' };
+  const PAGES = { devices: 'devices', tv: 'devices', ps5: 'devices', home: 'home', today: 'today', lists: 'lists', list: 'lists', todo: 'lists', todos: 'lists', week: 'week', shifts: 'week', schedule: 'week', weather: 'weather',
+    money: 'money', news: 'news', car: 'car', lights: 'lights', light: 'lights' };
+
+  const has = (s, re) => re.test(s);
+  const words = s => ' ' + s + ' ';
+  const find = (s, name) => { const n = norm(name); return n && words(s).includes(' ' + n + ' ') ? n : ''; };
+
+  // Which lights: a light's own name first, then a room, else all of them.
+  function target(s, ctx) {
+    let best = null;
+    for (const l of ctx.lights || []) { const n = find(s, l.name); if (n && (!best || n.length > best.n.length)) best = { n, t: 'mac:' + l.mac, name: l.name }; }
+    for (const r of ctx.rooms || []) { const n = find(s, r); if (n && (!best || n.length > best.n.length)) best = { n, t: 'room:' + r, name: r }; }
+    return best;
+  }
+
+  function minutesIn(s) {
+    const m = /\b(\d+(?:\.\d+)?) ?(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b/.exec(s);
+    if (!m) return null;
+    const n = +m[1], u = m[2][0];
+    return u === 'h' ? n * 60 : u === 's' ? Math.max(1, Math.round(n / 60)) : n;
+  }
+
+  function lightCmd(s, ctx, t) {
+    const where = t ? t.t : 'all';
+    const x = { kind: 'lights', target: where, want: {} };
+    // "lights off in 20 minutes" / "sleep timer 30 minutes"
+    const mins = minutesIn(s);
+    if (mins != null && has(s, /\b(off|sleep)\b/) && has(s, /\b(in|after|for|timer)\b/)) return { kind: 'sleep', target: where, minutes: mins };
+    if (has(s, /\b(off|out|kill|shut)\b/) && !has(s, /\bturn (it|them|the lights?) on\b/)) { x.want = { on: false }; return x; }
+    const pct = /\b(\d{1,3}) ?percent\b/.exec(s) || /\b(?:to|at|brightness|level)\b \b(\d{1,3})\b/.exec(s);
+    if (pct) x.want.dimming = Math.max(10, Math.min(100, +pct[1]));
+    else if (has(s, /\b(full|max|maximum|all the way up)\b/)) x.want.dimming = 100;
+    else if (has(s, /\b(dim|dimmer|darker|lower|down|less bright|too bright)\b/)) x.want.step = -25;
+    else if (has(s, /\b(brighter|brighten|lighter|up|more light|too dark)\b/)) x.want.step = 25;
+    const c = COLORS.find(k => words(s).includes(' ' + k + ' '));
+    if (c) x.want.color = c;
+    let scene = null;
+    for (const [k, v] of Object.entries(SCENE_WORDS)) if (words(s).includes(' ' + k + ' ') && (!scene || k.length > scene.k.length)) scene = { k, v };
+    for (const [id, name] of Object.entries(ctx.scenes || {})) { if (+id >= 11 && +id <= 13) continue;   // plain whites are set as a white, not a scene
+      const n = norm(name); if (n && words(s).includes(' ' + n + ' ') && (!scene || n.length > scene.k.length)) scene = { k: n, v: +id }; }
+    if (scene && !c) x.want.scene = scene.v;
+    if (!c && !scene) for (const [k, v] of Object.entries(WHITES)) if (v && words(s).includes(' ' + k + ' ') && !(k === 'white' && x.want.color)) { x.want.temp = v; break; }
+    if (x.want.step) { delete x.want.temp; }
+    if (!Object.keys(x.want).length) x.want.on = true;
+    return x;
+  }
+
+  function parse(text, ctx) {
+    ctx = ctx || {};
+    const s = norm(text);
+    if (!s) return { kind: 'unknown', heard: '' };
+    const out = o => Object.assign({ heard: s }, o);
+
+    if (has(s, /^(cancel|stop|never ?mind|forget it|nothing|no thanks|shut up|quiet)$/)) return out({ kind: 'cancel' });
+    if (has(s, /^(yes|yeah|yep|yup|sure|ok|okay|do it|go|go ahead|confirm|start it|yes please)( please)?$/)) return out({ kind: 'yes' });
+    if (has(s, /^(no|nope|dont|do not|no dont)$/)) return out({ kind: 'no' });
+    if (has(s, /^(help|what can (you|i) (do|say)|commands)$/)) return out({ kind: 'help' });
+
+    // Goodnight: the screen goes dark and the lights go off
+    if (has(s, /\bgood ?night\b|\bgoing to (bed|sleep)\b|\bbed ?time mode\b/)) return out({ kind: 'goodnight' });
+
+    // the car
+    if (has(s, /\b(car|engine|elantra|hyundai)\b/)) {
+      if (has(s, /\b(unlock)\b/)) return out({ kind: 'car', act: 'unlock' });
+      if (has(s, /\block\b/)) return out({ kind: 'car', act: 'lock' });
+      if (has(s, /\b(stop|off|turn off|shut)\b/)) return out({ kind: 'car', act: 'stop' });
+      if (has(s, /\b(start|warm|heat|turn on|on|cool)\b/)) return out({ kind: 'car', act: 'start' });
+      return out({ kind: 'page', page: 'car' });
+    }
+
+    // leaving and coming home
+    if (has(s, /\b(im|i am) (leaving|heading out|going out|off to work|out)\b|\baway mode\b|\bleaving (now|home)\b|^bye\b/)) return out({ kind: 'away', on: !has(s, /\baway mode off\b/) });
+    if (has(s, /\b(im|i am) (home|back)\b|\bhome mode\b/)) return out({ kind: 'away', on: false });
+    if (has(s, /\b(everything|all) off\b|\bturn (off|out) (everything|it all)\b|\bshut (it all|everything) (down|off)\b/)) return out({ kind: 'alloff' });
+
+    // the PS5 (through the TV)
+    if (has(s, /\b(ps ?5|ps five|playstation|play station|ps)\b/)) {
+      if (has(s, /\b(off|rest|sleep|stop)\b/)) return out({ kind: 'ps5', act: 'off' });
+      return out({ kind: 'ps5', act: 'on' });
+    }
+    // the TV
+    const app = Object.keys(TV_APPS).find(k => words(s).includes(' ' + k + ' '));
+    if (app && has(s, /\b(open|put on|play|start|launch|watch|go to)\b|^\w+$/)) return out({ kind: 'tv', act: 'app', arg: TV_APPS[app] });
+    if (has(s, /\b(tv|television|telly)\b|\bvolume\b|\b(mute|unmute)\b|\b(louder|quieter)\b|\bhdmi ?\d\b/)) {
+      if (has(s, /\b(mute|unmute)\b/)) return out({ kind: 'tv', act: 'mute' });
+      const n = /\b(\d{1,2})\b/.exec(s.replace(/\bhdmi ?\d\b/, ''));
+      if (has(s, /\b(louder|volume up|turn (it )?up|up)\b/)) return out({ kind: 'tv', act: 'volup', arg: n ? +n[1] : 3 });
+      if (has(s, /\b(quieter|softer|volume down|turn (it )?down|down)\b/)) return out({ kind: 'tv', act: 'voldown', arg: n ? +n[1] : 3 });
+      const h = /\bhdmi ?(\d)\b/.exec(s); if (h && +h[1] >= 1 && +h[1] <= 4) return out({ kind: 'tv', act: 'input', arg: 'KEY_HDMI' + h[1] });
+      if (has(s, /\b(off|shut)\b/)) return out({ kind: 'tv', act: 'off' });
+      if (has(s, /\bon\b|\bturn on\b|\bstart\b/)) return out({ kind: 'tv', act: 'on' });
+      return out({ kind: 'page', page: 'devices' });
+    }
+
+    // timer
+    if (has(s, /\btimer\b/) || has(s, /^(set|start) (a )?\d+ ?(minute|min|hour|second)/)) {
+      if (has(s, /\b(cancel|stop|off|clear|delete|remove|end)\b/)) return out({ kind: 'timer', min: 0 });
+      if (has(s, /\b(how (long|much)|left|remaining)\b/)) return out({ kind: 'ask', what: 'timer' });
+      const m = minutesIn(s) ?? (/\b(\d+)\b/.exec(s) ? +/\b(\d+)\b/.exec(s)[1] : null);
+      if (m) return out({ kind: 'timer', min: Math.max(1, Math.min(180, Math.round(m))) });
+      return out({ kind: 'page', page: 'timer' });
+    }
+
+    // to-dos: "add milk to groceries", "put eggs on the shopping list", "remind me to call mom"
+    let m = /^(?:add|put|write( down)?|note)\s+(.+?)\s+(?:to|on|in|onto)\s+(?:the |my )?(.+?)(?:\s+list)?$/.exec(s);
+    if (m) {
+      const ln = m[3].trim(), lists = ctx.lists || [];
+      const hit = lists.find(l => norm(l.name) === ln) || lists.find(l => ln.includes(norm(l.name)) || norm(l.name).includes(ln)) ||
+        (/(shop|grocer|store)/.test(ln) && lists.find(l => l.key === 'shop')) || (/(to ?do|today)/.test(ln) && lists.find(l => l.key === 'today'));
+      if (hit) return out({ kind: 'todo', t: m[2], list: hit.key, listName: hit.name });
+    }
+    m = /^(?:remind me to|i need to|add|todo|to do|add a to ?do)\s+(.+)$/.exec(s);
+    if (m && !has(s, /\b(lights?|lamps?)\b/)) return out({ kind: 'todo', t: m[1].replace(/\s+(today|to my list|to the list|to my to ?do list)$/, ''), list: 'today', listName: 'Today' });
+
+    // company mode
+    if (has(s, /\bcompany\b|\bguest mode\b|\bhide (my )?money\b/)) return out({ kind: 'company', on: !has(s, /\b(off|stop|end|show)\b/) || has(s, /\bhide\b/) });
+
+    // lights: anything that names lights, a room, a colour or a scene
+    const t = target(s, ctx);
+    const lightWord = has(s, /\b(lights?|lamps?|bulbs?|lighting|brightness|bright|dim|dimmer|darker|brighter)\b/);
+    const colourish = COLORS.some(k => words(s).includes(' ' + k + ' ')) && has(s, /\b(make|turn|set|change|go|switch)\b/);
+    const sceneish = has(s, /\b(mode|scene|vibe)\b/) || Object.keys(SCENE_WORDS).some(k => s === k || s === k + ' mode' || s === k + ' time');
+    const whiteish = has(s, /^(make it |make them |set it to |go )?(warm|warmer|cool|cooler|soft|neutral|daylight|candle|candlelight)( white)?( lights?)?$/);
+    if (lightWord || t || colourish || sceneish || whiteish || has(s, /^(turn|switch) (it |them )?(on|off)$/)) {
+      if (has(s, /^(are|is) (the |my )?(\w+ )?lights? on\b|^which lights\b|^what lights\b/)) return out({ kind: 'ask', what: 'lights', target: t ? t.t : 'all' });
+      return out(lightCmd(s, ctx, t));
+    }
+
+    // pages: "show the news", "open weather"
+    m = /^(?:show|open|go to|switch to|take me to)\s+(?:me\s+)?(?:the |my )?(\w+)(?: page)?$/.exec(s);
+    if (m && PAGES[m[1]]) return out({ kind: 'page', page: PAGES[m[1]] });
+
+    // questions
+    if (has(s, /\b(weather|temperature|cold|hot|warm|rain|raining|snow|snowing|umbrella|jacket|coat)\b/)) return out({ kind: 'ask', what: 'weather' });
+    if (has(s, /\bwhat time\b|^time$|\bthe time\b/)) return out({ kind: 'ask', what: 'time' });
+    if (has(s, /\b(owe|owed|balance|money|spend|budget|safe to spend)\b/)) return out({ kind: 'ask', what: 'money' });
+    if (has(s, /\b(shift|work|working|today|my day|plans?|schedule|agenda|to ?dos?)\b/)) return out({ kind: 'ask', what: 'today' });
+
+    return out({ kind: 'unknown' });
+  }
+
+  // What "help" says, and what the voice settings show as examples.
+  const EXAMPLES = ['Lights off', 'Bedroom lights 30 percent', 'Make the lights blue', 'Movie mode', 'Lights off in 20 minutes',
+    'Add milk to shopping', 'Remind me to call mom', 'Timer 10 minutes', 'What’s the weather', 'What’s my day', 'Start the car', 'TV off', 'Open Netflix', 'PS5 on', 'I’m leaving', 'Everything off', 'Goodnight'];
+
+  // The words the offline recogniser should expect (it hears these much better than random words).
+  function vocab(ctx) {
+    const base = ('turn switch on off lights light lamp bulbs the my all set make to percent brighter dimmer dim bright brightness up down full warm cool white daylight candle soft neutral ' +
+      'red orange yellow green teal cyan blue purple violet pink magenta mode scene movie tv time relax focus party cozy sunset ocean forest fireplace night bedtime romance reading ' +
+      'add put remind me shopping list today later on in for minutes minute hours hour seconds timer cancel stop start car lock unlock goodnight good company ' +
+      'what whats is it how weather temperature cold outside time day shift work owe money balance show open news week lists home yes no okay please never mind help ' +
+      'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred half an a ' +
+      'oye oy oi hoy hey computer tv television volume mute louder quieter netflix youtube prime video disney spotify playstation leaving im back everything hdmi').split(' ');
+    const extra = [];
+    for (const l of (ctx && ctx.lights) || []) extra.push(...norm(l.name).split(' '));
+    for (const r of (ctx && ctx.rooms) || []) extra.push(...norm(r).split(' '));
+    for (const l of (ctx && ctx.lists) || []) extra.push(...norm(l.name).split(' '));
+    return [...new Set(base.concat(extra).filter(w => w && !/^\d+$/.test(w)))];
+  }
+
+  return { norm, wake, parse, vocab, WAKES, EXAMPLES, COLORS, PAGES };
+});

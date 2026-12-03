@@ -1,5 +1,18 @@
 # What's new in Home it
 
+## v1.5.0 · December 3, 2026
+
+### New
+- **Voice commands.** Say "Oye", then what you want: lights, to-dos, the timer, the weather, your day, money, the TV, the PS5, Away mode, Goodnight, or a page to open. Heard offline on the laptop (Vosk); nothing leaves the house, no AI, no account. Wake word Oye, Hey home or Computer; spoken answers when the laptop has a voice. A mic button on the big screen and the phone listens once without the wake word. Starting the car by voice asks for "yes" first.
+- **Lights page (WiZ).** Finds your WiZ bulbs on the Wi-Fi and controls them directly: all on or off, rooms, each bulb, brightness, warm to daylight white, colours, all 32 WiZ scenes, turn off in 15/30/60 minutes, and schedules including a slow wake-up light. Name bulbs and put them in rooms; Blink shows which is which.
+- **TV & Away page.** Samsung TV on, off, volume, mute, HDMI input and apps. PS5 status, and wake or rest through the TV's HDMI link. Away mode turns off the lights and TV when your phone leaves the home Wi-Fi, and puts the lights back on when you come home after dark; "I'm leaving" and "I'm home" buttons too.
+- **Assistant connector (Muse, Claude).** New tools: home_status, set_lights, control_tv, control_ps5, set_away and home_command.
+- Goodnight also turns off the lights and the TV.
+- Phone: a Lights tab with the lights, TV, PS5 and Away, and a mic button at the top.
+
+### Improved
+- The screen's browser allows the microphone and sound without asking, so voice works from the moment it starts.
+
 ## v1.4.0 · December 3, 2026
 
 ### Your apps, linked

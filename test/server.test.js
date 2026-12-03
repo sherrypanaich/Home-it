@@ -27,7 +27,7 @@ test.before(async () => {
   proc = spawn('node', [SERVER], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise(res => proc.stdout.on('data', d => String(d).includes('running at') && res()));
 });
-test.after(() => { proc.kill(); fake.close(); fs.rmSync(DATA, { recursive: true, force: true }); });
+test.after(async () => { proc.kill(); await new Promise(r => proc.exitCode != null ? r() : proc.on('exit', r)); fake.close(); fs.rmSync(DATA, { recursive: true, force: true }); });
 
 test('nothing is shown without signing in', async () => {
   assert.equal((await call('/api/state', null, { anon: true })).status, 401);
@@ -171,7 +171,7 @@ test('an assistant needs a key, and gets the tools with one', async () => {
   const init = await mcpCall('initialize', { protocolVersion: '2025-06-18' });
   assert.equal(init.json.result.serverInfo.name, 'home-it');
   const names = (await mcpCall('tools/list')).json.result.tools.map(t => t.name);
-  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'list_news', 'add_news', 'remove_news']);
+  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'list_news', 'add_news', 'remove_news']);
   assert.equal((await call('/api/assistant')).json.connected, 1);
 });
 
