@@ -40,4 +40,5 @@ fi
 exec "$BROWSER" --kiosk --app="$START" --user-data-dir="$PROFILE" --no-first-run --noerrdialogs \
   --disable-session-crashed-bubble --disable-infobars --disable-translate --disable-pinch \
   --overscroll-history-navigation=0 --check-for-update-interval=31536000 --password-store=basic \
-  --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required
+  --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required \
+  --enable-speech-dispatcher $CHROMIUM_FLAGS   # the backup voice when Piper is down; extra flags can come from the launcher

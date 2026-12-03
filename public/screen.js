@@ -293,7 +293,7 @@
       + '<section class="door__now"><p class="hi-caption">' + esc(dayCaption()) + '</p><p class="door__clock">' + c[0] + '<small>' + c[1] + '</small></p><h1 class="door__hello">' + esc(hello()) + '</h1>'
       + (pills.length ? '<div class="door__pills">' + pills.join('') + '</div>' : '') + (showWx ? dayArc() : '')
       + (w && showWx ? '<div class="door__weather pg__tap" role="button" tabindex="0" data-page="weather" aria-label="Weather, tap for more">' + reading('Outside', deg(w.temp), s[1] + ', feels ' + deg(w.feels)) + reading('Today', deg(w.hi) + '<span class="hi-reading__unit">/ ' + deg(w.lo) + '</span>', w.rain != null ? w.rain + '% chance of rain' : '') + '</div>' : '<div class="door__weather"></div>')
-      + '<div class="door__voice">' + voiceHint(CAR && CAR.linked ? 'start the car' : 'lights off') + '</div></section>'
+      + '<div class="door__voice">' + voiceHint('lights off') + '</div></section>'
       + '<section class="hi-card door__day">' + (showAg ? '<div class="door__head"><p class="hi-caption">Today</p>' + headLink('week', rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked', 'Week') + '</div>'
       + '<div class="door__list">' + (rows.length ? shownRows.map(agendaRow).join('') + (more > 0 ? '<p class="door__more">' + more + ' more later</p>' : '') : '<p class="door__quiet">No shift and no plans today.</p>') + '</div>' : '')
       + (need.length ? '<div class="door__head"><p class="hi-caption">Needs you</p>' + headLink('inbox', need.length > needShown.length ? needShown.length + ' of ' + need.length : String(need.length), 'Inbox') + '</div><div class="door__list">' + needShown.map(inboxRow).join('') + '</div>' : '')
@@ -1190,7 +1190,9 @@
   }
   function carTap(act){
     if (act === 'stop') return busy('car', function(){ return api('api/car/stop', {}).then(function(j){ toast(j.msg); loadCar(); }); });
-    if (Date.now() - ui.carArm > 5000){ ui.carArm = Date.now(); render(); setTimeout(render, 5100); return; }
+    var since = Date.now() - ui.carArm;
+    if (since > 5000){ ui.carArm = Date.now(); render(); setTimeout(render, 5100); return; }
+    if (since < 800) return;   // a quick double tap (or a sleepy one) never starts the car: the second tap must be on purpose
     ui.carArm = 0;
     return busy('car', function(){ return api('api/car/start', { from: MODE === 'phone' ? 'phone' : 'big screen' }).then(function(j){ toast(j.msg); loadCar(); }); });
   }
