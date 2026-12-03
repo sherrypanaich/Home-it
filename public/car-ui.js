@@ -68,10 +68,12 @@
     if (o.demo){ demo.asked = true; take(demoView()); return Promise.resolve(); }
     return o.api('api/car/status' + (fresh ? '?fresh=1' : '')).then(take).catch(function(e){ o.toast(e.message); });
   }
+  // A step that worked moves on to the next one: let go of the box just typed in, so the page can redraw (it never redraws under someone typing)
+  function unfocus(){ var ae = document.activeElement; if (ae && ae.blur && ae.closest && ae.closest('#carlink,#carcode')) ae.blur(); }
   function send(path, body){
     if (busy) return; busy = true; o.onChange();
     var p = o.demo ? demoSend(path, body) : o.api(path, body || {});
-    return p.then(function(j){ busy = false; take(j); if (j.msg) o.toast(j.msg); })
+    return p.then(function(j){ busy = false; unfocus(); take(j); if (j.msg) o.toast(j.msg); })
       .catch(function(e){ busy = false; o.toast(e.message); load(); });
   }
 

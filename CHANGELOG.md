@@ -1,5 +1,10 @@
 # What's new in Home it
 
+## v1.5.2 · December 3, 2026
+
+### Fixed
+- **Adding your car: the code step shows up.** After you typed your Bluelink sign-in, the big screen stayed on the form and never showed where Hyundai should send the code, or the box to type it in. It now moves to the next step by itself.
+
 ## v1.5.1 · December 3, 2026
 
 ### Fixed
