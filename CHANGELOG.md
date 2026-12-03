@@ -1,5 +1,10 @@
 # What's new in Home it
 
+## v2.3.1 (not released yet)
+
+### Fixed
+- The new voice parts (whisper and Piper) now install on the next update after `python3-venv` is added, instead of waiting a day.
+
 ## v2.3.0 · December 3, 2026
 
 **Home it, like a smart speaker.** Say "Jar" and ask for music, an alarm, a reminder or the day ahead, even with the screen dark.
