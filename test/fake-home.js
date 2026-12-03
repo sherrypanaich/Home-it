@@ -26,8 +26,11 @@ bulb.mute = new Set();
 
 // A Samsung TV: the http info page and a plain websocket for keys.
 function tv(httpPort, wsPort) {
-  const t = { power: 'standby', keys: [], apps: [], token: 'tok123', asked: 0 };
-  const info = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ device: { name: 'Samsung Q60', modelName: 'QN55Q60', wifiMac: 'aa:bb:cc:dd:ee:ff', PowerState: t.power, TokenAuthSupport: 'true' } })); });
+  const t = { power: 'standby', keys: [], apps: [], token: 'tok123', asked: 0, rest: 0, noRest: false };
+  const info = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json');
+    const app = /^\/api\/v2\/applications\/([^/]+)$/.exec(req.url);
+    if (app) { if (req.method !== 'POST' || t.noRest) { res.statusCode = 404; return res.end('{"code":404}'); } t.apps.push(app[1]); t.rest = (t.rest || 0) + 1; return res.end('{"data":true}'); }
+    res.end(JSON.stringify({ device: { name: 'Samsung Q60', modelName: 'QN55Q60', wifiMac: 'aa:bb:cc:dd:ee:ff', PowerState: t.power, TokenAuthSupport: 'true' } })); });
   const ws = http.createServer();
   ws.on('upgrade', (req, sock) => {
     t.asked++; t.lastUrl = req.url;
