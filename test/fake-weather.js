@@ -25,7 +25,9 @@ module.exports = (port, cb) => http.createServer((req, res) => {
     if (req.headers.authorization !== 'Bearer good-key') { res.statusCode = 401; return res.end('{}'); }
     let body = ''; req.on('data', d => body += d);
     return req.on('end', () => {
-      const lately = JSON.parse(body).params.name === 'recent_expenses';
+      const asked = JSON.parse(body).params.name, lately = asked === 'recent_expenses';
+      // what needs you, the way Split it before 2.5 answers: sentences only
+      if (asked === 'what_needs_me') return res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: 'Confirm: Maya says they paid you $40.00 on 2026-12-01 ["Maple St"]. Use confirm_payment once the money is in.\nChore: "Bins \\"blue\\" out" is your turn, due 2026-12-02 ["Maple St"]. Use chore_done when it’s done.' }] } }));
       res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: lately ? '- Groceries $80.00, paid by you\n- Internet $70.00, paid by Maya' : 'Balances for Sherry:\n- Maya owes you $40.00\nOverall: you’re owed $40.00.' }] } }));
     });
     return res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: 'Balances for Sherry:\n- Maya owes you $40.00\nOverall: you’re owed $40.00.' }] } }));

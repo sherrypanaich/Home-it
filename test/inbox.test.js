@@ -120,3 +120,41 @@ test('due labels', () => {
   assert.equal(H.dueLabel('2026-12-07', T), 'Monday');
   assert.equal(H.dueLabel('2026-12-20', T), 'Dec 20');
 });
+
+test('what needs you in Split it and Budget it: read from their data, or from an older Split it’s sentences', () => {
+  // Split it 2.5 and later send the list as data
+  const data = { payments: [{ from: 'Ben', amount: 12.5, date: T, group: 'Maple St' }, { from: '', amount: 'x', date: 'soon' }], bills: [{ title: 'Hydro', date: '2026-12-01', group: 'Maple St' }],
+    chores: [{ title: 'Bins out', due: '2026-12-04', group: 'Maple St' }, { title: 'Dishes', due: '2026-12-01', group: 'Maple St' }, null, 'x'] };
+  assert.deepEqual(H.appNeeds('split', 'ignored when there is data', data, T), [
+    { app: 'split', kind: 'pay', t: 'Confirm $12.50 from Ben', note: 'They say they paid you today · Maple St' },
+    { app: 'split', kind: 'pay', t: 'Confirm money from someone', note: 'They say they paid you' },
+    { app: 'split', kind: 'bill', t: 'Type in the Hydro amount', note: 'The bill for Tue Dec 1 · Maple St' },
+    { app: 'split', kind: 'chore', t: 'Bins out', note: 'Your turn, due tomorrow · Maple St' },
+    { app: 'split', kind: 'chore', t: 'Dishes', note: 'Your turn, was due Tue Dec 1 · Maple St' }]);
+  // Split it before 2.5: the same three kinds of line, with names in quotes
+  const said = ['Confirm: Ben says they paid you $1,250.00 on 2026-12-03 ["Maple St"]. Use confirm_payment once the money is in.',
+    'Confirm: Maya says they paid you $5.00 on 2026-12-02. Use confirm_payment once the money is in.',
+    'Bill amount needed: "Hydro \\"main\\" bill" for 2026-12-01 ["Maple St"], you pay. Use fill_bill_amount with the amount on the bill.',
+    'Chore: "Bins out" is your turn, due 2026-12-04 ["Maple, \\"St\\""]. Use chore_done when it’s done.', 'Something new that this Home it doesn’t know'].join('\n');
+  assert.deepEqual(H.appNeeds('split', said, null, T).map(x => [x.kind, x.t, x.note]), [
+    ['pay', 'Confirm $1,250.00 from Ben', 'They say they paid you today · Maple St'], ['pay', 'Confirm $5.00 from Maya', 'They say they paid you Wed Dec 2'],
+    ['bill', 'Type in the Hydro "main" bill amount', 'The bill for Tue Dec 1 · Maple St'], ['chore', 'Bins out', 'Your turn, due tomorrow · Maple, "St"']]);
+  assert.deepEqual(H.appNeeds('split', 'Nothing needs you right now.', null, T), []);
+  assert.deepEqual(H.appNeeds('split', '', { count: 0, payments: [], bills: [], chores: [] }, T), []);
+  // charges moved over from Budget it to divide later come as one row
+  const moved = [{ id: 'a', title: 'Costco', amount: 84.6, date: T }, { id: 'b', title: 'Pizza', amount: 30, date: T }];
+  assert.deepEqual(H.appNeeds('split', '', { toSplit: moved.slice(0, 1), payments: [], bills: [], chores: [] }, T), [{ app: 'split', kind: 'tosplit', t: 'Split Costco', note: '$84.60 · Waiting in To split' }]);
+  assert.deepEqual(H.appNeeds('split', '', { toSplit: moved, payments: [], bills: [], chores: [] }, T).map(x => [x.t, x.note]), [['Split 2 charges', 'Waiting in To split']]);
+  // Budget it: new charges, budgets that are over (not the ones only nearly used up), and its alerts. Bills stay in the bills list.
+  const b = { newCharges: 4, budgets: [{ name: 'Fun', state: 'over', left: -15.5 }, { name: 'Groceries', state: 'near', left: 20 }], alerts: [{ kind: 'big', title: '$412.00 at Costco' }, { kind: 'low', title: 'Chequing is running low' }],
+    billsSoon: [{ name: 'Rent', amount: 1200, due: T }] };
+  assert.deepEqual(H.appNeeds('budget', '', b, T).map(x => [x.app, x.kind, x.t, x.note]), [['budget', 'charges', 'Check 4 new charges', 'From your bank'], ['budget', 'over', 'Fun is over budget', 'By $15.50'],
+    ['budget', 'alert', 'Big charge: $412.00 at Costco', ''], ['budget', 'alert', 'Chequing is running low', '']]);
+  assert.deepEqual(H.appNeeds('budget', '', { newCharges: 1, budgets: [], alerts: [] }, T).map(x => x.t), ['Check 1 new charge']);
+  // anything odd is left out, never shown raw, and the list stays short
+  assert.deepEqual(H.appNeeds('budget', 'Nothing needs the person right now.', null, T), []);
+  assert.deepEqual(H.appNeeds('budget', '', { newCharges: 'lots', budgets: 'x', alerts: [{ title: '' }, 7] }, T), []);
+  assert.deepEqual(H.appNeeds('other', said, data, T), []);
+  assert.equal(H.appNeeds('split', '', { payments: Array.from({ length: 40 }, (x, i) => ({ from: 'P' + i, amount: 1, date: T })) }, T).length, 12);
+  assert.ok(H.appNeeds('split', '', { chores: [{ title: 'x'.repeat(500), due: T, group: 'g'.repeat(500) }] }, T).every(x => x.t.length <= 80 && x.note.length <= 130));
+});

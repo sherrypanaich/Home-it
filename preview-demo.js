@@ -7,11 +7,13 @@
   var at = Date.now() - 3 * 60e3, d = function(n){ return H.addDays(today, n); };
   var MONEY = {
     split: { ok: true, at: at, big: '$42.50', sub: 'owed to you in total', rows: ['Maya owes you $60.00', 'You owe Jordan $17.50'],
-      more: { title: 'Lately', lines: ['Costco run, you paid $184.60, your share $46.15', 'Pizza night, Maya paid $62.00', 'Jordan paid you $40.00', 'Hydro, Jo paid $138.60'] } },
+      more: { title: 'Lately', lines: ['Costco run, you paid $184.60, your share $46.15', 'Pizza night, Maya paid $62.00', 'Jordan paid you $40.00', 'Hydro, Jo paid $138.60'] },
+      needs: H.appNeeds('split', '', { payments: [{ from: 'Maya', amount: 60, date: today, group: 'Maple St' }], bills: [], chores: [{ title: 'Bins out', due: d(1), group: 'Maple St' }] }, today) },
     budget: { ok: true, at: at, big: '$318.00', sub: 'safe to spend · $35.33 a day until ' + H.fmtDate(d(9)), rows: [],
       bills: [{ name: 'Netflix', amount: 16.49, due: d(1), sub: true }, { name: 'Phone', amount: 55, due: d(3) }, { name: 'Rent', amount: 1200, due: d(8) }, { name: 'Internet', amount: 70, due: d(12) },
         { name: 'Spotify', amount: 11.99, due: d(17), sub: true }, { name: 'Car insurance', amount: 162.4, due: d(-1) }],
-      more: { title: 'Budgets this month', lines: ['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] } }
+      more: { title: 'Budgets this month', lines: ['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] },
+      needs: H.appNeeds('budget', '', { newCharges: 4, budgets: [{ name: 'Fun', state: 'over', left: -15 }], alerts: [] }, today) }
   };
   var LIGHTS = { bulbs: [
     { mac: 'a1', name: 'Ceiling', room: 'Bedroom', ip: '192.168.0.28', seen: Date.now(), gone: false, now: { on: true, dimming: 60 } },

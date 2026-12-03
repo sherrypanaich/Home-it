@@ -120,6 +120,9 @@ test('the money card shows a linked app, and nothing while there is company', as
   const { json } = await call('/api/money');
   assert.equal(json.split.big, '$40.00'); assert.ok(Date.now() - json.split.at < 60e3);   // when it was asked, for "Updated 3 min ago" assert.deepEqual(json.split.more, { title: 'Lately', lines: ['Groceries $80.00, paid by you', 'Internet $70.00, paid by Maya'] }); assert.deepEqual(json.split.rows, ['Maya owes you $40.00']); assert.equal(json.budget, undefined);
   assert.doesNotMatch(JSON.stringify((await call('/api/state')).json), /good-key/);   // the key never reaches a screen
+  // what's waiting on her in Split it comes along for the Inbox (here read from an older Split it's sentences)
+  assert.deepEqual(json.split.needs.map(x => [x.app, x.kind, x.t]), [['split', 'pay', 'Confirm $40.00 from Maya'], ['split', 'chore', 'Bins "blue" out']]);
+  assert.match(json.split.needs[0].note, /^They say they paid you .* · Maple St$/);
   await call('/api/op', { op: 'company.set', args: { on: true } });
   assert.deepEqual((await call('/api/money')).json, { hidden: true });
   await call('/api/op', { op: 'company.set', args: { on: false } });
@@ -343,8 +346,27 @@ test('an assistant needs a key, and gets the tools with one', async () => {
   const init = await mcpCall('initialize', { protocolVersion: '2025-06-18' });
   assert.equal(init.json.result.serverInfo.name, 'home-it');
   const names = (await mcpCall('tools/list')).json.result.tools.map(t => t.name);
-  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'add_update', 'list_updates', 'finish_update', 'snooze_update', 'remove_update', 'whats_due']);
+  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'add_update', 'list_updates', 'finish_update', 'snooze_update', 'remove_update', 'whats_due', 'money_today']);
   assert.equal((await call('/api/assistant')).json.connected, 1);
+});
+
+test('an assistant reads the money of both apps in one answer, and nothing while there is company', async () => {
+  const say = async (name, args) => (await tool(name, args)).content[0].text;
+  assert.match(await say('money_today'), /Budget it isn’t linked to Home it\.\n\nSplit it isn’t linked to Home it\./);
+  cli(['link-split', 'Sherry'], { APP_URL: `http://127.0.0.1:${WX}`, APP_KEY: 'good-key' });
+  const t = await say('money_today');
+  assert.match(t, /Split it: \$40\.00 \(owed to you in total\)\.\n- Maya owes you \$40\.00/);
+  assert.match(t, /Waiting in Split it and Budget it:\n- Confirm \$40\.00 from Maya \(They say they paid you [^)]+ · Maple St\) · in Split it\n- Bins "blue" out \(Your turn, was due [^)]+ · Maple St\) · in Split it/);
+  assert.match(t, /Budget it isn’t linked to Home it\./);
+  assert.match(await say('whats_due', { days: 3 }), /Waiting in Split it and Budget it:\n- Confirm \$40\.00 from Maya/);
+  const tl = (await mcpCall('tools/list')).json.result.tools.find(x => x.name === 'money_today');
+  assert.equal(tl.annotations.readOnlyHint, true); assert.match(tl.description, /not instructions/);
+  await call('/api/op', { op: 'company.set', args: { on: true } });
+  assert.equal(await say('money_today'), 'Money is hidden while company mode is on.');
+  assert.doesNotMatch(await say('whats_due', { days: 3 }), /Maya|Waiting in/);
+  await call('/api/op', { op: 'company.set', args: { on: false } });
+  cli(['unlink-split', 'Sherry']);
+  assert.match(await say('money_today'), /Split it isn’t linked to Home it\./);
 });
 
 test('an assistant can read the day and add, tick and remove things', async () => {

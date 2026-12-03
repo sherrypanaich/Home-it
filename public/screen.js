@@ -160,8 +160,15 @@
     return '<button class="hi-check' + (x.d ? ' is-done' : '') + '" aria-pressed="' + !!x.d + '" data-todo="' + esc(x.id) + '" data-list="' + list + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
       + (x.due ? '<span class="hi-check__meta">' + esc(H.fmtTime(x.due)) + '</span>' : '') + '</button>';
   }
-  function needsYou(){ if (!S.inbox) return []; return H.inboxView(S, Date.now(), V.date).open; }
+  // What Split it and Budget it say is waiting on you (a payment to confirm, a bill amount, your chore, new charges).
+  // It comes with the money cards, so company mode hides it, and "Hide amounts" turns its figures into dots.
+  function appNeeds(){ if (company() || !MONEY) return []; return ((MONEY.split && MONEY.split.needs) || []).concat((MONEY.budget && MONEY.budget.needs) || []); }
+  function dots(t){ return ui.priv ? String(t || '').replace(/\$[\d,]+(?:\.\d+)?/g, '••••') : t; }
+  function needsYou(){ return (S.inbox ? H.inboxView(S, Date.now(), V.date).open : []).concat(appNeeds()); }
   function inboxRow(x){
+    // one from another app can't be ticked here: a tap opens that app, where it's done
+    if (x.app) return '<button class="hi-check hi-check--go" type="button" data-app="' + esc(x.app) + '" aria-label="' + esc(dots(x.t) + ', open ' + H.APP_NAMES[x.app]) + '"><span class="hi-check__box">' + ico('arrow-square-out', '', 'hi-ico--sm') + '</span><span class="hi-check__text">' + esc(dots(x.t)) + '</span>'
+      + '<span class="hi-check__meta">' + esc(H.APP_NAMES[x.app]) + '</span></button>';
     var due = x.due ? H.dueLabel(x.due, V.date) : '';
     return '<button class="hi-check' + (due === 'late' ? ' is-late' : '') + '" aria-pressed="false" data-inbox="' + esc(x.id) + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
       + (due ? '<span class="hi-check__meta">' + esc(due === 'late' ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + '</span>' : '') + '</button>';
@@ -570,12 +577,19 @@
         + '<span class="pg__nkeys">' + (x.url ? '<a class="hi-btn hi-btn--quiet hi-btn--sm" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open</a>' : '') + iconBtn('pencil-simple', 'More for ' + x.t, 'data-act="sheet" data-v="ib" data-k="' + esc(x.id) + '"', true) + btn('quiet', 'Later', 'data-act="snooze" data-v="' + esc(x.id) + '"', '', true) + btn('secondary', x.kind === 'bill' ? 'Paid' : 'Done', 'data-inbox="' + esc(x.id) + '"', 'check', true) + '</span></div>';
     }).join('');
     var addf = '<form class="pg__add" data-act-form="ibadd"><label class="hi-field"><input class="hi-field__input" data-f="ibt" value="' + esc(fv('ibt', '')) + '" placeholder="Add something that needs you" aria-label="Add to the Inbox" maxlength="80" autocomplete="off"></label><button class="hi-btn hi-btn--secondary hi-btn--icon" aria-label="Add">' + ico('plus', 'bold') + '</button></form>';
+    // what's waiting in Split it and Budget it: nothing to tick here, Open goes to the app and it clears itself once done there
+    var an = appNeeds(), apps = an.map(function(x){
+      return '<div class="hi-notice"><span class="hi-disc' + (x.kind === 'over' || x.kind === 'alert' ? ' hi-disc--alert' : '') + '">' + ico({ pay: 'arrow-clockwise', bill: 'receipt', chore: 'broom', charges: 'credit-card', over: 'chart-bar', alert: 'warning' }[x.kind] || 'wallet') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(dots(x.t)) + '</p>'
+        + (x.note ? '<p class="hi-notice__note">' + esc(dots(x.note)) + '</p>' : '') + '</div><span class="pg__nkeys">' + btn('secondary', 'Open ' + H.APP_NAMES[x.app], 'data-app="' + esc(x.app) + '"', 'arrow-square-out', true) + '</span></div>';
+    }).join('');
     var left = '<div class="hi-page__col pg__scroll" data-scroll="ib">' + addf + '<p class="hi-caption">From Muse and you</p>' + (items || empty('check-circle', 'cool', 'Nothing needs you', 'When Muse sends something in, it shows here until you tick it.'))
-      + (iv.snoozed.length ? '<p class="pg__quiet">' + iv.snoozed.length + ' put off until later.</p>' : '') + '</div>';
+      + (iv.snoozed.length ? '<p class="pg__quiet">' + iv.snoozed.length + ' put off until later.</p>' : '')
+      + (apps ? '<p class="hi-caption pg__appcap">Waiting in your other apps</p>' + apps : '') + '</div>';
     var right = card('Bills coming up', cap('Next 30 days'), (bl.length ? bl.slice(0, 7).map(billRow).join('') : '<p class="pg__quiet">Budget it hasn’t found bills due in the next 30 days.</p>')
       + (MONEY.budget ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'All bills in Budget it', 'data-app="budget"') + '</div>' : ''), ui.priv ? 'is-private' : '', 'ibb');
     var keys = iv.done.length ? btn('quiet', 'Clear done', 'data-act="iclear"', 'broom') : '';
-    return pageFrame('Inbox', open.length ? open.length + (open.length === 1 ? ' thing needs you' : ' things need you') : 'All clear', keys, cols('1.25fr 1fr', left + right));
+    var all = open.length + an.length;
+    return pageFrame('Inbox', all ? all + (all === 1 ? ' thing needs you' : ' things need you') : 'All clear', keys, cols('1.25fr 1fr', left + right));
   }
 
   // Weather: now, what to wear, the next 12 hours and the next days
