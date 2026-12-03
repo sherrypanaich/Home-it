@@ -234,3 +234,22 @@ test('money cards use the plain numbers when an app sends them, and the sentence
   assert.equal(bu.big, '$412.30'); assert.match(bu.sub, /\$34\.36 a day until Fri Nov 20/); assert.deepEqual(bu.rows, ['Phone $60.00 · Sun Nov 15']);
   assert.equal(H.moneyCard('split', 'Overall: you owe $27.50.', { nonsense: true }).big, '$27.50');   // falls back to the sentence
 });
+
+test('lights in the same room show as one light', () => {
+  const on = d => ({ on: true, dimming: d }), off = { on: false };
+  const g = H.lightGroups([
+    { mac: 'a1', name: 'Light 1', room: 'Bedroom', now: on(40) },
+    { mac: 'a2', name: 'Light 2', room: 'bedroom', now: off },
+    { mac: 'a3', name: 'Lamp', room: 'Kitchen', now: off },
+    { mac: 'a4', name: 'Light 4', room: '', now: on(80) },
+  ]);
+  assert.deepEqual(g.map(x => x.key), ['room:Bedroom', 'mac:a3', 'mac:a4']);
+  assert.deepEqual(g.map(x => x.name), ['Bedroom', 'Lamp', 'Light 4']);
+  assert.deepEqual([g[0].n, g[0].nOn, g[0].on, g[0].dimming, g[0].gone], [2, 1, true, 40, false]);
+  assert.equal(g[1].on, false);
+  // a room only counts as not answering when every light in it is gone
+  const h = H.lightGroups([{ mac: 'a1', name: 'L1', room: 'Bedroom', gone: true }, { mac: 'a2', name: 'L2', room: 'Bedroom', now: on(100) }]);
+  assert.deepEqual([h[0].gone, h[0].on, h[0].nOn], [false, true, 1]);
+  assert.equal(H.lightGroups([{ mac: 'a1', name: 'L1', room: 'Bedroom', gone: true }, { mac: 'a2', name: 'L2', room: 'Bedroom', gone: true }])[0].gone, true);
+  assert.deepEqual(H.lightGroups([]), []);
+});

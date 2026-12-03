@@ -121,7 +121,7 @@ async function pinAuth(acct, tok) {
 // Start with a plan from carplan.js. Returns Hyundai's transaction id, used to ask whether the car really started.
 async function start(acct, p) {
   const car = acct.car, ev = car.fuel === 'ev';
-  const seats = { drvSeatOptCmd: p.seatCode, astSeatOptCmd: 0, rlSeatOptCmd: 0, rrSeatOptCmd: 0 };
+  const seats = { drvSeatOptCmd: p.seatCode, astSeatOptCmd: p.passengerCode || 0, rlSeatOptCmd: 0, rrSeatOptCmd: 0 };
   const heat = p.rear && p.wheel ? 1 : p.rear ? 2 : p.wheel ? 3 : 0;
   const air = { airCtrl: 1, defrost: !!p.defrost, heating1: heat, igniOnDuration: p.minutes };
   const body = ev

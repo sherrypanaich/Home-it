@@ -77,8 +77,11 @@
   function view(){ V = H.dayView(S, now(), sun()); return V; }
   function bulbs(){ return LIGHTS && LIGHTS.bulbs ? LIGHTS.bulbs : []; }
   function lit(){ return bulbs().filter(function(b){ return !b.gone && b.now && b.now.on; }); }
+  // What the screen shows: lights in the same room are one light (see H.lightGroups)
+  function lights(){ return H.lightGroups(bulbs()); }
+  function litLights(){ return lights().filter(function(g){ return g.on; }); }
   function tvOn(){ return !!(DEV && DEV.tv && DEV.tv.power === 'on'); }
-  function onCount(){ return lit().length + (tvOn() ? 1 : 0); }
+  function onCount(){ return litLights().length + (tvOn() ? 1 : 0); }
   function away(){ return DEV && DEV.away && DEV.away.state === 'away'; }
   function company(){ return V && V.company; }
   // Night look by day and night, Day look in daylight, Sleep while the bedside clock shows
@@ -195,11 +198,11 @@
   }
 
   // Tiles for lights and the TV
-  function bulbTile(b, compact){
-    var on = !b.gone && b.now && b.now.on, lvl = on && b.now.dimming ? b.now.dimming : null;
-    if (b.gone) return '<div class="hi-tile' + (compact ? ' hi-tile--compact' : '') + ' is-offline"><span class="hi-tile__icon">' + ico('wifi-slash') + '</span><span class="hi-tile__name">' + esc(b.name) + '</span><span class="hi-tile__state">Not answering</span></div>';
-    return '<button class="hi-tile' + (compact ? ' hi-tile--compact' : '') + (on ? ' is-on' : '') + '" data-bulb="' + esc(b.mac) + '" aria-pressed="' + on + '"><span class="hi-tile__icon">' + ico('lightbulb') + ico('lightbulb', 'fill') + '</span>'
-      + '<span class="hi-tile__value"' + (lvl ? '' : ' style="visibility:hidden"') + '>' + (lvl || 0) + '%</span><span class="hi-tile__name">' + esc(b.name) + '</span><span class="hi-tile__state">' + (on ? 'On' : 'Off') + '</span></button>';
+  function bulbTile(g, compact){
+    var on = g.on, lvl = on && g.dimming ? g.dimming : null, some = on && g.nOn < g.n;
+    if (g.gone) return '<div class="hi-tile' + (compact ? ' hi-tile--compact' : '') + ' is-offline"><span class="hi-tile__icon">' + ico('wifi-slash') + '</span><span class="hi-tile__name">' + esc(g.name) + '</span><span class="hi-tile__state">Not answering</span></div>';
+    return '<button class="hi-tile' + (compact ? ' hi-tile--compact' : '') + (on ? ' is-on' : '') + '" data-light="' + esc(g.key) + '" aria-pressed="' + on + '"><span class="hi-tile__icon">' + ico('lightbulb') + ico('lightbulb', 'fill') + '</span>'
+      + '<span class="hi-tile__value"' + (lvl ? '' : ' style="visibility:hidden"') + '>' + (lvl || 0) + '%</span><span class="hi-tile__name">' + esc(g.name) + '</span><span class="hi-tile__state">' + (some ? g.nOn + ' of ' + g.n + ' on' : on ? 'On' : 'Off') + '</span></button>';
   }
   function tvTile(compact){
     if (!DEV || !DEV.tv) return '';
@@ -215,10 +218,10 @@
     return '<button class="hi-scene' + (active ? ' is-active' : '') + '" data-scene="' + key + '" aria-pressed="' + !!active + '"><span class="hi-scene__icon">' + ico(icon) + ico(icon, 'fill') + '</span><span><span class="hi-scene__name">' + esc(name) + '</span>' + (what ? '<span class="hi-scene__what">' + esc(what) + '</span>' : '') + '</span></button>';
   }
   function hasHome(){ return bulbs().length || (DEV && (DEV.tv || DEV.ps5)); }
-  function slider(b, label){
-    var v = b.now && b.now.dimming || 100;
-    return '<div class="hi-slider" data-level="' + esc(b.mac) + '" style="--value:' + v + '"><div class="hi-slider__head">' + ico('lightbulb') + esc(label || b.name) + '<span class="hi-slider__value">' + v + '%</span></div>'
-      + '<div class="hi-slider__track"><div class="hi-slider__fill"></div><input type="range" min="10" max="100" value="' + v + '" aria-label="' + esc(b.name) + ' brightness"></div></div>';
+  function slider(g, label){
+    var v = g.dimming || 100;
+    return '<div class="hi-slider" data-level="' + esc(g.key) + '" style="--value:' + v + '"><div class="hi-slider__head">' + ico('lightbulb') + esc(label || g.name) + '<span class="hi-slider__value">' + v + '%</span></div>'
+      + '<div class="hi-slider__track"><div class="hi-slider__fill"></div><input type="range" min="10" max="100" value="' + v + '" aria-label="' + esc(g.name) + ' brightness"></div></div>';
   }
   function sleepLine(){
     var sl = LIGHTS && LIGHTS.sleep; if (!sl) return '';
@@ -283,7 +286,7 @@
     var todos = list.filter(function(x){ return !x.d; }).slice(0, Math.max(1, 6 - shownRows.length - needShown.length)), todoMore = open.length - todos.length;
     var fresh = open.filter(function(x){ return x.id === ui.added; })[0];
     if (fresh && todos.indexOf(fresh) < 0) todos[todos.length - 1] = fresh;   // the one just added is always in sight
-    var still = lit().slice(0, 4).map(function(b){ return bulbTile(b, true); }).join('') + (tvOn() ? tvTile(true) : '');
+    var still = litLights().slice(0, 4).map(function(b){ return bulbTile(b, true); }).join('') + (tvOn() ? tvTile(true) : '');
     return '<div class="door">' + nav(true)
       + '<section class="door__now"><p class="hi-caption">' + esc(dayCaption()) + '</p><p class="door__clock">' + c[0] + '<small>' + c[1] + '</small></p><h1 class="door__hello">' + esc(hello()) + '</h1>'
       + (pills.length ? '<div class="door__pills">' + pills.join('') + '</div>' : '') + (showWx ? dayArc() : '')
@@ -303,10 +306,10 @@
 
   function headLink(page, text, name){ return '<button class="door__link" type="button" data-page="' + page + '" aria-label="' + esc(text) + ', open ' + esc(name) + '">' + esc(text) + ico('caret-right', '', 'hi-ico--sm') + '</button>'; }
   function dRoom(){
-    var b = bulbs(), on = lit();
+    var b = lights(), on = litLights();
     var sub = (onCount() ? onCount() + ' on' : 'Everything off') + (WX && WX.ok ? ' · ' + deg(WX.temp) + ' outside' : '');
     var tiles = b.map(function(x){ return bulbTile(x, b.length > 4); }).join('') + tvTile(b.length > 4) + ps5Tile(b.length > 4);
-    var gone = b.filter(function(x){ return x.gone; });
+    var gone = bulbs().filter(function(x){ return x.gone; });
     var auto = DEV && DEV.away;
     return '<div class="room">' + nav(true)
       + '<section class="room__side"><p class="hi-caption">' + esc(dayCaption(true)) + '</p><h1 class="room__title">Room</h1><p class="room__sub">' + esc(sub) + '</p>'
@@ -375,7 +378,7 @@
       + nav() + '</div>';
   }
   function pRoom(){
-    var b = bulbs(), on = lit();
+    var b = lights(), on = litLights();
     return '<div class="p">' + pTop(away() ? pill('cool', 'person-simple-walk', 'Away') : '')
       + '<div><h1 class="p__title">Room</h1><p class="p__sub">' + esc((onCount() ? onCount() + ' on' : 'Everything off') + (WX && WX.ok ? ' · ' + deg(WX.temp) + ' outside' : '')) + '</p></div>'
       + (hasHome() ? (b.length ? '<div class="p__two">' + scene('bright', 'sun', 'Lights on') + scene('relax', 'lamp', 'Relax') + '</div>' : '')
@@ -734,9 +737,13 @@
     var c1 = card('What your car has', '', setting('Heated seats', '', swHtml(p.seats, 'The car has heated seats', 'data-act="cpref" data-k="seats"')) + setting('Heated wheel', '', swHtml(p.wheel, 'The car has a heated wheel', 'data-act="cpref" data-k="wheel"')) + setting('Cooled seats', '', swHtml(p.vented, 'The car has cooled seats', 'data-act="cpref" data-k="vented"'))
       + '<div class="hi-field"><span class="hi-field__label">Warmth, compared with what the weather picks</span>' + segHtml('cwarm', [['-2', 'Cooler'], ['0', 'Normal'], ['2', 'Warmer']], String(p.warmer || 0), 'Warmth') + '</div>'
       + '<div class="hi-field"><span class="hi-field__label">Run time, compared with what the weather picks</span>' + segHtml('cextra', [['-1', 'Shorter'], ['0', 'Normal'], ['1', 'Longer']], String(p.extra || 0), 'Run time') + '</div>');
+    var ps = CAR.passenger;
+    var c3 = card('Passenger seat', '', '<p class="pg__quiet">' + esc(ps ? 'When ' + ps.name + '’s phone is on the home Wi-Fi, their seat warms with yours. Otherwise only your seat does. The back seats stay off.' : 'Only your seat warms. Add someone’s phone and their seat warms too, but only when that phone is on the home Wi-Fi. The back seats stay off.') + '</p>'
+      + '<form class="set__form" data-act-form="cpass">' + input('cpname', 'Name', fv('cpname', ps ? ps.name : ''), 'maxlength="30"') + input('cpmac', 'Phone’s Wi-Fi address', fv('cpmac', ps ? ps.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
+      + (ps ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'Remove ' + ps.name, 'data-act="cpassoff"', 'trash') + '</div>' : ''));
     var c2 = card('Account', '', ready(true, [c.year, c.name, c.model].filter(Boolean).join(' '), 'Signed in to Bluelink as ' + (CAR.email || 'you') + '. The sign-in stays on this laptop.')
       + '<div class="hi-card__foot">' + btn(armed('cforget') ? 'danger hi-btn--block' : 'quiet hi-btn--block', armed('cforget') ? 'Tap again to remove the car' : 'Remove the car', 'data-act="cforget"', 'trash') + '</div>');
-    return cols('1fr 1fr', c1 + c2);
+    return cols('1fr 1fr', c1 + '<div class="set__col">' + c3 + c2 + '</div>');
   }
   function setVoice(){
     var look = S.settings.look, wake = S.settings.wake || 'oye';
@@ -812,7 +819,7 @@
     return MODE === 'display' && m > 0 && !ui.page && !ui.sheet && ui.screen === 'today' && !tmRinging() && Date.now() - ui.idleAt > m * 60e3;
   }
   function dDayClock(){
-    var c = clockText(), rows = agenda().filter(function(r){ return !r.done && r.time && H.mins(r.time) >= V.nowM; }), nx = rows[0], w = WX && WX.ok ? WX : null, s = w ? sky(w.code, w.day) : null, on = lit();
+    var c = clockText(), rows = agenda().filter(function(r){ return !r.done && r.time && H.mins(r.time) >= V.nowM; }), nx = rows[0], w = WX && WX.ok ? WX : null, s = w ? sky(w.code, w.day) : null, on = litLights();
     return '<div class="dayclock"><div class="dayclock__top"><p class="hi-caption">' + esc(dayCaption()) + '</p>' + tmPill() + '</div>'
       + '<p class="dayclock__time">' + c[0] + '<span>' + c[1] + '</span></p>'
       + '<div class="dayclock__row">' + (nx ? reading('Next', timeHtml(nx.time).replace('<small>', '<span class="hi-reading__unit">').replace('</small>', '</span>'), nx.title, true) : reading('Next', 'Nothing', 'No more plans today', true))
@@ -910,7 +917,7 @@
         + setting('Front defrost', '', swHtml(v('defrost'), 'Front defrost', 'data-act="f" data-k="c_defrost" data-v="' + !v('defrost') + '"'))
         + setting('Rear window', '', swHtml(v('rear'), 'Rear window', 'data-act="f" data-k="c_rear" data-v="' + !v('rear') + '"'))
         + (p.wheel ? setting('Heated wheel', '', swHtml(v('wheel'), 'Heated wheel', 'data-act="f" data-k="c_wheel" data-v="' + !v('wheel') + '"')) : '') + '</div>'
-        + (p.seats || p.vented ? '<div class="hi-field"><span class="hi-field__label">Seats</span>' + chipsHtml('c_seats', [['off', 'Off']].concat(p.seats ? [['low', 'Warm'], ['high', 'Hot']] : []).concat(p.vented ? [['medium cool', 'Cool']] : []), v('seats') || 'off', 'Seats') + '</div>' : ''),
+        + (p.seats || p.vented ? '<div class="hi-field"><span class="hi-field__label">' + (CAR.passenger ? 'Front seats (' + esc(CAR.passenger.name) + '’s only when their phone is home)' : 'Your seat') + '</span>' + chipsHtml('c_seats', [['off', 'Off']].concat(p.seats ? [['low', 'Warm'], ['high', 'Hot']] : []).concat(p.vented ? [['medium cool', 'Cool']] : []), v('seats') || 'off', 'Seats') + '</div>' : ''),
         btn('secondary', 'Cancel', 'data-close') + btn('primary', 'Start car', 'data-act="cstart"', 'car-profile'));
     }
     if (sh === 'lightc'){
@@ -1046,6 +1053,7 @@
       busy('car', function(){ return post('api/car/start', b).then(refreshCar); });
     },
     cpref: function(t, d){ var p = CAR && CAR.prefs || {}, b = {}; b[d.k] = !p[d.k]; post('api/car/prefs', b).then(refreshCar, oops); },
+    cpassoff: function(){ ui.f.cpname = undefined; ui.f.cpmac = undefined; post('api/car/passenger', { mac: '' }).then(refreshCar, oops); },
     cforget: function(){ if (!armed('cforget')) return arm('cforget'); ui.arm = ''; post('api/car/forget', {}).then(refreshCar, oops); },
     // lights
     stog: function(t, d){ post('api/lights/schedule-toggle', { id: d.v }).then(loadLights, oops); },
@@ -1110,6 +1118,11 @@
     ui.carArm = 0;
     return busy('car', function(){ return api('api/car/start', { from: MODE === 'phone' ? 'phone' : 'big screen' }).then(function(j){ toast(j.msg); loadCar(); }); });
   }
+  // A finger on the screen hides the mouse arrow; moving a real mouse or trackpad brings it back.
+  // (A tap also sends made-up mouse moves just after it, so those don't count.)
+  var touchedAt = 0;
+  document.addEventListener('pointerdown', function(e){ if (e.pointerType === 'touch' || e.pointerType === 'pen'){ touchedAt = Date.now(); document.documentElement.classList.add('is-touch'); } }, true);
+  document.addEventListener('pointermove', function(e){ if (e.pointerType === 'mouse' && Date.now() - touchedAt > 1000) document.documentElement.classList.remove('is-touch'); }, true);
   document.addEventListener('pointerdown', function(e){
     if (e.target.closest('[data-key]')) e.preventDefault();   // keep the typing box focused while a key is pressed
     var wasIdle = idleNow(); ui.idleAt = Date.now(); if (wasIdle){ e.preventDefault(); ui.swallow = Date.now(); render(); }
@@ -1117,7 +1130,7 @@
   document.addEventListener('click', function(e){
     if (Date.now() - (ui.swallow || 0) < 800) { ui.swallow = 0; return; }   // the touch that woke the screen from the big clock
     var k = e.target.closest('[data-key]'); if (k){ oskKey(k.dataset.key); return; }
-    var t = e.target.closest('[data-act],[data-page],[data-back],[data-go],[data-sheet],[data-close],[data-todo],[data-inbox],[data-bulb],[data-tv],[data-tvkey],[data-ps5],[data-scene],[data-car],[data-private],[data-company],[data-talk],[data-look],[data-awayauto],[data-find],[data-app],[data-wake],.hi-seg__item');
+    var t = e.target.closest('[data-act],[data-page],[data-back],[data-go],[data-sheet],[data-close],[data-todo],[data-inbox],[data-light],[data-tv],[data-tvkey],[data-ps5],[data-scene],[data-car],[data-private],[data-company],[data-talk],[data-look],[data-awayauto],[data-find],[data-app],[data-wake],.hi-seg__item');
     if (!t){ if (MODE === 'display' && sleeping()) { ui.peek = Date.now() + 60e3; render(); } return; }
     if (t.disabled) return;
     var d = t.dataset;
@@ -1130,7 +1143,7 @@
     if (d.wake != null){ ui.peek = Date.now() + 10 * 60e3; ui.goodnight = 0; store.set('goodnight', '0'); return render(); }
     if (d.todo){ t.classList.toggle('is-done'); return op('todo.toggle', { list: d.list, id: d.todo }); }
     if (d.inbox){ t.classList.add('is-done'); return op('inbox.done', { id: d.inbox }); }
-    if (d.bulb){ var b = bulbs().filter(function(x){ return x.mac === d.bulb; })[0], on = !(b && b.now && b.now.on); I.setTile(t, on); return busy('b' + d.bulb, function(){ return lightsSet('mac:' + d.bulb, { on: on }); }); }
+    if (d.light){ var g = lights().filter(function(x){ return x.key === d.light; })[0], on = !(g && g.on); I.setTile(t, on); return busy('b' + d.light, function(){ return lightsSet(d.light, { on: on }); }); }
     if (d.tv){ if (t.classList.contains('hi-switch')) I.setSwitch(t, d.tv === 'on'); return busy('tv', function(){ return api('api/tv', { act: d.tv }).then(function(j){ toast(j.msg); setTimeout(loadDevices, 1500); }); }); }
     if (d.tvkey) return busy('tvk', function(){ return api('api/tv', { act: d.tvkey }).then(function(j){ toast(j.msg); }); });
     if (d.ps5) return busy('ps5', function(){ return api('api/ps5', { act: d.ps5 }).then(function(j){ toast(j.msg); setTimeout(loadDevices, 3000); }); });
@@ -1160,7 +1173,7 @@
   });
   document.addEventListener('change', function(e){
     var s = e.target.closest('.hi-slider');
-    if (s){ ui.dragging = false; busy('dim', function(){ return lightsSet('mac:' + s.dataset.level, { on: true, dimming: +e.target.value }); }); return; }
+    if (s){ ui.dragging = false; busy('dim', function(){ return lightsSet(s.dataset.level, { on: true, dimming: +e.target.value }); }); return; }
     var k = e.target.dataset && e.target.dataset.setting;
     if (k){ var v = e.target.value; if (k === 'rate') v = v === '' ? 0 : v; if ((k === 'nightFrom' || k === 'nightTo') && !v) return; if (String(S.settings[k]) !== String(v)) setSetting(k, v); }
   });
@@ -1176,6 +1189,7 @@
     }
     if (f.dataset.actForm === 'city'){ var c = String(fv('city', '')).trim(); if (!c) return; return post('api/city', { city: c }).then(function(j){ if (j && j.state) take(j); WX = null; loadWeather(); }, oops); }
     if (f.dataset.actForm === 'ibadd'){ var it = String(fv('ibt', '')).trim(); if (!it) return; ui.f.ibt = ''; return op('inbox.add', { t: it, kind: 'todo', from: '' }); }
+    if (f.dataset.actForm === 'cpass') return post('api/car/passenger', { name: fv('cpname', CAR && CAR.passenger ? CAR.passenger.name : ''), mac: fv('cpmac', CAR && CAR.passenger ? CAR.passenger.mac : '') }).then(function(j){ ui.f.cpname = undefined; ui.f.cpmac = undefined; if (j && j.msg) toast(j.msg); refreshCar(); }, oops);
     if (f.dataset.actForm === 'mac') return post('api/away/settings', { mac: fv('mac', ''), phone: 'your phone' }).then(function(){ ui.f.mac = ''; loadDevices(); }, oops);
     if (f.dataset.form === 'todo'){
       var tt = String(fv('t', '')).trim(); if (!tt) return;

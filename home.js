@@ -555,6 +555,29 @@
     return s;
   }
 
-  return { KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
+  // Lights as they show on the screen: bulbs that share a room are one light
+  // named after the room; a bulb alone in its room (or with none) stays itself.
+  // Each: { key: 'room:Bedroom' | 'mac:…', name, n, nOn, on, gone, dimming }
+  function lightGroups(bulbs) {
+    const by = new Map();
+    for (const b of bulbs || []) {
+      const r = String(b.room || '').trim(), k = r ? 'room:' + r.toLowerCase() : 'mac:' + b.mac;
+      if (!by.has(k)) by.set(k, { room: r, list: [] });
+      by.get(k).list.push(b);
+    }
+    const out = [];
+    for (const g of by.values()) {
+      const sets = g.room && g.list.length > 1 ? [g.list] : g.list.map(b => [b]);
+      for (const list of sets) {
+        const live = list.filter(b => !b.gone), lit = live.filter(b => b.now && b.now.on);
+        out.push({ key: list.length > 1 ? 'room:' + g.room : 'mac:' + list[0].mac, name: list.length > 1 ? g.room : list[0].name,
+          n: list.length, nOn: lit.length, on: lit.length > 0, gone: live.length === 0,
+          dimming: lit.reduce((m, b) => Math.max(m, b.now.dimming || 0), 0) || null });
+      }
+    }
+    return out;
+  }
+
+  return { lightGroups, KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
     shiftMins, shiftsOn, week, months, nextShift, KEEP_DAYS, normalize, dayView, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
 });
