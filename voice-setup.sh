@@ -38,4 +38,15 @@ with tarfile.open(sys.argv[2], 'w:gz') as t:
 PY
   mv "$TMP/model.tar.gz" "$DIR/model.tar.gz"
 fi
+# The always-on listener (voice-listener.py) runs outside the browser, so it has its own Python with Vosk in it.
+if [ ! -x "$DIR/venv/bin/python" ] || ! "$DIR/venv/bin/python" -c "import vosk" 2>/dev/null; then
+  echo "Getting the always-on listener (Vosk for Python)…"
+  rm -rf "$DIR/venv"
+  if python3 -m venv "$DIR/venv" 2>/dev/null; then
+    "$DIR/venv/bin/pip" install --quiet --disable-pip-version-check "vosk==0.3.45" || { rm -rf "$DIR/venv"; echo "Couldn’t get Vosk for Python. The screen still listens while Home it is open."; }
+  else
+    echo "Python can’t make its own space here (sudo apt install python3-venv fixes that). The screen still listens while Home it is open."
+  fi
+fi
+command -v arecord >/dev/null || echo "arecord is missing (sudo apt install alsa-utils). The always-on listener needs it."
 echo "Voice commands are ready."

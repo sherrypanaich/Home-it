@@ -169,6 +169,21 @@ test('the laptop-only door stays shut to everyone else', async () => {
   assert.equal(r.status, 404);
 });
 
+test('the always-on listener talks to the app only with the laptop secret, and only after the wake word', async () => {
+  const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
+  const heard = (text, token = lk.token) => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(async r => ({ status: r.status, json: await r.json() }));
+  assert.equal((await heard('oye lights off', 'x'.repeat(lk.token.length))).status, 404);
+  assert.equal((await call('/api/local/voice/words')).status, 404);   // a signed-in browser isn't the listener
+  const w = await fetch(BASE + '/api/local/voice/words', { headers: { 'X-Local-Token': lk.token } }).then(r => r.json());
+  assert.equal(w.on, true); assert.equal(w.wake, 'oye'); assert.ok(w.words.includes('oye') && w.words.includes('timer'));
+  assert.equal((await heard('set a timer for five minutes')).json.ignored, true);   // no wake word: nothing happens
+  const wake = await heard('oye'); assert.equal(wake.json.listening, true);
+  const r = await heard('set a timer for five minutes');   // said within a few seconds of the wake word
+  assert.equal(r.status, 200); assert.ok(!r.json.ignored); assert.ok(r.json.do.timer, JSON.stringify(r.json));
+  assert.equal((await heard('set a timer for five minutes')).json.ignored, true);   // the window closes after one sentence
+  assert.equal((await call('/api/voice/words')).json.listener, true);
+});
+
 // ---------- the AI assistant connector (mcp.js) ----------
 let key = '';
 const mcpCall = async (method, params, k = key) => {

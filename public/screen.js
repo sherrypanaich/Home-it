@@ -1212,6 +1212,7 @@
       first();
       try {
         var es = new EventSource('api/events');
+        es.addEventListener('voice', function(e){ try { if (window.Voice && Voice.remote) Voice.remote(JSON.parse(e.data)); } catch(x){} });
         es.addEventListener('changed', function(){ loadState().catch(function(){}); loadMoney(); loadCar(); loadLights(); loadDevices(); });
         es.onopen = function(){ if (ui.offline){ ui.offline = false; ui.wasOffline = Date.now(); render(); setTimeout(render, 4100); } };
         es.onerror = function(){ if (!ui.offline){ ui.offline = true; render(); } };

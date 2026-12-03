@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.2.0';
+const VERSION = '2.3.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -196,6 +196,8 @@ function endSessions(uid, { keep = null, assistants = false } = {}) {
   if (assistants) mcp.revoke(uid);
   return n;
 }
+function tell(uid, event, data) { for (const [res, id] of listeners) if (id === uid) res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'); }
+function screensOf(uid) { let n = 0; for (const id of listeners.values()) if (id === uid) n++; return n; }
 function changed(uid) { for (const [res, id] of listeners) if (id === uid) res.write('event: changed\ndata: {}\n\n'); }
 
 // ---------- sending things ----------
@@ -385,6 +387,36 @@ async function runVoice(uid, words) {
   return { say: 'Sorry, I didn’t get that. Say “Oye, help” for ideas.', missed: true };
 }
 
+// ---------- the always-on listener: hears every sentence, acts only after the wake word ----------
+// It works with the screen dark or the page closed; open screens show what it heard and say the answer.
+let listenerSeen = 0;
+const listenerAlive = () => Date.now() - listenerSeen < 90e3;
+const heardWait = new Map();   // uid -> { woke: until, confirm: until }
+function ownerUid() { const e = Object.entries(users.users); const o = e.find(([, u]) => u.owner) || e[0]; return o ? o[0] : null; }
+async function listenerHeard(uid, text) {
+  const set = stateOf(uid).settings, w = heardWait.get(uid) || {}, now = Date.now();
+  heardWait.set(uid, w);
+  if (!text || set.voice === 'off') return { ok: true, ignored: true };
+  if (w.confirm > now) {   // "Start the car?" waits for a yes, no wake word needed
+    const k = CMD.parse(CMD.wake(text, set.wake).rest, voiceCtx(uid)).kind;
+    if (k === 'yes' || k === 'no' || k === 'cancel') {
+      w.confirm = 0;
+      const r = { heard: CMD.norm(text), say: 'Okay', do: k === 'yes' ? { car: 'go' } : {} };
+      if (k === 'yes' && !screensOf(uid)) r.say = 'Open Home it on a screen to start the car';
+      tell(uid, 'voice', r); return { ok: true, ...r, screens: screensOf(uid) };
+    }
+  }
+  const wk = CMD.wake(text, set.wake);
+  if (!wk.woke && !(w.woke > now)) return { ok: true, ignored: true };
+  if (wk.woke && !wk.rest) { w.woke = now + 7000; tell(uid, 'voice', { listening: true }); return { ok: true, listening: true, screens: screensOf(uid) }; }
+  w.woke = 0;
+  const words = wk.woke ? wk.rest : CMD.norm(text), r = await runVoice(uid, words), out = { heard: words, say: r.say || '', do: r.do || {} };
+  if (out.do.car === 'confirm') { w.confirm = now + 12000; out.do = {}; }
+  if (out.do.car && out.do.car !== 'confirm' && !screensOf(uid)) out.say = 'Open Home it on a screen for the car';
+  tell(uid, 'voice', out);
+  return { ok: true, ...out, screens: screensOf(uid) };
+}
+
 // ---------- a calendar link (Apple, Google, Outlook): read every 15 minutes, the next 60 days kept ----------
 const ICS = require('./ics');
 const calCache = new Map();   // uid -> { url, at, rows, state: 'ok' | 'wait' | 'fail', busy }
@@ -465,6 +497,16 @@ async function handle(req, res) {
     const direct = isLocal(req.socket.remoteAddress) && !req.headers['x-forwarded-for'] && !req.headers['x-forwarded-host'];
     if (req.method !== 'POST' || !direct || !want.length || tok.length !== want.length || !crypto.timingSafeEqual(tok, want)) return send(res, 404, { error: 'not found' });
     return send(res, 200, localCommand(await readBody(req)));
+  }
+  // The always-on listener (voice-listener.py) runs beside the app on this computer and passes on what it heard.
+  if (req.url === '/api/local/voice' || req.url === '/api/local/voice/words') {
+    const tok = Buffer.from(String(req.headers['x-local-token'] || '')), want = Buffer.from(localToken || '');
+    if (!isDirect(req) || !want.length || tok.length !== want.length || !crypto.timingSafeEqual(tok, want)) return send(res, 404, { error: 'not found' });
+    const uid = ownerUid(); if (!uid) return send(res, 409, { error: 'No one has signed up yet.' });
+    listenerSeen = Date.now();
+    if (req.url === '/api/local/voice/words') { const set = stateOf(uid).settings; return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), wake: set.wake || 'oye', on: set.voice !== 'off', screens: screensOf(uid) }); }
+    if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+    return send(res, 200, await listenerHeard(uid, H.text((await readBody(req)).text, 200)));
   }
   const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;
   if (fromElsewhere(req, p)) return send(res, 403, { error: 'That came from another website, so it was stopped. Open Home it itself and try again.' });
@@ -547,7 +589,11 @@ async function handle(req, res) {
     const r = await runVoice(uid, heard);
     return send(res, 200, { ok: true, heard: CMD.norm(heard), ...r });
   }
-  if (p === '/api/voice/words' && m === 'GET') return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), ready: fs.existsSync(path.join(DATA_DIR, 'voice', 'model.tar.gz')) && fs.existsSync(path.join(DATA_DIR, 'voice', 'vosk.js')) });
+  if (p === '/api/voice/wake' && m === 'POST') {   // the mic button while the laptop listener has the mic: take the next sentence
+    if (!listenerAlive()) return send(res, 409, { error: 'The laptop isn’t listening right now.' });
+    const w = heardWait.get(uid) || {}; w.woke = Date.now() + 7000; heardWait.set(uid, w); tell(uid, 'voice', { listening: true }); return send(res, 200, { ok: true });
+  }
+  if (p === '/api/voice/words' && m === 'GET') return send(res, 200, { words: CMD.vocab(voiceCtx(uid)), listener: listenerAlive(), ready: fs.existsSync(path.join(DATA_DIR, 'voice', 'model.tar.gz')) && fs.existsSync(path.join(DATA_DIR, 'voice', 'vosk.js')) });
   if ((p === '/voice/vosk.js' || p === '/voice/model.tar.gz') && m === 'GET') {
     const f = path.join(DATA_DIR, 'voice', path.basename(p));
     if (!fs.existsSync(f)) return send(res, 404, { error: 'Voice isn’t set up yet. Run: bash voice-setup.sh' });

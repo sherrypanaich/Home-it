@@ -84,6 +84,7 @@
   function startVosk(){
     if (starting || mode === 'vosk') return Promise.resolve(); starting = true;
     return o.api('api/voice/words').then(function(w){
+      if (w.listener){ mode = 'listener'; starting = false; lastErr = ''; paint(); return; }   // the laptop's always-on listener has the mic
       if (!w.ready) throw new Error('Voice isn’t set up on this laptop yet (it downloads once with voice-setup.sh).');
       return (window.Vosk ? Promise.resolve() : loadScript('voice/vosk.js')).then(function(){ return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); })
         .then(function(s){ stream = s; return window.Vosk.createModel(new URL('voice/model.tar.gz', location.href).href); })
@@ -119,12 +120,13 @@
   }
 
   var buttons = [];
-  function paint(){ buttons.forEach(function(b){ b.classList.toggle('live', mode === 'vosk' || srOn); b.setAttribute('aria-label', mode === 'vosk' ? 'Voice is listening for “' + wakeName() + '”. Tap to talk now' : 'Talk to Home it'); b.title = lastErr || ''; }); }
+  function paint(){ buttons.forEach(function(b){ b.classList.toggle('live', mode === 'vosk' || mode === 'listener' || srOn); b.setAttribute('aria-label', mode === 'vosk' || mode === 'listener' ? 'Voice is listening for “' + wakeName() + '”. Tap to talk now' : 'Talk to Home it'); b.title = lastErr || ''; }); }
   function wakeName(){ var w = o.settings().wake || 'oye'; return w.charAt(0).toUpperCase() + w.slice(1); }
   function mic(btn){
     buttons.push(btn); btn.classList.add('vmic'); if (!btn.innerHTML.trim()) btn.innerHTML = MIC;
     btn.addEventListener('click', function(){
       if (mode === 'vosk'){ waitingUntil = Date.now() + 7000; chime(); bubble('', 'Listening…', true); return; }   // already listening: skip the wake word
+      if (mode === 'listener'){ o.api('api/voice/wake', {}).catch(function(){ listenOnce(); }); return; }   // the laptop listener takes the next sentence
       if (mode === 'off' && !o.phone && !o.demo && o.settings().voice !== 'off') { startVosk().then(function(){ waitingUntil = Date.now() + 7000; chime(); bubble('', 'Listening…', true); }, function(){ listenOnce(); }); return; }
       listenOnce();
     });
@@ -136,9 +138,19 @@
     var want = o.settings().voice !== 'off' && (!o.kiosk || o.kiosk());   // only the bedroom screen listens all the time
     if (want && mode === 'off' && !starting && !lastErr) startVosk().catch(function(){});
     if (!want && mode === 'vosk') stopVosk();
+    if (!want && mode === 'listener'){ mode = 'off'; paint(); }
+  }
+  // What the laptop's always-on listener heard, sent to every open screen. Only the big screen talks back.
+  function remote(d){
+    if (!o || !d) return;
+    if (d.listening){ chime(); bubble('', 'Listening…', true); return; }
+    var r = d.do || {};
+    if (d.say){ bubble(d.heard ? '“' + d.heard + '”' : '', d.say); if (!o.phone) speak(d.say); } else if (r.page) hide();
+    if (!o.phone || !r.car) o.run(r, d);   // the car is started from the big screen only
   }
 
   window.Voice = { init: function(opts){ o = opts; }, mic: mic, sync: sync, heard: heard, speak: speak, say: function(top, main){ bubble(top, main); speak(main); },
-    status: function(){ return mode === 'vosk' ? 'Listening for “' + wakeName() + '”' : lastErr || (o && o.phone ? 'Tap the mic to talk' : 'Off'); },
+    remote: remote,
+    status: function(){ return mode === 'listener' ? 'Always listening for “' + wakeName() + '”, even with the screen dark' : mode === 'vosk' ? 'Listening for “' + wakeName() + '”' : lastErr || (o && o.phone ? 'Tap the mic to talk' : 'Off'); },
     retry: function(){ lastErr = ''; sync(); }, type: function(){ typeBox('Type what you would say'); } };
 })();

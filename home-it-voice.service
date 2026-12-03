@@ -1,0 +1,15 @@
+[Unit]
+Description=Home it voice: always listening for the wake word, offline
+After=home-it.service sound.target
+Wants=home-it.service
+
+[Service]
+# Expects the app in ~/home-it, like home-it.service. voice-setup.sh makes data/voice/venv.
+WorkingDirectory=%h/home-it
+ExecStart=%h/home-it/data/voice/venv/bin/python %h/home-it/voice-listener.py
+Restart=always
+RestartSec=10
+Nice=5
+
+[Install]
+WantedBy=default.target

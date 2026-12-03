@@ -1,5 +1,14 @@
 # What's new in Home it
 
+## v2.3.0 (not released yet)
+
+### New
+- **Always listening, even with the screen dark.** A small helper now runs on the laptop all the time, so "Jarvis, lights off" (or Oye) works when the display is asleep, the sleep clock is up, or Home it isn't open at all. It starts with the laptop and comes back by itself if it stops.
+  - Everything stays on the laptop: speech is recognised offline, only for the words Home it knows, and nothing you say is recorded or sent anywhere.
+  - Say the wake word alone and it chimes, then listens for the next few seconds.
+  - When a screen is open, the answer shows and is spoken there as before. With no screen open, the laptop answers out loud.
+  - The mic button on the screen still works, and turning Voice off in Settings stops the helper listening too.
+
 ## v2.2.0 (not released yet)
 
 ### New
