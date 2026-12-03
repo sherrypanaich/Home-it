@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v1.4.0 (not released yet)
+## v1.4.0 · December 3, 2026
 
 ### Your apps, linked
 - One command for all three apps: `all-apps/apps start`, `stop`, `status`, `update`, `logs`. It finds each app by itself, in Docker, as a service or in a folder. `all-apps/compose.yaml` builds and runs all three in Docker on a fresh computer.
@@ -9,9 +9,9 @@
 - "Your apps" button (four squares) next to Settings on the big screen, and Apps on the phone. Split it and Budget it get the same button.
 - New settings SPLIT_IT_URL and BUDGET_IT_URL in home-it.env say where the other apps are. What you type in Settings, under Links to your other apps, still wins.
 
-## v1.2.0 (not released yet)
+### Also in this update: swipe pages, News and car start (planned as v1.2.0, never released on its own)
 
-### Simpler Home and a full polish pass
+#### Simpler Home and a full polish pass
 - Home is now only today and right now: the Today card, the weather with what to wear, one big "Hold to start" car button set for the weather, and Goodnight.
 - Lists have their own page: Later and Shopping side by side, each with its own add box on top, big rows you tap to tick, finished ones sink to the bottom, and a "Clear done" button. Week, Weather, Money, Car and News keep theirs.
 - Make your own lists: "+ New list" on the Lists page, up to eight, each with its own add box. A to-do can be moved to any of them, and the assistant connector can read and add to them by name.
@@ -31,13 +31,13 @@
 - Dark look is softer on the eyes; the night screen keeps a faint clock; page changes are quicker.
 - Messages no longer cover the page tabs.
 
-### New (latest pass)
+#### New (latest pass)
 - Timer in the top bar: pick 5 to 45 minutes, it counts down there and chimes when done.
 - Weather page says what to wear ("Coat weather. Bring an umbrella.") and shows each day's low and high as a bar.
 - Money page shows budgets as bars: green, yellow when nearly used, red when over.
 - Each page has its own colour on its title and tab.
 
-### Improved (latest pass)
+#### Improved (latest pass)
 - Today page: the add box sits at the top of the to-do list, plans and tomorrow share one panel, weather has its own.
 - Home: a "+ To-do" button jumps straight to typing a to-do.
 - Car page: start on the left, everything else on the right, and a one-tap "Lock it" when the car is unlocked.
@@ -45,7 +45,7 @@
 
 The big screen is now a set of full pages you swipe between, and it can start your car with the heat set for the weather.
 
-### New
+#### New
 - **Swipe between pages.** Home, Today, Week, Weather, Money and News sit side by side. Swipe left or right, or tap a name at the bottom. Tapping a card on Home jumps to its page.
 - **News.** Headlines from a news feed, newest first. Tap one to read its summary. It starts with CBC top stories; paste another feed's link in Settings, under Apps.
 - **Week page.** Hours and pay by month next to what's coming up.
@@ -59,11 +59,11 @@ The big screen is now a set of full pages you swipe between, and it can start yo
 - **"Start the car?"** On a cold or hot day, a few minutes before you need to leave for a shift, the screen chimes and asks. It never starts the car by itself.
 - **Safe by design.** Press and hold to start, at most 3 starts an hour, Stop while it runs, a list of the last starts, and a wrong PIN stops at once so Bluelink doesn't lock it. Your Bluelink sign-in stays on the laptop.
 
-### Improved
+#### Improved
 - **Full pages instead of pop-ups.** Settings, shifts, events and a to-do's page now fill the screen, with Back in the corner.
 - The screen goes back to Home by itself when it has been left alone.
 
-### Fixed
+#### Fixed
 - The update and screen scripts are marked as runnable in the repository, so the first update no longer stops with "This copy has changes of its own".
 
 ## v1.1.0
