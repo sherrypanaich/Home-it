@@ -1,5 +1,12 @@
 # What's new in Home it
 
+## v2.6.0 · not released yet
+
+**The laptop screen dims when nobody's using it.**
+
+### New
+- **A dimmer screen on the idle and night clocks.** When the big idle clock comes up, the laptop's own screen brightness goes down to 40% of your usual brightness. On the night clock it goes down to a soft glow. A tap brings it straight back to your usual brightness, exactly where you had it. Turn it off in Settings, Night and this screen, "Dim the screen". It changes the real screen brightness, not just darker colours, so it saves power too and is easier on the eyes at night. Only the laptop's own screen does this: phones are never dimmed.
+
 ## v2.5.0 · December 3, 2026
 
 **Voice understands far more, and what's waiting in Split it and Budget it shows on your Inbox.** Jar hears you right more often and ignores the TV, and one Inbox now shows what needs you in all three apps.

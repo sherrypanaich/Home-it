@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.5.0';
+const VERSION = '2.6.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -374,6 +374,7 @@ async function isDark(uid) {
   return H.dayView(s, new Date(), w && w.ok ? { rise: m(w.sunrise), set: m(w.sunset) } : null).dark;
 }
 const devices = require('./devices')({ DATA_DIR, readBody, send, changed, lights, isDark });
+const backlight = require('./backlight')({ DATA_DIR });   // the laptop screen's own brightness
 // ---------- music (spotify.js) and alarms, reminders, voice timers (alarms.js) ----------
 const spotify = require('./spotify')({ DATA_DIR, readBody, send, changed, openTvApp: () => { const uid = ownerUid(); return uid && devices.has(uid) ? devices.tvDo(uid, 'app', 'spotify') : Promise.reject(new Error('no TV')); } });
 // Say something out loud through the laptop's speakers (when no screen is open to do it). Piper (home-it-piper, the
@@ -1084,6 +1085,12 @@ async function handle(req, res) {
     if (!heard) return send(res, 400, { error: 'I didn’t hear anything.' });
     const r = await runVoice(uid, heard, undefined, { laptop: true });
     return send(res, 200, { ok: true, heard: CMD.norm(heard), ...r });
+  }
+  // The laptop's own screen dims its backlight on the idle clock and the night clock, and comes back on a tap
+  if (p === '/api/screen/backlight' && m === 'POST') {
+    if (!isDirect(req)) return send(res, 403, { error: 'Only the Home it laptop’s own screen can change its brightness.' });
+    const b = await readBody(req), level = ['full', 'idle', 'sleep'].includes(b.level) ? b.level : 'full';
+    return send(res, 200, await backlight.set(stateOf(uid).settings.dimScreen === 'off' ? 'full' : level));
   }
   if (p === '/api/voice/say' && m === 'POST') {   // the laptop screen asks for its answer in Piper's voice
     const b = await readBody(req), text = H.text(b.text, 300);

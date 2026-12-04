@@ -763,6 +763,7 @@
       + setting('Wakes at', 'Back to Today', '<input class="hi-field__input hi-field__input--time pg__time" type="time" data-setting="nightTo" value="' + esc(S.settings.nightTo) + '" aria-label="Wakes at">')
       + setting('Big clock when idle', idle ? 'After ' + idle + ' minutes without a touch' : 'Off', swHtml(idle > 0, 'Big clock when idle', 'data-act="idle"'))
       + (idle ? setting('Show it after', '', stepperHtml('idle', idle, 'min', 1, 60, idle < 5 ? 1 : 5, 'Show the big clock after', 'idlestep')) : '')
+      + (DEMO || (ME && ME.laptop) ? setting('Dim the screen', 'Lower brightness on the idle clock and at night. A tap brings it back', swHtml(S.settings.dimScreen !== 'off', 'Dim the screen', 'data-dimscreen')) : '')
       + setting('This is the bedroom laptop', 'Stays signed in and goes dark at night', swHtml(ME.kiosk, 'This is the bedroom laptop', 'data-act="kiosk"'))
       + (MODE === 'display' ? setting('Keyboard on the screen', 'Keys to tap when you touch a typing box', swHtml(ui.osk, 'Keyboard on the screen', 'data-act="osk"')) : ''), '', 'sn');
     return cols('1fr 1fr', c1 + c2);
@@ -1065,6 +1066,8 @@
     if (ui.page && !PAGEFN[ui.page]) ui.page = null;
     var asleep = sleeping(), idle = !asleep && idleNow();
     if (asleep) ui.sheet = null;   // a sheet nobody touched for a while closes when the night clock comes up
+    // the laptop's own screen: its backlight goes down on the idle and night clocks and back up on a tap
+    if (MODE === 'display' && ME && ME.laptop && !DEMO){ var lit = S.settings.dimScreen === 'off' ? 'full' : asleep ? 'sleep' : idle ? 'idle' : 'full'; if (lit !== ui.lit){ ui.lit = lit; api('api/screen/backlight', { level: lit }).catch(function(){}); } }
     root.setAttribute('data-theme', asleep ? 'sleep' : themeFor());
     // remember focus, caret and scroll positions, so a redraw never takes away what the person is doing
     var a = document.activeElement, fk = a && a.dataset && a.tagName === 'INPUT' ? (a.dataset.f ? '[data-f="' + a.dataset.f + '"]' : a.dataset.setting ? '[data-setting="' + a.dataset.setting + '"]' : a.name ? '[name="' + a.name + '"]' : null) : null, sel = null;
@@ -1259,7 +1262,7 @@
   document.addEventListener('click', function(e){
     if (Date.now() - (ui.swallow || 0) < 800) { ui.swallow = 0; return; }   // the touch that woke the screen from the big clock
     var k = e.target.closest('[data-key]'); if (k){ oskKey(k.dataset.key); return; }
-    var t = e.target.closest('[data-act],[data-page],[data-back],[data-go],[data-sheet],[data-close],[data-todo],[data-inbox],[data-light],[data-tv],[data-tvkey],[data-ps5],[data-scene],[data-car],[data-private],[data-company],[data-talk],[data-tvduck],[data-onlyme],[data-look],[data-awayauto],[data-find],[data-app],[data-wake],.hi-seg__item');
+    var t = e.target.closest('[data-act],[data-page],[data-back],[data-go],[data-sheet],[data-close],[data-todo],[data-inbox],[data-light],[data-tv],[data-tvkey],[data-ps5],[data-scene],[data-car],[data-private],[data-company],[data-talk],[data-tvduck],[data-dimscreen],[data-onlyme],[data-look],[data-awayauto],[data-find],[data-app],[data-wake],.hi-seg__item');
     if (!t){ if (MODE === 'display' && sleeping()) { ui.peek = Date.now() + 60e3; render(); } return; }
     if (t.disabled) return;
     var d = t.dataset;
@@ -1281,6 +1284,7 @@
     if (d.private != null){ ui.priv = !ui.priv; store.set('private', ui.priv ? '1' : '0'); return render(); }
     if (d.company != null) return op('company.set', { on: !company() }).then(function(){ loadMoney(); });
     if (d.talk != null) return op('settings.set', { key: 'talk', value: S.settings.talk === 'off' ? 'on' : 'off' });
+    if (d.dimscreen != null) return op('settings.set', { key: 'dimScreen', value: S.settings.dimScreen === 'off' ? 'on' : 'off' });
     if (d.tvduck != null) return op('settings.set', { key: 'tvDuck', value: S.settings.tvDuck === 'off' ? 'on' : 'off' });
     if (d.onlyme != null) return op('settings.set', { key: 'onlyMe', value: S.settings.onlyMe === 'on' ? 'off' : 'on' });
     if (d.look) return op('settings.set', { key: 'look', value: d.look });
