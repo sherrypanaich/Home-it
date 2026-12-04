@@ -6,8 +6,10 @@
   else root.H = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const LISTS = ['today', 'later', 'shop'];
-  const LIST_NAMES = { today: 'Today', later: 'Later', shop: 'Shopping' };
+  // One to-do list (its key stays 'today' so older data, links and connectors keep working) and Shopping.
+  // 'later' was a second to-do list until v2.7.0: its items moved into the to-do list, and 'later' still means it.
+  const LISTS = ['today', 'shop'];
+  const LIST_NAMES = { today: 'To-do', shop: 'Shopping' };
   // every list this person has: the three built-in ones, then their own
   const listKeys = s => LISTS.concat((s.myLists || []).map(l => l.id));
   const listName = (s, k) => LIST_NAMES[k] || ((s.myLists || []).find(l => l.id === k) || {}).name || '';
@@ -18,7 +20,7 @@
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   const blank = () => ({
-    lists: { today: [], later: [], shop: [] },
+    lists: { today: [], shop: [] },
     myLists: [],    // lists the person made themselves: { id, name }; their items live in lists[id]
     inbox: [],      // things that need the person, mostly sent by their assistant: see the inbox section below
     shifts: [],     // one-off: { id, date, start, end, place }
@@ -362,7 +364,7 @@
   class Bad extends Error { constructor(m) { super(m); this.status = 400; } }
   const bad = m => { throw new Bad(m); };
   const text = (v, max = 80) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-  const listOf = (s, k) => listKeys(s).includes(k) ? s.lists[k] : bad('No such list.');
+  const listOf = (s, k) => { if (k === 'later') k = 'today'; return listKeys(s).includes(k) ? s.lists[k] : bad('No such list.'); };
   const need = (ok, m) => ok || bad(m);
   const shiftArgs = a => {
     need(okTime(a.start) && okTime(a.end), 'Pick a start and end time.');
@@ -408,7 +410,7 @@
       return 'Saved';
     },
     'todo.del'(s, a) { const l = listOf(s, a.list), i = l.findIndex(y => y.id === a.id); need(i >= 0, 'That one is gone.'); l.splice(i, 1); return 'Removed'; },
-    'todo.clear'(s, a) { const l = listOf(s, a.list), n = l.filter(x => x.d && !x.rep).length; s.lists[a.list] = l.filter(x => !x.d || x.rep); return n ? 'Cleared ' + n : 'Nothing to clear'; },
+    'todo.clear'(s, a) { const k = a.list === 'later' ? 'today' : a.list, l = listOf(s, k), n = l.filter(x => x.d && !x.rep).length; s.lists[k] = l.filter(x => !x.d || x.rep); return n ? 'Cleared ' + n : 'Nothing to clear'; },
     'list.add'(s, a) {
       const name = text(a.name, 24); need(name, 'Give the list a name.');
       need(s.myLists.length < 8, 'That is a lot of lists. Remove one first.');
@@ -567,7 +569,9 @@
     const b = blank();
     for (const k of Object.keys(b)) if (s[k] === undefined) s[k] = b[k];
     if (!Array.isArray(s.myLists)) s.myLists = [];
-    s.myLists = s.myLists.filter(l => l && typeof l.id === 'string' && /^l[\w-]+$/.test(l.id) && !LISTS.includes(l.id) && typeof l.name === 'string' && l.name);
+    s.myLists = s.myLists.filter(l => l && typeof l.id === 'string' && /^l[\w-]+$/.test(l.id) && !LISTS.includes(l.id) && l.id !== 'later' && typeof l.name === 'string' && l.name);
+    // Today and Later became one to-do list (v2.7.0): Later's items go to the end of it, nothing is lost
+    if (s.lists && Array.isArray(s.lists.later)) { s.lists.today = (Array.isArray(s.lists.today) ? s.lists.today : []).concat(s.lists.later); delete s.lists.later; }
     for (const k of listKeys(s)) if (!Array.isArray(s.lists[k])) s.lists[k] = [];
     delete s.picks; delete s.settings.newsUrl;   // the News page is gone (v1.6.0); the Inbox took its place
     s.inbox = (Array.isArray(s.inbox) ? s.inbox : []).filter(x => x && typeof x.id === 'string' && typeof x.t === 'string' && x.t && typeof x.at === 'number')
@@ -580,7 +584,7 @@
     const s = blank(), mon = weekStart(today), id = (p, i) => p + 'sample' + i;
     s.lists.today = [{ id: id('t', 1), t: 'Laundry', d: false }, { id: id('t', 2), t: 'Email the landlord', d: false, due: '12:00' },
       { id: id('t', 3), t: 'Pack lunch for work', d: false, rep: 'daily' }, { id: id('t', 4), t: 'Take out recycling', d: true, on: today }];
-    s.lists.later = [{ id: id('t', 5), t: 'Book oil change', d: false }, { id: id('t', 6), t: 'Return the hoodie', d: false }];
+    s.lists.today.push({ id: id('t', 5), t: 'Book oil change', d: false }, { id: id('t', 6), t: 'Return the hoodie', d: false });
     s.lists.shop = [{ id: id('t', 7), t: 'Rice', d: false }, { id: id('t', 8), t: 'Eggs', d: false }, { id: id('t', 9), t: 'Coffee', d: false }];
     [[0, '09:00', '17:00'], [1, '14:00', '22:00'], [3, '14:00', '22:00'], [4, '14:00', '22:00']].forEach(([d, a, b], i) =>
       s.shifts.push({ id: id('s', i), date: addDays(mon, d), start: a, end: b, place: 'Work' }));

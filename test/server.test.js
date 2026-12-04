@@ -239,7 +239,9 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'Start the car.', woke: true, grammar: 'jar start the car' }); assert.equal(r.say, 'Open Home it on a screen to start the car');
   r = await heard({ text: 'yes' }); assert.ok(r.ignored || !(r.do && r.do.car), JSON.stringify(r));
   const shut = new AbortController();   // a screen opens (it listens for events, as the bedroom display does)
-  await fetch(BASE + '/api/events', { headers: { Cookie: cookie }, signal: shut.signal });
+  const screen = await fetch(BASE + '/api/events', { headers: { Cookie: cookie }, signal: shut.signal });
+  // read it as a real screen does: Node closes a reply nobody is reading whenever it tidies its memory, and the screen was gone mid-test now and then
+  const open = screen.body.getReader(); (async () => { try { while (!(await open.read()).done); } catch {} })();
   r = await heard({ text: 'Start the car.', woke: true, grammar: 'jar start the car' }); assert.match(r.say, /Start the car\? Say yes/);
   assert.deepEqual(r.do, { car: 'confirm' });   // the screen shows the Start button; it isn't made ready yet
   r = await heard({ text: 'okay' }); assert.ok(r.ignored || !(r.do && r.do.car), JSON.stringify(r));   // "okay" isn't a yes for the car
@@ -247,7 +249,7 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'Start the car.', woke: true, grammar: 'jar start the car' });
   r = await heard({ text: 'no' }); assert.equal(r.say, 'Okay, the car stays off'); assert.ok(!r.do.car);
   r = await heard({ text: 'Don’t start the car.', woke: true, grammar: 'jar dont start the car' }); assert.doesNotMatch(r.say, /Start the car\?/); assert.ok(!r.do.car);
-  shut.abort();
+  shut.abort(); open.cancel().catch(() => {});
   for (let i = 0; i < 40 && (await heard({ hearing: true })).screens; i++) await new Promise(res => setTimeout(res, 50));   // the screen has closed
   // questions: "turn on alarm" asks what time, and the answer needs no wake word
   r = await heard({ text: 'Jar turn on alarm', woke: true }); assert.equal(r.say, 'What time should I set the alarm for?'); assert.equal(r.listen, true);
@@ -391,7 +393,7 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match(r.content[0].text, /at 3:30 PM/);
   assert.match((await tool('list_events')).content[0].text, /Dentist/);
   r = await tool('change_todo', { text: 'oat', list: 'shopping', new_text: 'Oat milk x2', move_to: 'later' });
-  assert.match(r.content[0].text, /“Oat milk” is now “Oat milk x2” in Later/);
+  assert.match(r.content[0].text, /“Oat milk” is now “Oat milk x2” in To-do/);
   r = await tool('change_todo', { text: 'x2', list: 'later', move_to: 'shopping' });
   assert.match(r.content[0].text, /in Shopping/);
   r = await tool('add_shift', { date: 'tomorrow', start: '12:00', end: '16:00' });

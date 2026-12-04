@@ -976,7 +976,7 @@
     var sh = ui.sheet;
     if (sh === 'todo'){
       var lists = H.listKeys(S).slice(0, 3);
-      return '<div class="hi-scrim" data-close></div><form class="hi-sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t" data-form="todo"><div><h2 class="hi-sheet__title" id="sh-t">New to-do</h2><p class="hi-sheet__note">It shows on Today until you tick it</p></div>'
+      return '<div class="hi-scrim" data-close></div><form class="hi-sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t" data-form="todo"><div><h2 class="hi-sheet__title" id="sh-t">New to-do</h2><p class="hi-sheet__note">It stays on your to-do list until you tick it</p></div>'
         + '<label class="hi-field"><span class="hi-field__label">What needs doing</span><input class="hi-field__input" name="t" data-f="t" value="' + esc(fv('t', '')) + '" autocomplete="off" maxlength="80" required></label>'
         + '<div class="hi-field"><span class="hi-field__label">Which list</span>' + segHtml('list', lists.map(function(k){ return [k, H.listName(S, k)]; }), fv('list', 'today'), 'Which list') + '</div>'
         + '<div class="hi-sheet__keys"><button type="button" class="hi-btn hi-btn--secondary" data-close>Cancel</button><button class="hi-btn hi-btn--primary">' + ico('plus', 'bold') + 'Add to-do</button></div></form>';
