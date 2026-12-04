@@ -80,7 +80,8 @@ test('to-dos: add, tick, move, clear, and the checks on what is typed', () => {
   H.apply(s, 'todo.toggle', { list: 'today', id: s.lists.today[0].id }, c); H.apply(s, 'todo.toggle', { list: 'today', id: s.lists.today[1].id }, c);
   assert.equal(s.lists.today[0].on, '2026-11-10');
   H.apply(s, 'todo.move', { list: 'shop', to: 'later', id: s.lists.shop[0].id }, c);
-  assert.equal(s.lists.later.length, 1); assert.equal(s.lists.shop.length, 0);
+  assert.equal(s.lists.later, undefined); assert.equal(s.lists.today.at(-1).t, 'Rice'); assert.equal(s.lists.shop.length, 0);   // Later is the to-do list now
+  H.apply(s, 'todo.move', { list: 'today', to: 'shop', id: s.lists.today.at(-1).id }, c);
   assert.equal(H.apply(s, 'todo.clear', { list: 'today' }, c), 'Cleared 1');
   assert.deepEqual(s.lists.today.map(x => x.t), ['Lunch']);           // the repeating one stays
   assert.throws(() => H.apply(s, 'todo.add', { t: '   ' }, c), /Type something/);

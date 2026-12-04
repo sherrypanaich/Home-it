@@ -75,7 +75,7 @@ test('snooze times are in the person’s own time', () => {
 test('an item becomes a to-do, and finished ones are kept for a week', () => {
   const s = fresh();
   H.apply(s, 'inbox.add', { t: 'Call the bank', due: T, time: '15:00' }, ctx());
-  assert.equal(H.apply(s, 'inbox.todo', { id: s.inbox[0].id }, ctx()), 'Moved to Today');
+  assert.equal(H.apply(s, 'inbox.todo', { id: s.inbox[0].id }, ctx()), 'Moved to To-do');
   assert.deepEqual([s.lists.today[0].t, s.lists.today[0].due], ['Call the bank', '15:00']);
   assert.ok(s.inbox[0].done);
   s.inbox[0].done = new Date('2026-11-20T12:00:00Z').getTime(); s.day = '';
