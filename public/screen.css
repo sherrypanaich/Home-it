@@ -355,3 +355,46 @@ html.hi-hearing body::after { content: ""; position: fixed; inset: 0; z-index: 9
 .room__mid { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .room__mid .hi-notice { margin-top: 0; }
 .room__mid .room__tiles { flex: none; }
+
+/* ---------- v2.8: weather warnings, the night check, sleep sounds, the PIN pad, calendars, routines ---------- */
+.pg__ppill { cursor: pointer; }
+.wx__road { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.wx__alerts { display: grid; gap: var(--space-2); }
+.wx__alerts .hi-notice__note { white-space: normal; }
+.p__pills { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.snd__open { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.snd__open span { display: block; }
+.snd__open:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: var(--radius-sm); }
+.hi-sound { flex: none; }
+.nc { width: min(560px, calc(100vw - 32px)); max-width: 560px; }
+.nc__rows { display: grid; }
+.nc .hi-sheet__keys { grid-template-columns: 1fr; }
+.nc .hi-ready .pg__ctl { margin-left: var(--space-2); }
+.pin { width: min(380px, calc(100vw - 32px)); text-align: center; }
+.pin__dots { display: flex; justify-content: center; align-items: center; gap: var(--space-3); min-height: 18px; }
+.pin__dot { box-sizing: border-box; width: 14px; height: 14px; border: 2px solid var(--ink-muted); border-radius: 50%; }
+.pin__dot.is-on { border-color: var(--ink); background: var(--ink); }
+.pin__pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.pin__key { width: 100%; max-width: none; height: 60px; }
+.cal__dot { display: inline-block; width: 10px; height: 10px; margin-right: var(--space-2); border-radius: 50%; background: var(--ink-muted); vertical-align: 1px; }
+.cal__dot--blue { background: #4C8DF6; } .cal__dot--green { background: #2FB36B; } .cal__dot--orange { background: #F08A2B; } .cal__dot--purple { background: #9A6BF2; } .cal__dot--pink { background: #EC5E9E; } .cal__dot--grey { background: #8A8F98; }
+.cal__colors { display: flex; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-1); }
+.cal__pick { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
+.cal__pick[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--surface-100), 0 0 0 5px var(--ink); }
+.cal__pick:focus-visible { outline: 3px solid var(--focus); outline-offset: 6px; }
+.as__text { box-sizing: border-box; max-height: 46vh; margin: 0; padding: var(--space-3); overflow: auto; border-radius: var(--radius-md); background: var(--surface-200); font: 500 14px/20px var(--font-sans); white-space: pre-wrap; text-align: left; -webkit-user-select: text; user-select: text; }
+.rt .hi-sheet__keys { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.rt .hi-alarm__days { flex-wrap: wrap; }
+.set__form .hi-alarm__days, .pg__form .hi-alarm__days { flex-wrap: wrap; }
+.mu__code { overflow-wrap: anywhere; }
+/* thirteen settings pages and Sign out fit the bedroom screen: shorter rows */
+html[data-mode="display"] .pg__pick .hi-pick { min-height: 36px; }
+html[data-mode="display"] .pg__pickfoot { gap: var(--space-1); padding-top: var(--space-2); }
+.hi-setting > .pg__ctl, .hi-setting > .hi-stepper { margin-left: auto; flex: none; }
+.wx__alerts { flex: none; }
+/* rows in a list card keep their height when the card is short of room: the card scrolls instead of squeezing them */
+.hi-card--list > .hi-ready, .hi-card--list > .hi-setting, .hi-card--list > form, .hi-card--list > .pg__quiet, .hi-card--list > .hi-card__foot, .hi-card--list > .hi-field, .hi-card--list > .hi-notice, .hi-card--list > div:not([class]) { flex-shrink: 0; }
+.set__col .hi-setting, .rt .hi-setting { padding-block: var(--space-1); }
+.nc .hi-ready { min-height: 56px; padding: var(--space-1) 0; }
+.nc { gap: var(--space-4); }
+.p--page .hi-setting:has(> .hi-stepper) { flex-wrap: wrap; }

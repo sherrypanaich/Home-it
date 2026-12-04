@@ -10,6 +10,13 @@
 //      node server.js mcp-revoke NAME  signs every assistant out for that person.
 // An assistant can read your day, shifts, to-dos and events, and add, tick or remove them. It can also
 // work the lights, TV, PS5 and Away mode. It can't start the car, change settings, passwords or anything else.
+//
+// Two revisions of MCP are spoken at the same address:
+//   2026-07-28   no opening handshake: every request says its version in params._meta, the server describes itself
+//                with server/discover, a tool that removes something may ask "are you sure?" in the same call
+//                (input_required), and assistants may name themselves with a web address (a client ID metadata document).
+//   2025-11-25 and older   the initialize handshake, as before. Nothing about it changed.
+// It also offers ready-made routines (MCP "prompts"): wording that is known to work with these tools.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -20,6 +27,8 @@ const IDLE_DAYS = 90;              // a key or assistant sign-in nobody used for
 // Assistants register themselves (/oauth/register). So nobody can fill the list and keep new ones out: apps that never got as
 // far as someone signing in go after a day, the oldest unused ones make room when it's full, and one address gets 20 an hour.
 const MAX_CLIENTS = 500, REG_PER_HOUR = 20, UNUSED_CLIENT_HOURS = 24;
+const MODERN = '2026-07-28', META = 'io.modelcontextprotocol/';
+const SAFE = require('./safefetch');
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const rand = (n = 32) => crypto.randomBytes(n).toString('base64url');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -58,7 +67,25 @@ module.exports = function makeMcp(h) {
     while (Object.keys(store.clients).length >= MAX_CLIENTS && spare.length) delete store.clients[spare.shift()[0]];
     return Object.keys(store.clients).length < MAX_CLIENTS;
   };
-  const clientOf = id => typeof id === 'string' && Object.hasOwn(store.clients, id) ? store.clients[id] : null;
+  const clientOf = id => typeof id === 'string' && Object.hasOwn(store.clients, id) ? store.clients[id] : (typeof id === 'string' && docs.get(id) && docs.get(id).exp > Date.now() ? docs.get(id).c : null);
+  // An assistant may name itself with a web address instead of registering: the address holds a small JSON document
+  // (its name and where it may be sent back to), and must say that same address as its client_id. Read at most once
+  // an hour, never from this computer or the home network (safefetch.js), and never trusted for more than the name
+  // and the return addresses, which the sign-in page shows.
+  const docs = new Map();   // address -> { c: { name, redirect_uris, secret: null, doc: true }, exp }
+  const CIMD_PRIVATE = /^(1|yes|true|on)$/i.test((process.env.CIMD_PRIVATE || '').trim());
+  const isDocId = id => { try { const u = new URL(String(id)); return (u.protocol === 'https:' || (CIMD_PRIVATE && u.protocol === 'http:')) && u.pathname.length > 1 && !u.hash && !u.username && !u.password; } catch { return false; } };
+  async function clientFor(id) {
+    const known = clientOf(id); if (known || !isDocId(id)) return known;
+    try {
+      const r = await SAFE.getText(id, { timeout: 5000, max: 20000, allowPrivate: CIMD_PRIVATE, headers: { Accept: 'application/json', 'User-Agent': 'home-it' } });
+      const d = r.ok ? JSON.parse(r.text) : null, uris = d && Array.isArray(d.redirect_uris) ? d.redirect_uris.map(String) : [];
+      if (!d || d.client_id !== id || !uris.length || uris.length > 10 || !uris.every(okRedirect)) return null;
+      const c = { name: String(d.client_name || '').slice(0, 60), redirect_uris: uris, secret: null, doc: true, at: Date.now() };
+      docs.set(id, { c, exp: Date.now() + 3600e3 }); if (docs.size > 200) docs.delete(docs.keys().next().value);
+      return c;
+    } catch { return null; }
+  }
   const regHits = new Map();   // address -> times it registered an app in the last hour
 
   // This app's public address, e.g. https://old-laptop.tail1234.ts.net. Set PUBLIC_URL if it comes out wrong.
@@ -68,7 +95,7 @@ module.exports = function makeMcp(h) {
     const local = /^(localhost|127\.|\[::1\]|10\.|192\.168\.)/.test(host);
     return `${h.secure(req) || !local ? 'https' : 'http'}://${host}`;
   };
-  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id' };
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id' };
   const json = (res, code, body, extra = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors, ...extra }); res.end(body === undefined ? '' : JSON.stringify(body)); };
   const readText = req => new Promise((ok, no) => {
     let n = 0; const c = [];
@@ -94,7 +121,7 @@ module.exports = function makeMcp(h) {
     if (!rec || rec.kind === 'refresh' || (rec.exp && rec.exp < Date.now()) || !h.users().users[rec.uid]) return null;
     if (idle(rec, lastUse())) { tidy(); try { saveStore(); } catch {} return null; }
     if (Date.now() - (rec.used || 0) > 3600e3) { rec.used = Date.now(); try { saveStore(); } catch {} }   // "last used", written at most once an hour
-    return rec.uid;
+    return { uid: rec.uid, kind: rec.kind, inLink: !m };   // kind 'key': a key made on the laptop (another of your apps); 'access': an assistant that signed in
   }
   // How many assistants act as this person, and a way to sign them all out (used by the owner's admin page).
   const connected = uid => { fresh(); const last = lastUse(); return Object.values(store.tokens).filter(t => t.uid === uid && t.kind !== 'refresh' && !(t.exp && t.exp < Date.now()) && !idle(t, last)).length; };
@@ -160,7 +187,8 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       return json(res, 200, {
         issuer: b, authorization_endpoint: b + '/oauth/authorize', token_endpoint: b + '/oauth/token', registration_endpoint: b + '/oauth/register',
         response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'], code_challenge_methods_supported: ['S256'],
-        token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'], scopes_supported: ['home-it']
+        token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'], scopes_supported: ['home-it'],
+        client_id_metadata_document_supported: true, authorization_response_iss_parameter_supported: true
       });
     if (p === '/oauth/register' && req.method === 'POST') {
       const m = await readForm(req);
@@ -182,7 +210,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
     }
     if (p === '/oauth/authorize') {
       const q = req.method === 'POST' ? await readForm(req) : Object.fromEntries(url.searchParams);
-      const c = clientOf(q.client_id);
+      const c = await clientFor(q.client_id);
       if (!c) return page(res, 400, `<div class="box"><h1>Unknown app</h1><p>Try connecting Home it from your assistant again.</p></div>`);
       if (!c.redirect_uris.includes(q.redirect_uri)) return page(res, 400, `<div class="box"><h1>That link doesn’t match</h1><p>Try connecting again from your assistant.</p></div>`);
       const back = params => { const u = new URL(q.redirect_uri); for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v); res.writeHead(302, { Location: u.toString(), 'Cache-Control': 'no-store' }); res.end(); };
@@ -204,13 +232,13 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       const code = rand();
       store.codes[sha(code)] = { uid, client: q.client_id, redirect_uri: q.redirect_uri, challenge: q.code_challenge, exp: Date.now() + 10 * 60e3 };
       saveStore();
-      return back({ code, state: q.state });
+      return back({ code, state: q.state, iss: b });   // iss: which Home it answered, so an assistant talking to several can't be handed another's code
     }
     if (p === '/oauth/token' && req.method === 'POST') {
       const m = await readForm(req);
       const basic = /^Basic\s+(\S+)/i.exec(req.headers.authorization || '');
       if (basic) { const [i, s] = Buffer.from(basic[1], 'base64').toString().split(':').map(decodeURIComponent); m.client_id = m.client_id || i; m.client_secret = m.client_secret || s; }
-      const c = clientOf(m.client_id);
+      const c = await clientFor(m.client_id);
       if (!c || (c.secret && sha(m.client_secret || '') !== c.secret)) return json(res, 401, { error: 'invalid_client' });
       let uid;
       if (m.grant_type === 'authorization_code') {
@@ -279,16 +307,17 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       description: 'The person’s day in Home it: today’s shift and when to leave for it, today’s events, the Today to-do list, tomorrow, the next shift and the weather.',
       inputSchema: { type: 'object', properties: {} },
       async run(uid) {
-        const s = h.stateOf(uid), v = H.dayView(s, new Date()), x = v.shift, out = [H.fmtDate(v.date, true) + '.'];
+        const s = h.stateOf(uid), v = h.dayNow ? await h.dayNow(uid) : H.dayView(s, new Date()), x = v.shift, out = [H.fmtDate(v.date, true) + '.'];
         if (v.phase === 'off') out.push('No shift today.');
         else if (v.phase === 'done') out.push(`Today’s shift is finished (${shiftText(x)}).`);
         else if (v.phase === 'working') out.push(`At work now until ${tm(H.hhmm(v.endM))} at ${x.place}.`);
-        else out.push(`Shift today: ${shiftText(x)}. Leave by ${tm(H.hhmm(v.leaveM))} (${s.settings.travel} min to get there)${v.toLeave > 0 ? ', which is in ' + H.fmtDur(v.toLeave) : ', which is now'}.`);
+        else out.push(`Shift today: ${shiftText(x)}. Leave by ${tm(H.hhmm(v.leaveM))} (${s.settings.travel} min to get there${v.extra ? ', plus ' + v.extra + ' for snow or ice' : ''})${v.toLeave > 0 ? ', which is in ' + H.fmtDur(v.toLeave) : ', which is now'}.${v.scrape ? ' It froze overnight: the windshield needs scraping.' : ''}`);
         out.push(v.events.length ? 'Events today: ' + v.events.map(e => `${e.t}${e.time ? ' at ' + tm(e.time) : ''}${e.d ? ' (done)' : ''}`).join('; ') + '.' : 'No events today.');
         out.push(s.lists.today.length ? 'To do today:\n' + s.lists.today.map(todoLine).join('\n') : 'Nothing on the Today list.');
         const ts = v.tomorrow.shifts[0];
         out.push('Tomorrow: ' + (ts ? 'shift ' + shiftText(ts) : 'no shift') + (v.tomorrow.events.length ? '; ' + v.tomorrow.events.map(e => e.t + (e.time ? ' at ' + tm(e.time) : '')).join('; ') : '') + '.');
         if (v.next && v.next.date > v.tomorrow.date) out.push(`Next shift: ${H.fmtDate(v.next.date, true)}, ${shiftText(v.next)}.`);
+        try { const al = h.alerts ? (await h.alerts(uid)).list : []; if (al.length) out.push('Weather warnings in effect: ' + al.map(x => x.name + (x.area ? ' (' + x.area + ')' : '')).join('; ') + '.'); } catch {}
         try { const w = await h.weather(uid); if (w.ok) out.push(`Weather in ${w.city}: ${w.temp}°C (feels ${w.feels}°), high ${w.hi}°, low ${w.lo}°${w.rain != null ? ', ' + w.rain + '% chance of rain or snow' : ''}. Sunset ${tm(w.sunset)}.`); } catch {}
         return out.join('\n');
       } },
@@ -444,6 +473,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         out.push(L.bulbs.length ? 'Lights:\n' + L.bulbs.map(b => `- ${b.name}${b.room ? ' (' + b.room + ')' : ''}: ${b.gone ? 'not answering' : b.now && b.now.on ? 'on' + (b.now.dimming ? ' ' + b.now.dimming + '%' : '') + (b.now.scene ? ', scene ' + L.scenes[b.now.scene] : '') : 'off'}`).join('\n') : 'No lights set up yet.');
         if (L.sleep) out.push(`Lights turn off at ${new Date(L.sleep.at).toTimeString().slice(0, 5)}.`);
         if (L.schedules.length) out.push('Light schedules:\n' + L.schedules.map(x => `- ${x.at} ${x.days.map(d => H.DAYS[(d + 6) % 7]).join(' ')}: ${typeof x.act === 'string' ? x.act : 'set'}${x.off ? ' (paused)' : ''}`).join('\n'));
+        if (L.saved && L.saved.length) out.push('Their own scenes (run_scene): ' + L.saved.map(x => x.name + (x.also && (x.also.tv || x.also.music) ? ' (lights' + (x.also.tv ? ', TV' : '') + (x.also.music ? ', music' : '') + ')' : '')).join(', ') + '.');
         out.push(D.tv ? `TV (${D.tv.name}): ${D.tv.power}.` : 'No TV set up yet.');
         out.push(D.ps5 ? `PS5: ${D.ps5.state}.` : 'No PS5 found yet.');
         out.push(`Away mode: ${D.away.state === 'away' ? 'AWAY' : 'home'}${D.away.auto && D.away.hasPhone ? ', watching for ' + D.away.phone + ' on the Wi-Fi (off after ' + D.away.after + ' min gone)' : ', automatic watching is off'}.`);
@@ -492,7 +522,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       inputSchema: { type: 'object', properties: { away: { type: 'boolean' } }, required: ['away'] },
       async run(uid, a) { return (a.away ? await h.devices.goAway(uid, 'assistant') : await h.devices.comeHome(uid, 'assistant')) + '.'; } },
     { name: 'home_command', title: 'Say a home command', annotations: { destructiveHint: false },
-      description: 'Runs one plain command the same way the voice commands on the home screen do, like "bedroom lights 30 percent", "movie mode", "lights off in 20 minutes", "open netflix", "add milk to shopping", "everything off". Use the other tools when they fit; this is for anything else. It cannot start the car.',
+      description: 'Runs one plain command the same way the voice commands on the home screen do, like "bedroom lights 30 percent", "movie mode", "lights off in 20 minutes", "open netflix", "add milk to shopping", "everything off", "play rain for 30 minutes" (a sleep sound on the laptop), "every day at 9 pm remind me to take my vitamins", "wake me up at 6 30 every weekday". Use the other tools when they fit; this is for anything else. It cannot start the car.',
       inputSchema: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] },
       async run(uid, a) {
         const r = await h.voice(uid, String(a.command || '').slice(0, 200));
@@ -588,12 +618,72 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         const needs = appNeeds(m);
         out.push(needs.length ? 'Waiting in Split it and Budget it:\n' + needs.map(needLine).join('\n') : (m.split || m.budget ? 'Nothing is waiting in Split it or Budget it.' : ''));
         return out.filter(Boolean).join('\n\n');
+      } },
+    { name: 'run_scene', title: 'Run one of their scenes', annotations: { destructiveHint: false },
+      description: 'Runs a scene the person saved in Home it by its name, like "Movie night". A scene sets the lights, and may also switch the TV (on, off, or open an app) and start or pause music. home_status lists the scenes. It never touches the car.',
+      inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+      async run(uid, a) {
+        const names = h.lights.savedNames(uid), q = String(a.name || '').trim().toLowerCase(), hit = names.find(x => x.name.toLowerCase() === q) || names.find(x => q && x.name.toLowerCase().includes(q));
+        if (!hit) throw new Error(names.length ? 'Their scenes: ' + names.map(x => x.name).join(', ') + '.' : 'No scenes are saved yet. They are made on the Lights page.');
+        return (await h.lights.runScene(uid, hit.id)) + '.';
+      } },
+    { name: 'night_check', title: 'Night check', annotations: { readOnlyHint: true },
+      description: 'What the person would want to know before sleeping: is the car locked, are the lights and the TV off, is there an alarm in time for tomorrow’s shift, is there fuel, and any weather warning or snow around the time they leave. Read only: it reads the car’s last report and doesn’t wake the car.',
+      inputSchema: { type: 'object', properties: {} },
+      async run(uid) {
+        const c = await h.nightCheck(uid);
+        return c.rows.map(r => `${r.ok === true ? 'OK' : r.ok === false ? 'CHECK' : '?'}: ${r.t}${r.sub ? ' (' + r.sub + ')' : ''}`).join('\n') || 'Nothing to check.';
+      } },
+    { name: 'who_is_home', title: 'Who is home', annotations: { readOnlyHint: true },
+      description: 'Whether the person’s phone and their partner’s phone are on the home Wi-Fi right now, and what their at-home rule says about it: level "open" (the person is home: everything works), "house" (only the partner is home: private things need the PIN) or "locked" (nobody is home). rule "off" means the rule isn’t set up, so nothing is held back. For the person’s other apps and for an assistant deciding how much to say out loud; it changes nothing.',
+      inputSchema: { type: 'object', properties: {} },
+      run(uid) {
+        const s = h.lock.status(uid), yes = v => v === true ? 'home' : v === false ? 'away' : 'unknown (no phone saved)';
+        return { text: s.rule === 'off' ? `The at-home rule is off. Their phone: ${yes(s.me_home)}.${s.partner_name ? ' ' + s.partner_name + '’s phone: ' + yes(s.partner_home) + '.' : ''}`
+          : `Level: ${s.level}. Their phone: ${yes(s.me_home)}.${s.partner_name ? ' ' + s.partner_name + '’s phone: ' + yes(s.partner_home) + '.' : ''}${s.hide_money ? ' Keep money out of anything shown or said at home.' : ''}`, data: s };
+      } },
+    // One PIN for all three apps: Split it and Budget it ask Home it whether the PIN someone typed is the right one.
+    // Only a key made on this laptop (`mcp-key`, what the person's other apps use) may ask; an assistant that signed in can't,
+    // and isn't shown this tool. Five wrong tries in a row mean a 15 minute wait, counted here for everyone who asks.
+    { name: 'check_home_pin', title: 'Check the home PIN', keyOnly: true, annotations: { readOnlyHint: true },
+      description: 'For the person’s own apps only: is this the PIN of their at-home rule? Answers ok true or false, and how many minutes to wait after too many wrong tries.',
+      inputSchema: { type: 'object', properties: { pin: { type: 'string' } }, required: ['pin'] },
+      run(uid, a) {
+        const r = h.lock.check(uid, String(a.pin == null ? '' : a.pin).slice(0, 12));
+        return { text: r.ok ? 'That is the right PIN.' : r.wait_minutes ? `Too many wrong tries. Wait ${r.wait_minutes} minutes.` : (r.why || 'That PIN isn’t right.'), data: { ok: r.ok, wait_minutes: r.wait_minutes } };
       } }
+  ];
+
+  // ---------- ready-made routines (MCP prompts): wording that works with the tools above ----------
+  // Each is one message, as the person would say it. The same six names are used across Home it, Split it and Budget it;
+  // each app offers the ones that use its own tools. Home it's settings page shows them with a Copy button too.
+  const prompts = [
+    { name: 'morning_brief', title: 'Morning brief to the Inbox', description: 'Replies you owe, bills due and reminders, sent to your Home it Inbox before you wake.',
+      text: 'Build my morning brief and put it on my Home it Inbox.\n1. Call list_updates first, so nothing is sent twice.\n2. From my email and calendar (and my messages, if you can read them), find the replies I owe, the bills due in the next 3 days, and anything I shouldn’t forget today.\n3. Call whats_due with days=3 for bills and for what is waiting on me in Split it and Budget it.\n4. For each thing that needs me, call add_update with a short title written as the action, the right kind (reply, bill, remind, todo or info), the due day if it has one, and a key that stays the same for that item every day (like the email thread id), so it is updated instead of repeated.\n5. When you can see that something already on the Inbox has been handled, mark it with finish_update.\nSend at most 8 items, the most urgent first, and nothing that is only news. Then tell me in three lines what you added.' },
+    { name: 'schedule_photo', title: 'Here is a photo of my schedule', description: 'Reads a photo of your work schedule and adds the shifts to Home it.',
+      text: 'Here is a photo of my work schedule. Read every shift on it that is mine: the day, the start time and the end time. Show me the list and ask me to confirm it before you add anything. Then call list_shifts for each week involved to see what is already there, add the missing shifts with add_shift (dates as YYYY-MM-DD, times in 24-hour time), fix any whose times differ with change_shift, and tell me which shifts you added, changed or left alone. If a day or a time is hard to read, ask me instead of guessing.' },
+    { name: 'sunday_money_checkin', title: 'Sunday money check-in', description: 'How your week went, what is due, and what needs you, across Home it, Split it and Budget it.',
+      text: 'Do my Sunday money check-in. Call money_today and whats_due (days=7) in Home it. If my Budget it connector is connected, look at this week’s spending and any new charges that still need checking there. If my Split it connector is connected, check who owes whom and anything waiting on me. Then give me: how the week went in two sentences, the bills due this week with amounts and days, what needs me (payments to confirm, charges to check, bill amounts to fill in), and one thing worth doing today. Don’t change anything without asking me first.' }
   ];
 
   // ---------- MCP over streamable HTTP (stateless, plain JSON replies) ----------
   const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-  async function rpc(uid, msg) {
+  const INSTRUCTIONS = 'Home it is a personal home screen kept on the person’s own laptop: work shifts, to-do lists (one to-do list, shop and the person’s own), events, the weather and its warnings, alarms and reminders, and the home itself: WiZ lights, the person’s own scenes, the Samsung TV, the PS5 and Away mode. It also has an Inbox for things that need the person (replies, to-dos, reminders, bills, heads-ups): send them with add_update, using a key so an item is updated instead of sent twice, and mark them done with finish_update when they are handled. Home it does no thinking of its own; the assistant decides what is worth sending. When the person’s Split it (costs shared with housemates) and Budget it (their own money) are linked, money_today and whats_due read both in one answer; changing anything there is done through those apps’ own connectors. Days are YYYY-MM-DD and times are 24-hour (14:00) in the person’s own time zone. Tools act as the person who signed in, and anything added shows on their home screen straight away. Before removing anything or adding a shift, check the details with the user. The prompts are ready-made routines the person can ask for by name.';
+  const serverInfo = () => ({ name: 'home-it', title: 'Home it', version: h.version });
+  const toolsFor = who => tools.filter(t => !t.keyOnly || who.kind === 'key').map(({ run, keyOnly, ...t }) => t);
+  const promptList = () => prompts.map(({ text, ...p }) => p);
+  const promptGet = name => { const p = prompts.find(x => x.name === name); return p ? { description: p.description, messages: [{ role: 'user', content: { type: 'text', text: p.text } }] } : null; };
+  // Runs one tool. -> the tools/call result (without resultType, which only the new revision has)
+  async function callTool(who, params) {
+    const t = tools.find(x => x.name === params.name && (!x.keyOnly || who.kind === 'key'));
+    if (!t) return null;
+    try {
+      const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {};
+      const out = await t.run(who.uid, args), text = typeof out === 'string' ? out : out.text;
+      return { content: [{ type: 'text', text }], ...(out && typeof out === 'object' && out.data ? { structuredContent: out.data } : {}) };
+    } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; }
+  }
+  async function rpc(who, msg) {
     const { id, method } = msg || {}, params = msg && msg.params && typeof msg.params === 'object' ? msg.params : {};
     const ok = result => ({ jsonrpc: '2.0', id, result });
     const fail = (code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
@@ -601,39 +691,89 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
     if (id === undefined) return null;   // a notification: nothing to send back
     if (method === 'initialize') return ok({
       protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[1],
-      capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'home-it', title: 'Home it', version: h.version },
-      instructions: 'Home it is a personal home screen kept on the person’s own laptop: work shifts, to-do lists (one to-do list, shop and the person’s own), events, the weather, and the home itself: WiZ lights, the Samsung TV, the PS5 and Away mode. It also has an Inbox for things that need the person (replies, to-dos, reminders, bills, heads-ups): send them with add_update, using a key so an item is updated instead of sent twice, and mark them done with finish_update when they are handled. Home it does no thinking of its own; the assistant decides what is worth sending. When the person’s Split it (costs shared with housemates) and Budget it (their own money) are linked, money_today and whats_due read both in one answer; changing anything there is done through those apps’ own connectors. Days are YYYY-MM-DD and times are 24-hour (14:00) in the person’s own time zone. Tools act as the person who signed in, and anything added shows on their home screen straight away. Before removing anything or adding a shift, check the details with the user.'
+      capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
+      serverInfo: serverInfo(), instructions: INSTRUCTIONS
     });
     if (method === 'ping') return ok({});
-    if (method === 'tools/list') return ok({ tools: tools.map(({ run, ...t }) => t) });
-    if (method === 'tools/call') {
-      const t = tools.find(x => x.name === params.name);
-      if (!t) return fail(-32602, 'Unknown tool: ' + params.name);
-      try {
-        const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {};
-        const text = await t.run(uid, args); return ok({ content: [{ type: 'text', text }] }); }
-      catch (e) { return ok({ content: [{ type: 'text', text: e.message }], isError: true }); }
-    }
+    if (method === 'tools/list') return ok({ tools: toolsFor(who) });
+    if (method === 'tools/call') { const r = await callTool(who, params); return r ? ok(r) : fail(-32602, 'Unknown tool: ' + params.name); }
+    if (method === 'prompts/list') return ok({ prompts: promptList() });
+    if (method === 'prompts/get') { const p = promptGet(params.name); return p ? ok(p) : fail(-32602, 'Unknown prompt: ' + params.name); }
     return fail(-32601, 'Method not found: ' + method);
+  }
+
+  // ---------- the 2026-07-28 revision: no handshake, every request stands alone ----------
+  // "Are you sure?" inside one call: a tool that removes something answers input_required with a small form when the
+  // assistant says it can show one. The assistant asks the person and sends the same call again with the answer and
+  // the state it was given. That state is signed here (who, which tool, which arguments, good for 10 minutes), so an
+  // answer can't be replayed for a different call or by someone else.
+  const signKey = (() => { const f = path.join(h.DATA_DIR, 'mcp-state.key'); try { return fs.readFileSync(f); } catch { const k = crypto.randomBytes(32); try { fs.writeFileSync(f, k, { mode: 0o600 }); } catch {} return k; } })();
+  const argsHash = (name, args) => sha(name + '|' + JSON.stringify(args || {}));
+  const signState = (uid, name, args) => { const body = Buffer.from(JSON.stringify({ u: sha(uid).slice(0, 16), h: argsHash(name, args), x: Date.now() + 10 * 60e3 })).toString('base64url'); return body + '.' + crypto.createHmac('sha256', signKey).update(body).digest('base64url'); };
+  function stateOk(state, uid, name, args) {
+    const [body, mac] = String(state || '').split('.'); if (!body || !mac) return false;
+    const want = Buffer.from(crypto.createHmac('sha256', signKey).update(body).digest('base64url')), got = Buffer.from(mac);
+    if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return false;
+    try { const d = JSON.parse(Buffer.from(body, 'base64url').toString()); return d.u === sha(uid).slice(0, 16) && d.h === argsHash(name, args) && d.x > Date.now(); } catch { return false; }
+  }
+  const headerValue = v => { const m = /^=\?base64\?(.*)\?=$/.exec(String(v || '')); if (!m) return String(v || ''); try { return Buffer.from(m[1], 'base64').toString('utf8'); } catch { return ''; } };
+  async function modern(req, res, who, msg) {
+    const id = msg.id, method = msg.method, params = msg.params || {}, meta = params._meta || {};
+    const withInfo = r => ({ ...r, _meta: { ...(r._meta || {}), [META + 'serverInfo']: serverInfo() } });
+    const ok = (result, extra) => json(res, 200, { jsonrpc: '2.0', id, result: withInfo(result) }, extra);
+    const fail = (http, code, message, data) => json(res, http, { jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data ? { data } : {}) } });
+    if (msg.jsonrpc !== '2.0' || typeof method !== 'string') return fail(400, -32600, 'Invalid request');
+    const v = meta[META + 'protocolVersion'];
+    if (v !== MODERN) return fail(400, -32022, 'Unsupported protocol version', { supported: [MODERN], requested: String(v) });
+    // The headers repeat what the body says (so a proxy can route without reading it): they must be there and agree.
+    const hv = req.headers['mcp-protocol-version'], hm = req.headers['mcp-method'], hn = req.headers['mcp-name'];
+    const named = method === 'tools/call' || method === 'prompts/get' ? String(params.name ?? '') : method === 'resources/read' ? String(params.uri ?? '') : null;
+    if (hv !== v || hm !== method || (named != null && headerValue(hn) !== named)) return fail(400, -32020, 'The MCP-Protocol-Version, Mcp-Method and Mcp-Name headers must match the request body');
+    if (who.inLink) return json(res, 401, { error: 'invalid_token', error_description: 'Send the key in the Authorization header, not in the link.' }, { 'WWW-Authenticate': `Bearer resource_metadata="${base(req)}/.well-known/oauth-protected-resource"` });
+    if (id === undefined) return json(res, 202);   // a notification
+    if (method === 'server/discover') return ok({ resultType: 'complete', supportedVersions: [MODERN].concat(VERSIONS), capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } }, instructions: INSTRUCTIONS, ttlMs: 3600e3, cacheScope: 'public' });
+    if (method === 'tools/list') return ok({ resultType: 'complete', tools: toolsFor(who), ttlMs: 300e3, cacheScope: 'private' });
+    if (method === 'prompts/list') return ok({ resultType: 'complete', prompts: promptList(), ttlMs: 3600e3, cacheScope: 'public' });
+    if (method === 'prompts/get') { const p = promptGet(params.name); return p ? ok({ resultType: 'complete', ...p }) : fail(200, -32602, 'Unknown prompt: ' + params.name); }
+    if (method === 'tools/call') {
+      const t = tools.find(x => x.name === params.name && (!x.keyOnly || who.kind === 'key'));
+      if (!t) return fail(200, -32602, 'Unknown tool: ' + params.name);
+      const caps = meta[META + 'clientCapabilities'] || {}, canAsk = caps.elicitation && typeof caps.elicitation === 'object' && (caps.elicitation.form || !Object.keys(caps.elicitation).length);
+      const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {};
+      if (t.annotations && t.annotations.destructiveHint === true && canAsk) {
+        const ans = params.inputResponses && params.inputResponses.confirm;
+        if (!ans) {
+          const what = Object.entries(args).filter(([, x]) => x != null && x !== '').map(([k, x]) => k.replace(/_/g, ' ') + ': ' + String(x).slice(0, 60)).join(', ');
+          return ok({ resultType: 'input_required', requestState: signState(who.uid, t.name, args),
+            inputRequests: { confirm: { method: 'elicitation/create', params: { mode: 'form', message: t.title + (what ? ' (' + what + ')' : '') + '? This can’t be undone.',
+              requestedSchema: { type: 'object', properties: { confirm: { type: 'boolean', title: 'Yes, go ahead', default: false } }, required: ['confirm'] } } } } });
+        }
+        if (!stateOk(params.requestState, who.uid, t.name, args)) return fail(200, -32602, 'That confirmation has expired or doesn’t match this call. Ask again.');
+        if (ans.action !== 'accept' || !ans.content || ans.content.confirm !== true) return ok({ resultType: 'complete', content: [{ type: 'text', text: 'Okay, nothing was changed.' }] });
+      }
+      return ok({ resultType: 'complete', ...(await callTool(who, params)) });
+    }
+    return fail(404, -32601, 'Method not found: ' + method);   // initialize, ping and the rest of the old handshake are gone in this revision
   }
   async function mcp(req, res, url) {
     if (req.method === 'OPTIONS') return json(res, 204);
-    const uid = whoIs(req, url);
-    if (!uid) return json(res, 401, { error: 'invalid_token', error_description: 'Sign in to Home it first.' },
+    const who = whoIs(req, url);
+    if (!who) return json(res, 401, { error: 'invalid_token', error_description: 'Sign in to Home it first.' },
       { 'WWW-Authenticate': `Bearer resource_metadata="${base(req)}/.well-known/oauth-protected-resource"` });
     if (req.method === 'GET') return json(res, 405, { error: 'This server only answers POST.' }, { Allow: 'POST' });
-    if (req.method === 'DELETE') return json(res, 200, {});
+    if (req.method === 'DELETE') return json(res, req.headers['mcp-method'] ? 405 : 200, {}, req.headers['mcp-method'] ? { Allow: 'POST' } : {});
     if (req.method !== 'POST') return json(res, 405, { error: 'POST only' }, { Allow: 'POST' });
     let body;
     try { body = JSON.parse(await readText(req)); } catch { return json(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); }
-    const out = Array.isArray(body) ? (await Promise.all(body.map(m => rpc(uid, m)))).filter(Boolean) : await rpc(uid, body);
+    // The new revision says its version inside every request; anything else is the old handshake way.
+    if (body && !Array.isArray(body) && typeof body === 'object' && body.params && typeof body.params === 'object' && body.params._meta && body.params._meta[META + 'protocolVersion'] != null) return modern(req, res, who, body);
+    const out = Array.isArray(body) ? (await Promise.all(body.map(m => rpc(who, m)))).filter(Boolean) : await rpc(who, body);
     if (!out || (Array.isArray(out) && !out.length)) return json(res, 202);
     return json(res, 200, out);
   }
 
   return {
-    cli, connected, revoke,
+    cli, connected, revoke, prompts: () => prompts.map(p => ({ ...p })), address: req => base(req) + '/mcp',
     // Returns true when it handled the request.
     async handle(req, res) {
       const url = new URL(req.url, 'http://x'), p = url.pathname;

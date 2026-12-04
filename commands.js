@@ -2,9 +2,10 @@
 // action. Simple word rules, no AI: it runs on the laptop and on the preview page the same way.
 //
 //   wake(text, word)     -> { woke, rest }   did the sentence start with the wake word?
-//   parse(text, ctx)     -> { kind, ... }    ctx: { rooms: [], lights: [{ mac, name }], lists: [{ key, name }], scenes: { id: name } }
+//   parse(text, ctx)     -> { kind, ... }    ctx: { rooms: [], lights: [{ mac, name }], lists: [{ key, name }], scenes: { id: name }, saved: [{ id, name }] }
 //
-// kinds: multi (several at once), clarify (asks which one), vague ("turn it off"), lights, sleep, todo, timer, alarm, remind, snooze, music, wakeword, goodnight, company, car, page, ask, fun, yes, no, cancel, help, unknown
+// kinds: multi (several at once), clarify (asks which one), vague ("turn it off"), lights, sleep, todo, timer, alarm, remind, snooze, music, wakeword, goodnight, company, car, page, ask, fun, yes, no, cancel, help, unknown,
+//        sound (sleep sounds), scene (one of your own saved scenes), nightcheck. An alarm or reminder may carry days: [0..6] when it repeats.
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./intents')); else root.CMD = make(root.INTENTS); })(this, function (INTENTS) {
   'use strict';
 
@@ -202,11 +203,61 @@
     return null;
   }
 
+  // "every day", "every weekday", "every monday and thursday" -> { days: [0..6] (Sunday = 0), rest: the sentence without it, hint: 'am' | 'pm' | '' }
+  const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  function repeatIn(s) {
+    const D = '(?:' + DAY_NAMES.join('|') + ')s?';
+    const m = new RegExp('\\b(?:every ?day|daily|each day|every (night|evening|morning)|every weekday|on weekdays|weekdays|every weekend|on weekends|weekends|(?:every|each|on) (' + D + '(?:(?: and | )' + D + ')*))\\b').exec(s);
+    if (!m) return null;
+    const w = m[0], days = m[2] ? DAY_NAMES.map((d, i) => new RegExp('\\b' + d + 's?\\b').test(m[2]) ? i : -1).filter(i => i >= 0)
+      : /weekday/.test(w) ? [1, 2, 3, 4, 5] : /weekend/.test(w) ? [0, 6] : [0, 1, 2, 3, 4, 5, 6];
+    return { days, rest: (s.slice(0, m.index) + ' ' + s.slice(m.index + w.length)).replace(/\s+/g, ' ').trim(), hint: m[1] === 'morning' ? 'am' : m[1] ? 'pm' : '' };
+  }
+  // Sleep sounds: "play rain for 30 minutes", "fan sound", "stop the rain"
+  const SOUNDS = { rain: 'rain', 'rain sounds': 'rain', 'rain sound': 'rain', 'the rain': 'rain', fan: 'fan', 'the fan': 'fan', 'fan sound': 'fan', 'fan sounds': 'fan', 'fan noise': 'fan', 'a fan': 'fan',
+    noise: 'noise', 'white noise': 'noise', 'soft noise': 'noise', 'pink noise': 'noise', 'brown noise': 'noise', 'sleep sounds': 'noise', 'sleep sound': 'noise', 'some noise': 'noise', 'some white noise': 'noise', 'some rain': 'rain' };
+  function soundCmd(s) {
+    let m = /^(?:stop|turn off|pause|end|no more) (?:the |that )?(rain|fan|noise|white noise|soft noise|pink noise|brown noise|sleep sounds?|sounds?)(?: sounds?| noise)?$/.exec(s);
+    if (m) return { kind: 'sound', act: 'stop' };
+    m = /^(?:(?:play|start|put on|turn on|give me) )?(.+?)(?: (?:for|until) (.+))?$/.exec(s);
+    const kind = m && SOUNDS[m[1].replace(/^(the |some |a )/, '')] || (m && SOUNDS[m[1]]);
+    if (!kind) return null;
+    // the bare word needs "play" in front ("rain" alone is a weather question, "fan" alone is nothing)
+    if (!/^(play|start|put on|turn on|give me) /.test(s) && !/ (sounds?|noise)\b/.test(m[1]) && !/^sleep sounds?$/.test(m[1])) return null;
+    return { kind: 'sound', act: 'play', sound: kind, minutes: m[2] ? minutesIn(m[2]) : null };
+  }
+  // One of your own scenes, by its name: "movie night", "run movie night", "movie night scene"
+  function savedScene(s, ctx) {
+    const m = /^(?:(?:run|start|do|set|activate|turn on|switch to|go to) )?(?:the |my )?(.+?)(?: (?:scene|mode|time))?$/.exec(s), q = m ? m[1] : '';
+    for (const sc of ctx.saved || []) { const n = norm(sc.name); if (n && (n === q || n === s)) return { kind: 'scene', id: sc.id, name: sc.name }; }
+    return null;
+  }
+
   function parse(text, ctx) {
     ctx = ctx || {};
     const s = norm(text);
     if (!s) return { kind: 'unknown', heard: '' };
     const out = o => Object.defineProperties(Object.assign({ heard: s }, o), { score: { value: o.score }, intent: { value: o.intent } });
+
+    // Things with a name of their own come first: your saved scenes and the sleep sounds
+    const mine = savedScene(s, ctx) || soundCmd(s);
+    if (mine) return out(Object.assign(mine, { score: 5 }));
+    // "every day at 9 pm remind me to take my vitamins", "wake me up at 6 30 every weekday": the same sentence without the
+    // "every …" part, set to come back on those days
+    const rep = repeatIn(s);
+    if (rep && rep.rest) {
+      // "at 9 pm remind me to …" (the time said first) reads the same with the time moved to the end
+      const moved = rep.rest.replace(/^((?:at )?\d{1,2}(?:(?::| )\d{2})? ?(?:am|pm|a m|p m|oclock)?|at noon|at midnight) ((?:remind|wake|set|get|dont|do not|help) .+)$/, '$2 at $1').replace(/ at at /, ' at ');
+      for (const t of moved === rep.rest ? [rep.rest] : [rep.rest, moved]) {
+        const c = parse(t, ctx);
+        if ((c.kind === 'remind' || c.kind === 'alarm') && !c.need && c.act !== 'off' && c.at) {
+          if (rep.hint && !c.at.ampm && c.at.h <= 12) c.at.ampm = rep.hint;
+          return out(Object.assign({}, c, { heard: s, days: rep.days, tomorrow: false, score: 5 }));
+        }
+      }
+    }
+    if (has(s, /^(night check|run (the )?night check|is everything (locked|off|set)( up)?( for (the night|tonight|bed))?|am i (all )?set for (the night|tonight|bed)|did i lock (up|the car))$/)) return out({ kind: 'nightcheck', score: 5 });
+    if (has(s, /^(are there |is there |any |do we have |what are the )?(any )?(weather )?(warnings?|alerts?)( today| right now| in effect| out)?$/) && has(s, /\b(warnings?|alerts?)\b/)) return out({ kind: 'ask', what: 'alerts', score: 5 });
 
     if (has(s, /^(cancel|stop|never ?mind|forget it|nothing|no thanks|shut up|quiet)$/)) return out({ kind: 'cancel' });
     if (has(s, /^(yes|yeah|yep|yup|sure|ok|okay|do it|go|go ahead|confirm|start it|yes please)( please)?$/)) return out({ kind: 'yes' });
@@ -391,7 +442,7 @@
   }
   // What a command is about, for "did you mean the alarms or the lights?"
   const TOPICS = { alarm: 'the alarms', lights: 'the lights', sleep: 'the lights', tv: 'the TV', ps5: 'the PS5', music: 'the music', timer: 'the timer', remind: 'the reminders', alloff: 'everything',
-    car: 'the car', todo: 'your list', snooze: 'the alarm', goodnight: 'goodnight', away: 'away mode' };
+    car: 'the car', todo: 'your list', snooze: 'the alarm', goodnight: 'goodnight', away: 'away mode', sound: 'the sleep sound', scene: 'your scene', nightcheck: 'the night check' };
   function topic(c) { return c.kind === 'ask' ? 'ask:' + c.what : TOPICS[c.kind] || c.kind; }
   function topicName(c) { return c.kind === 'ask' ? ({ alarms: 'your alarms', weather: 'the weather', bills: 'your bills', reminders: 'your reminders', inbox: 'your inbox', time: 'the time' }[c.what] || 'that') : TOPICS[c.kind] || c.kind; }
 
@@ -399,7 +450,8 @@
   const EXAMPLES = ['Lights off', 'Play some music', 'Wake me up at 6 30', 'What’s the weather tomorrow', 'Remind me in 20 minutes to check the oven', 'What bills are due',
     'Bedroom lights 30 percent', 'Make the lights blue', 'Movie mode', 'Lights off in 20 minutes', 'Play my chill playlist on the TV', 'Next song', 'Turn the music up', 'What’s playing',
     'Add milk to shopping', 'What’s on my shopping list', 'Remind me to call mom', 'Timer 10 minutes', 'When do I work next', 'What’s my day', 'Good morning',
-    'Start the car', 'TV off', 'Open Netflix', 'PS5 on', 'I’m leaving', 'Everything off', 'Goodnight', 'Tell me a joke'];
+    'Start the car', 'TV off', 'Open Netflix', 'PS5 on', 'I’m leaving', 'Everything off', 'Goodnight', 'Tell me a joke',
+    'Play rain for 30 minutes', 'Every day at 9 pm remind me to take my vitamins', 'Wake me up at 6 30 every weekday', 'Any weather warnings', 'Night check'];
 
   // When nothing matches: the example that shares the most words with what was heard ("turn alarm" -> "Wake me up at 6 30")
   const STOP = new Set('the a an my me to of on in at for it is please can you could would i im and this that be with jar jarvis oye hey turn set make what whats do get go up down off'.split(' '));
@@ -425,17 +477,19 @@
       'oye oy oi hoy hey computer tv television volume mute louder quieter netflix youtube prime video disney spotify playstation leaving im back everything hdmi ' +
       'play pause resume continue skip next previous song songs track music playlist album artist by shuffle repeat queue playing who sings like love liked favorite volume up down ' +
       'alarm alarms wake snooze am pm oclock morning afternoon evening tonight tomorrow noon midnight past quarter at when date bills bill due pay leave next ' +
-      'joke coin dice flip roll thanks thank hello word called jar jarvis laptop phone speaker').split(' ');
+      'joke coin dice flip roll thanks thank hello word called jar jarvis laptop phone speaker ' +
+      'rain fan noise sound sounds sleep every daily each weekday weekdays weekend weekends sunday monday tuesday wednesday thursday friday saturday warnings warning alerts alert check locked run').split(' ');
     const extra = [];
     for (const list of Object.values(WAKES)) for (const w of list) extra.push(...w.split(' '));
     for (const l of (ctx && ctx.lights) || []) extra.push(...norm(l.name).split(' '));
     for (const r of (ctx && ctx.rooms) || []) extra.push(...norm(r).split(' '));
     for (const l of (ctx && ctx.lists) || []) extra.push(...norm(l.name).split(' '));
     for (const n of (ctx && ctx.music) || []) extra.push(...norm(n).split(' '));   // playlist and artist names from Spotify
+    for (const sc of (ctx && ctx.saved) || []) extra.push(...norm(sc.name).split(' '));   // your own scenes
     const NOT_IN_VOSK = new Set(['jaar', 'jarr', 'jarvas', 'oclock', 'oyea', 'oyeh']);   // the speech model doesn't know these, and says so every time
     return [...new Set(base.concat(extra).filter(w => w && !/^\d+$/.test(w) && !NOT_IN_VOSK.has(w)))];
   }
 
   const K = { norm, clockIn, SCENE_WORDS, WHITES, COLORS, TV_APPS };
-  return { norm, wake, parse, vocab, closest, topicName, clockIn, WAKES, WAKE_NAMES, EXAMPLES, COLORS, PAGES };
+  return { norm, wake, parse, vocab, closest, topicName, clockIn, repeatIn, WAKES, WAKE_NAMES, EXAMPLES, COLORS, PAGES };
 });

@@ -1,5 +1,43 @@
 # What's new in Home it
 
+## v2.8.0 · December 4, 2026
+
+**The evening sets up the morning, and the bedroom screen knows who is home.** Home it sets the alarm for your next shift, checks the house at Goodnight, shows Environment Canada's weather warnings and adds time for snowy roads. With a PIN chosen, the bedroom screen is open when your phone is home, runs only the house when your partner's phone is home, and shows only the clock when nobody's is.
+
+### New
+- **Wake me for work.** Switch it on in Settings, Alarms and reminders, and Home it sets one alarm for your next shift: the start, minus the drive, minus your getting-ready time (45 minutes unless you change it). It follows the shift if it moves. Removing it means "not that morning", and "Bring it back" undoes that. With the wake-up light on, the bedroom lights brighten over the 15 minutes before it, when it's dark and you're home. Home it never moves an alarm by itself.
+- **Night check.** After Goodnight (by button or by voice) the screen shows a short list: is the car locked, are the lights and the TV off, is there an alarm in time for tomorrow's shift, is there fuel for the drive, and is anything unusual in the weather. What's wrong has a button beside it (Lock, Turn off, Set the alarm). "Jar, night check" runs it any time, and it says what's wrong out loud. When everything is fine it closes by itself.
+- **Weather warnings.** Environment Canada's warnings, watches and advisories for your town (free, no account). A warning shows as a pill on Today, in full on the Weather page, on the sleep clock, and once in your Inbox; it is ticked off there when it ends. "Jar, any weather warnings" reads them. Turn them off in Settings, Alarms and reminders.
+- **A leave time that knows the weather.** When snow or freezing rain is forecast around the time you leave, the leave time moves earlier by your "extra for snow" minutes (10 unless you change it) and says why. Frost overnight adds "the windshield needs scraping". When snow is coming before a work alarm, Home it asks "Wake 10 minutes earlier?" on Today and in the night check; yes moves that one alarm, no leaves it.
+- **Alarms and reminders that repeat.** "Jar, wake me up at 6:30 every weekday", "Jar, every day at 9 pm remind me to take my vitamins", or pick the days on the new Alarms and reminders page. Reminders can now be added on the screen too, and a reminder that rings has a Done button.
+- **Spoken heads-ups (off until you switch them on).** "Leave in ten minutes" before a shift, with a word about slippery roads or a frosty windshield. And the morning summary by itself when you stop the alarm. Both are in Settings, Alarms and reminders.
+- **More calendars, and Ontario's public holidays.** Up to six calendar links, each with a name and a colour, shown as a coloured dot beside its events. Ontario's public holidays show on their day (Settings, Calendars turns them off).
+- **Sleep sounds.** Rain, a fan or soft noise through the laptop's speakers, for 15 minutes to 8 hours, fading out over the last minute. The laptop makes the sound itself: nothing is downloaded or streamed. "Jar, play rain for 30 minutes", "Jar, stop the rain", or the row on the sleep clock and in the bedroom.
+- **Scenes that do more.** One of your saved scenes can also turn the TV on or off, open an app on it, and start or pause music. "Jar, movie night" runs your scene by its name.
+- **Simple routines.** "When this happens, do that", up to twelve: at a time on the days you pick, around sunset, before a shift, when you come home, when you leave, or when an alarm is stopped. A routine can run a scene, turn the lights off, start music, say a line or put a note in the Inbox. "Only when I'm home" keeps the timed ones quiet in an empty house. A routine can never start, unlock or lock the car.
+- **Battery care.** Settings, Health shows the laptop's battery, and a switch holds the charge near 60%, which is kinder to a battery that is always plugged in. The first time, Home it shows one command to run on the laptop so it is allowed to use that switch.
+- **Ready-made routines for your assistant.** Settings, Assistant has three to copy into Muse or Claude: a morning brief to the Inbox, "here is a photo of my schedule", and a Sunday money check-in. The assistant can also find them itself as prompts.
+- **New tools for your assistant.** `night_check`, `run_scene`, and `who_is_home`, which tells Split it and Budget it whether to show amounts.
+
+### Improved
+- **The connector speaks the newest MCP revision (2026-07-28)** next to the one assistants use today, so nothing has to be changed when Muse or Claude move over. With the newer one, a tool that can't be undone asks "are you sure" through the assistant before it runs. Assistants can also identify themselves with a Client ID Metadata Document instead of registering first.
+- **Settings has pages for the new parts:** Alarms and reminders, Scenes and routines, Calendars, Who's home and PIN, and Assistant.
+- **Your partner's phone.** Save it once under Who's home and PIN (or let Home it use the passenger phone the car already knows). Home it never switches anything on or off for it; it only tells Home it that someone you trust is in the house.
+
+### Security
+- **The at-home rule (off until you choose a PIN and switch it on).** On the bedroom screen:
+  - **Your phone is home:** everything works, no PIN.
+  - **Your phone is away and your partner's is home:** lights, TV, music, weather, timers, alarms and lists work. Money, the Inbox, pay, your apps, the car and Settings ask for the PIN.
+  - **Nobody's phone is home:** only the clock and the weather show until the PIN is entered. Nothing of yours is sent to the screen.
+
+  A right PIN opens the screen for 15 minutes, and "Lock this screen now" closes it sooner. Five wrong tries mean a 15 minute wait. A ringing alarm can always be stopped, and the car can always be locked or turned off. Starting the car still needs your phone at home, PIN or not. The laptop's voice can't take a PIN, so while something is held back it runs the house only, and with your partner home it leaves money out of what it says. Your own phone and other browsers sign in with your password as before.
+- **The PIN is 4 to 8 digits and is kept only as a salted hash** in `data/lock.json`. Easy ones (1234, 1111) are refused.
+- **Only a key made on the laptop can check the PIN for another app.** Budget it can ask Home it whether a PIN is right before it shows amounts; an assistant that signed in can't use that tool or see it.
+- **The newer connector takes the key in the Authorization header only,** never in the link.
+
+### Still to check on the laptop
+These work in the tests and the preview but could not be tried on the real machine from here: Environment Canada's live feed, the sleep sounds through the speakers (`aplay`), and where this laptop keeps its battery care switch.
+
 ## v2.7.0 · December 4, 2026
 
 ### Improved
