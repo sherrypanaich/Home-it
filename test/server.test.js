@@ -10,7 +10,7 @@ const { spawn, execFileSync } = require('child_process');
 const SERVER = path.join(__dirname, '..', 'server.js');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-test-'));
 const PORT = 8911, WX = 8912, BASE = `http://127.0.0.1:${PORT}`;
-const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: '127.0.0.1', WEATHER_URL: `http://127.0.0.1:${WX}/wx`, GEOCODE_URL: `http://127.0.0.1:${WX}/geo`, BACKUP_COPY_DIR: path.join(DATA, 'copy'), HOME_IT_QUIET: '1', CAL_PRIVATE: 'yes' };
+const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: '127.0.0.1', WEATHER_URL: `http://127.0.0.1:${WX}/wx`, GEOCODE_URL: `http://127.0.0.1:${WX}/geo`, BACKUP_COPY_DIR: path.join(DATA, 'copy'), HOME_IT_QUIET: '1', CAL_PRIVATE: 'yes', BACKLIGHT_DIR: path.join(DATA, 'no-backlight') };
 const cli = (args, extra = {}) => execFileSync('node', [SERVER, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
 let proc, fake, cookie = '';
 
@@ -196,7 +196,7 @@ test('voice is for the Home it laptop only, and alarms and reminders are kept by
   assert.equal((await call('/api/voice/say', { text: 'Hello' })).json.spoken, false);   // no Piper in tests: the screen uses its own voice
   assert.equal((await fetch(BASE + '/voice/model.tar.gz', { headers: fwd })).status, 403);
   assert.equal((await fetch(BASE + '/api/screen/backlight', { method: 'POST', headers: { ...fwd, 'Content-Type': 'application/json' }, body: '{"level":"sleep"}' })).status, 403);   // a phone can't dim the laptop
-  assert.equal((await call('/api/screen/backlight', { level: 'idle' })).json.ok, false);   // the test machine has no backlight
+  assert.equal((await call('/api/screen/backlight', { level: 'idle' })).json.ok, false);   // the test server gets no backlight, even on the laptop
   const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
   const heard = text => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(r => r.json());
   let r = await heard('jar wake me up at 6 30 am');
@@ -301,7 +301,7 @@ test('what Sherry said on Dec 3: whisper over Vosk, no echoes, more at once, and
   r = await heard({ text: 'Jar what alarms do I have', woke: true }); assert.equal(r.say, 'You don’t have any alarms');
   // reminders: list and cancel by what they are about
   await heard({ text: 'Jar remind me in 30 minutes to check the oven', woke: true });
-  r = await heard({ text: 'Jar what reminders do I have', woke: true }); assert.match(r.say, /^check the oven, /);
+  r = await heard({ text: 'Jar what reminders do I have', woke: true }); assert.match(r.say, /(^|\. )check the oven, /);   // other reminders may come first, e.g. just after midnight
   r = await heard({ text: 'Jar cancel the reminder about the oven', woke: true }); assert.equal(r.say, 'Cancelled the reminder to check the oven');
   r = await heard({ text: 'Jar read my inbox', woke: true }); assert.match(r.say, /inbox/i);
   await call('/api/alarms', { act: 'del', all: true }).catch(() => {});
