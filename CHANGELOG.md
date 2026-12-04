@@ -7,7 +7,7 @@
 ### Improved
 - **A warmer cabin on cold mornings.** Start car used to aim for 21 to 23°. It now goes from 21° on a mild day up to 27° in bitter cold: 23° just above freezing, 24° just below, 25° below -5, 26° below -10. The run time follows the same steps (5 to 8 minutes in the cold).
 - **The night counts.** Home it works out how cold your car got overnight. A car outside sinks to the night's low and warms back up with the air over about six hours, so a -9° night on a 3° morning is treated like a -9° morning. By the afternoon the night no longer counts.
-- **It says why.** The car page now reads, for example, "Freezing (feels -6°, car about -7° after -8° overnight, so 25°)".
+- **It says why.** Change this start now begins with the reason, for example, "Freezing (feels -6°, car about -7° after -8° overnight, so 25°)".
 - **You still decide.** "Warmth" in the car settings (Cooler, Normal, Warmer) moves every start by 2°, and Change this start sets any temperature for one start. Home it still never starts the car by itself.
 
 ## v2.8.0 · December 4, 2026

@@ -1310,7 +1310,7 @@
     if (sh === 'carstart'){
       var plan = Object.assign({}, CAR && CAR.plan || {}), p = CAR && CAR.prefs || {};
       var v = function(k){ return fv('c_' + k, plan[k]); };
-      return sheetWrap('cs', 'Change this start', 'For this start only. After it, the weather picks again.',
+      return sheetWrap('cs', 'Change this start', (plan.why ? plan.why + ' ' : '') + 'Changes here are for this start only. After it, the weather picks again.',
         '<div>' + setting('Run for', '', stepperHtml('c_minutes', v('minutes') || 5, 'min', 2, 8, 1, 'Run for')) + setting('Heat to', '', stepperHtml('c_temp', v('temp') || 21, '°', 16, 28, 1, 'Heat to'))
         + setting('Front defrost', '', swHtml(v('defrost'), 'Front defrost', 'data-act="f" data-k="c_defrost" data-v="' + !v('defrost') + '"'))
         + setting('Rear window', '', swHtml(v('rear'), 'Rear window', 'data-act="f" data-k="c_rear" data-v="' + !v('rear') + '"'))
