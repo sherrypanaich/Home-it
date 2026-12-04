@@ -12,7 +12,7 @@ const COLORS = { red: [255, 0, 0], orange: [255, 110, 0], yellow: [255, 200, 0],
 const WHITES = { candle: 2200, warm: 2700, soft: 3000, neutral: 4000, cool: 5000, daylight: 6500 };
 const ROOM_MAX = 12, BULB_MAX = 40, SCHED_MAX = 20, SAVED_MAX = 12;
 
-module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = require('./wiz'), now = () => new Date() }) {
+module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = require('./wiz'), now = () => new Date(), extras = async () => [], tvApps = () => [] }) {
   const FILE = path.join(DATA_DIR, 'lights.json');
   let all = {};
   try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
@@ -72,7 +72,7 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
     if (lost.length) find(null).then(() => lost.some(m => live.get(m) && !live.get(m).gone) && changed(uid)).catch(() => {});
     return { bulbs: me.bulbs.map((b, i) => ({ mac: b.mac, name: b.name, room: b.room, gone: st[i].gone, now: st[i].now, ip: b.ip, seen: st[i].okAt || 0 })),
       rooms: roomsOf(me), schedules: me.schedules, sleep: me.sleep && me.sleep.at > Date.now() ? me.sleep : null,
-      saved: me.saved.map(x => ({ id: x.id, name: x.name, n: Object.keys(x.bulbs).length })),
+      saved: me.saved.map(x => ({ id: x.id, name: x.name, n: Object.keys(x.bulbs).length, also: x.also || {} })),
       scenes: wiz.SCENES, colors: Object.keys(COLORS), whites: WHITES };
   }
 
@@ -94,6 +94,9 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
     save(); changed(uid);
     return (had ? 'Updated ' : 'Saved ') + n;
   }
+  // A scene can do more than the lights: the TV (on, off, an app) and music (pause, or play something). Those are done
+  // by `extras` (the server knows the TV and Spotify); the lights go first, and a TV or music that doesn't answer
+  // never stops the lights from changing.
   async function runScene(uid, idOrName) {
     const me = mine(uid), key = String(idOrName || '').toLowerCase();
     const sc = me.saved.find(x => x.id === idOrName) || me.saved.find(x => x.name.toLowerCase() === key) || bad('That scene is gone.');
@@ -105,8 +108,23 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
       live.set(b.mac, { at: Date.now(), okAt: Date.now(), now: { ...w }, gone: false });
     }));
     changed(uid);
-    if (!list.length || miss === list.length) bad('The lights aren’t answering. Are they switched on at the wall?');
-    return sc.name + (miss ? ' (' + miss + ' didn’t answer)' : '');
+    const dark = !list.length || miss === list.length, also = sc.also && (sc.also.tv || sc.also.music) ? await extras(uid, sc.also).catch(() => []) : [];
+    if (dark && !also.length) bad('The lights aren’t answering. Are they switched on at the wall?');
+    return sc.name + (dark ? ' (the lights didn’t answer)' : miss ? ' (' + miss + ' didn’t answer)' : '') + (also.length ? ' · ' + also.join(' · ') : '');
+  }
+  // tv: '' | 'on' | 'off' | 'app:<id>'      music: '' | 'pause' | 'play:<what>' ('play:' alone carries on what was playing)
+  function sceneAlso(uid, id, b) {
+    const sc = mine(uid).saved.find(x => x.id === id) || bad('That scene is gone.'), also = {};
+    const tv = String(b.tv || ''), music = String(b.music || '');
+    if (tv === 'on' || tv === 'off') also.tv = tv;
+    else if (tv.startsWith('app:')) { if (!tvApps().includes(tv.slice(4))) bad('Pick one of the TV’s apps.'); also.tv = tv; }
+    else if (tv) bad('The TV can be switched on, off, or opened on an app.');
+    if (music === 'pause') also.music = 'pause';
+    else if (music.startsWith('play:')) also.music = 'play:' + text(music.slice(5), 60);
+    else if (music) bad('Music can be paused, or something can be played.');
+    if (Object.keys(also).length) sc.also = also; else delete sc.also;
+    save(); changed(uid);
+    return 'Saved';
   }
 
   // Do something to some bulbs. Returns a short sentence for the screen (and for the voice to say).
@@ -245,13 +263,14 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
       if (p === '/api/lights/schedule-toggle') { const s = me.schedules.find(x => x.id === b.id) || bad('That schedule is gone.'); s.off = !s.off; save(); return reply(s.off ? 'Schedule paused' : 'Schedule on'), true; }
       if (p === '/api/lights/scene-save') return reply(await saveScene(uid, b.name), true), true;
       if (p === '/api/lights/scene-run') return reply(await runScene(uid, String(b.id || b.name || ''))), true;
+      if (p === '/api/lights/scene-also') return reply(sceneAlso(uid, String(b.id || ''), b)), true;
       if (p === '/api/lights/scene-del') { me.saved = me.saved.filter(x => x.id !== b.id); save(); return reply('Scene removed'), true; }
       if (p === '/api/lights/schedule-del') { me.schedules = me.schedules.filter(x => x.id !== b.id); save(); return reply('Schedule removed'), true; }
     } catch (e) { return send(res, e.status || 502, { error: e.message }), true; }
     return false;
   }
 
-  return { handle, apply, saveScene, runScene, want: cleanWant, sleepIn, fade, view, words, find, has: uid => mine(uid).bulbs.length > 0, COLORS, WHITES, SCENES: wiz.SCENES, runSchedules, stop: () => { clearInterval(timer); for (const f of fades.values()) clearInterval(f.timer); fades.clear(); } };
+  return { handle, apply, saveScene, runScene, sceneAlso, savedNames: uid => mine(uid).saved.map(x => ({ id: x.id, name: x.name })), want: cleanWant, sleepIn, fade, view, words, find, has: uid => mine(uid).bulbs.length > 0, COLORS, WHITES, SCENES: wiz.SCENES, runSchedules, stop: () => { clearInterval(timer); for (const f of fades.values()) clearInterval(f.timer); fades.clear(); } };
 };
 module.exports.COLORS = COLORS;
 module.exports.WHITES = WHITES;

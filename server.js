@@ -122,10 +122,18 @@ function stateOf(uid) {
   return s;
 }
 const withCal = uid => { const s = stateOf(uid), c = calFor(uid); return c.rows.length ? { ...s, cal: c.rows } : s; };   // calendar rows ride along; they are never saved
-const viewFor = (uid, req) => ({ me: { name: nameFor(uid), kiosk: !!sessionOf(req)?.kiosk, laptop: isDirect(req) }, version: VERSION, today: today(), state: withCal(uid), cal: calFor(uid).state });
+// What a screen is sent. The bedroom screen gets less while the at-home rule holds things back (lock.js).
+const levelFor = (uid, req) => sessionOf(req)?.kiosk ? lock.level(uid) : 'open';
+const viewFor = (uid, req) => {
+  const c = calFor(uid), lv = levelFor(uid, req), open = lv === 'open';
+  return { me: { name: nameFor(uid), kiosk: !!sessionOf(req)?.kiosk, laptop: isDirect(req) }, version: VERSION, today: today(), state: LOCK.strip(H, withCal(uid), lv), cal: open ? c.state : '', cals: open ? c.cals : [], lock: { ...lock.view(uid), level: lv } };
+};
+let plans = null;   // plans.js, made further down: the work alarm follows the shifts and settings as they change
 function applyOp(uid, op, args) {
   const s = stateOf(uid), msg = H.apply(s, op, args, { today: today(), rid, now: Date.now() });
-  saveDb(); return msg;
+  saveDb();
+  if (plans && /^(shift|settings|plan)\./.test(op)) { try { plans.planWake(uid); } catch {} }
+  return msg;
 }
 
 // v2.3.1, once: Sherry picked "Jar" as the wake word (Dec 3), so homes still on the old default "Oye" move to Jar.
@@ -206,6 +214,7 @@ async function kioskNeedsPhone(req, p, m, url) {
   if (m === 'GET') return p === '/auth/google' && url.searchParams.get('mode') === 'link';
   if (p.startsWith('/api/account/') || p === '/api/invite') return true;
   if (p === '/api/away/settings') return (await readBody(req)).mac != null;
+  if (p === '/api/lock/set' || p === '/api/away/partner') return true;   // the PIN and whose phones count: changed from your phone, or here while it is home
   if (p === '/api/car/lock') return (await readBody(req)).on === false;
   return /^\/api\/car\/(start|link|code-send|code|pick|forget|passenger)$/.test(p);
 }
@@ -279,7 +288,8 @@ const mcp = require('./mcp')({ DATA_DIR, users: () => users, findUser, checkLogi
   applyOp: (uid, op, args) => { const msg = applyOp(uid, op, args); changed(uid); return msg; },   // the screen updates as the assistant works
   weather: uid => weatherFor(stateOf(uid).settings), money: uid => moneyFor(uid),
   lights: new Proxy({}, { get: (_, k) => lights[k] }), devices: new Proxy({}, { get: (_, k) => devices[k] }), voice: (uid, t) => runVoice(uid, t),
-  needsCode: uid => accounts.needsCode(uid), checkCode: (uid, code) => accounts.checkCode(uid, code) });
+  needsCode: uid => accounts.needsCode(uid), checkCode: (uid, code) => accounts.checkCode(uid, code),
+  dayNow: uid => dayNow(uid), alerts: uid => alertsFor(uid), nightCheck: uid => plans.nightCheck(uid), lock: new Proxy({}, { get: (_, k) => lock[k] }) });
 const accounts = require('./accounts')({ appName: 'Home it', envFile: 'home-it.env', cookieName: 'hi', tagline: '',
   users: () => users, saveUsers, endSessions, docs: () => ({}), saveDb: () => {}, broadcast: () => {}, hashPw, findUser, setCookie, cookies, clientIp, misses,
   noteMiss, tooManyTries, nameFor, readBody, send, file, secure, SESSION_DAYS });
@@ -368,12 +378,30 @@ async function openApp(uid, a, req, { signedOut = false } = {}) {
 const car = require('./car')({ DATA_DIR, vault, readBody, send, changed, weatherFor: set => weatherFor(set), settingsOf: uid => stateOf(uid).settings, macNear: mac => devices.macNear(mac) });
 
 // ---------- lights, TV, PS5 and Away mode (lights.js, devices.js) ----------
-const lights = require('./lights')({ DATA_DIR, readBody, send, changed });
+const lights = require('./lights')({ DATA_DIR, readBody, send, changed, tvApps: () => Object.keys(devices.APPS), extras: (uid, also) => sceneExtras(uid, also) });
+// What a scene does besides the lights: the TV and the music. Each is tried by itself; one that fails just says so.
+async function sceneExtras(uid, also) {
+  const did = [], tv = also.tv || '', mu = also.music || '';
+  if (tv && devices.has(uid)) { try { did.push(tv.startsWith('app:') ? await devices.tvDo(uid, 'app', tv.slice(4)) : await devices.tvDo(uid, tv)); } catch (e) { did.push('TV: ' + e.message); } }
+  if (mu && spotify.linked(uid)) {
+    try { did.push(mu === 'pause' ? await spotify.act(uid, { act: 'pause' }) : mu === 'play:' ? await spotify.act(uid, { act: 'resume' }) : await spotify.act(uid, Object.assign({ act: 'play' }, CMD.parse('play ' + mu.slice(5), {}).kind === 'music' ? CMD.parse('play ' + mu.slice(5), {}) : { q: mu.slice(5), type: '' }))); }
+    catch (e) { did.push('Music: ' + e.message); }
+  }
+  return did.filter(Boolean);
+}
 async function isDark(uid) {
   const s = stateOf(uid), w = await weatherFor(s.settings).catch(() => null), m = t => t ? H.mins(t) : null;
   return H.dayView(s, new Date(), w && w.ok ? { rise: m(w.sunrise), set: m(w.sunset) } : null).dark;
 }
-const devices = require('./devices')({ DATA_DIR, readBody, send, changed, lights, isDark });
+const devices = require('./devices')({ DATA_DIR, readBody, send, changed, lights, isDark,
+  passengerOf: uid => { const p = car.passengerOf(uid); return p && p.mac ? p : null; },
+  onAway: (uid, k) => { routines.fire(uid, k).catch(() => {}); }, onWho: uid => changed(uid) });
+// The at-home rule (lock.js): open when your phone is home, a PIN when it isn't, a little lighter when your partner is home
+const LOCK = require('./lock');
+const lock = LOCK({ DATA_DIR, who: uid => devices.who(uid), changed: uid => changed(uid) });
+// Sleep sounds through the laptop's speakers (sounds.js) and battery care (battery.js)
+const sounds = require('./sounds')({ changed: () => { const uid = ownerUid(); if (uid) changed(uid); } });
+const battery = require('./battery')();
 const backlight = require('./backlight')({ DATA_DIR });   // the laptop screen's own brightness
 // ---------- music (spotify.js) and alarms, reminders, voice timers (alarms.js) ----------
 const spotify = require('./spotify')({ DATA_DIR, readBody, send, changed, openTvApp: () => { const uid = ownerUid(); return uid && devices.has(uid) ? devices.tvDo(uid, 'app', 'spotify') : Promise.reject(new Error('no TV')); } });
@@ -412,7 +440,25 @@ const alarms = require('./alarms')({ DATA_DIR, changed: uid => changed(uid), tic
   tell(uid, 'ring', d);
   if (!d.stop && !screensOf(uid)) sayAloud(d.say, { chime: true });
   if (d.first && d.music && spotify.linked(uid)) spotify.act(uid, { act: 'resume' }).catch(() => {});
-} });
+  if (d.first && d.kind === 'alarm') routines.fire(uid, 'alarm').catch(() => {});
+}, stopped: (uid, a) => plans && plans.stopped(uid, a), removed: (uid, a) => plans && plans.removed(uid, a) });
+// Something Home it says by itself (a heads-up, the morning summary): spoken like a voice answer and shown on open screens.
+async function announce(uid, text, o = {}) {
+  if (!text) return;
+  const screens = screensOf(uid), piper = await piperUp();
+  let spoken = false;
+  if (piper || !screens) { sayAloud(text, { chime: !!o.chime }); spoken = true; }
+  const w = heardWait.get(uid) || {}; w.lastSaid = text; heardWait.set(uid, w);   // the listener must not take Home it's own voice for a command
+  tell(uid, 'voice', { heard: '', say: text, do: {}, spoken, note: true });
+}
+// Weather warnings (alerts.js) for the place the weather is set to
+const alerts = require('./alerts')();
+const alertsFor = async uid => { const set = stateOf(uid).settings; return set.alerts === 'off' ? { ok: true, list: [], off: true } : alerts.forPlace(set); };
+// The day as the screen shows it, with the weather in it (so "leave by" knows about snow)
+async function dayNow(uid) {
+  const s = stateOf(uid), w = await weatherFor(s.settings).catch(() => null), m = t => t ? H.mins(t) : null;
+  return H.dayView(s, new Date(), w && w.ok ? { rise: m(w.sunrise), set: m(w.sunset), wx: w } : null);
+}
 const whenWords = ms => { const d = new Date(ms), t = sayTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), day = H.ymd(d), td = today();
   return t + (day === td ? '' : day === H.addDays(td, 1) ? ' tomorrow' : ' on ' + dayName(d)); };
 const inWords = ms => { const m = Math.round((ms - Date.now()) / 60e3), mins = n => n + ' minute' + (n === 1 ? '' : 's'); return m < 60 ? mins(m) : Math.floor(m / 60) + ' hour' + (m >= 120 ? 's' : '') + (m % 60 ? ' and ' + mins(m % 60) : ''); };
@@ -420,7 +466,35 @@ const JOKES = ['Why did the scarecrow win an award? He was outstanding in his fi
   'What do you call a fake noodle? An impasta.', 'Why did the bicycle fall over? It was two tired.', 'I’m reading a book about anti-gravity. It’s impossible to put down.', 'What do you call cheese that isn’t yours? Nacho cheese.',
   'Why can’t a nose be twelve inches long? Then it would be a foot.', 'How does a penguin build its house? Igloos it together.', 'Why did the coffee file a police report? It got mugged.'];
 const pick = a => a[Math.floor(Math.random() * a.length)];
+const daysWords = d => d.length === 7 ? 'every day' : d.join() === '1,2,3,4,5' ? 'every weekday' : d.join() === '0,6' ? 'every weekend' : 'every ' + d.map(x => H.DAYS_LONG[x === 0 ? 6 : x - 1] || '').join(' and ');
 const dayName = d => (typeof d === 'string' ? new Date(d + 'T12:00') : d).toLocaleDateString('en-CA', { weekday: 'long' });
+
+// The evening sets up the morning (plans.js): the work alarm, its wake-up light, the night check, spoken heads-ups
+plans = require('./plans')({ H, stateOf, applyOp, alarms, lights, devices, car, weatherFor: set => weatherFor(set), alertsFor, announce, changed, isDark,
+  morning: async uid => (await runVoice(uid, '', '', { parsed: { kind: 'ask', what: 'morning', heard: '' } })).say });
+// Simple routines (routines.js): a scene, the lights off, music, a spoken line or an Inbox note. Never the car.
+const routines = require('./routines')({ DATA_DIR, readBody, send, changed, isHome: uid => devices.awayState(uid) !== 'away',
+  async run(uid, a, r) {
+    if (a.k === 'scene') return lights.runScene(uid, a.id);
+    if (a.k === 'lights') return lights.has(uid) ? lights.apply(uid, 'all', { on: false }) : '';
+    if (a.k === 'music') { if (!spotify.linked(uid)) return 'Spotify isn’t connected'; const c = a.q ? CMD.parse('play ' + a.q, {}) : null; return spotify.act(uid, c && c.kind === 'music' ? c : { act: 'resume' }); }
+    if (a.k === 'say') { await announce(uid, a.t); return 'Said'; }
+    if (a.k === 'inbox') { applyOp(uid, 'inbox.add', { t: a.t, kind: 'info', from: r.name, key: 'routine:' + r.id + ':' + today() }); changed(uid); return 'Added to your inbox'; }
+    return '';
+  } });
+async function routineTick(uid) {
+  const s = stateOf(uid), w = await weatherFor(s.settings).catch(() => null), t = today(), shifts = [];
+  for (const d of [t, H.addDays(t, 1)]) for (const x of H.shiftsOn(s, d)) { const [y, mo, da] = d.split('-').map(Number); shifts.push(new Date(y, mo - 1, da, +x.start.slice(0, 2), +x.start.slice(3, 5)).getTime()); }
+  return routines.tick(uid, { sunset: w && w.ok && w.sunset ? H.mins(w.sunset) : null, shifts });
+}
+let lastLevel = new Map();
+function planTick() {
+  for (const uid of Object.keys(users.users)) {
+    plans.tick(uid).catch(e => console.error('plans:', e.message));
+    if (routines.list(uid).length) routineTick(uid).catch(e => console.error('routines:', e.message));
+    const lv = lock.level(uid); if (lastLevel.get(uid) !== lv) { if (lastLevel.has(uid)) changed(uid); lastLevel.set(uid, lv); }   // the PIN window ran out, or someone came or went
+  }
+}
 
 // Goodnight: lights off and the TV off (the screen itself goes dark on its own)
 async function goodnight(uid) {
@@ -438,7 +512,7 @@ const sayTime = t => { const [h, m] = t.split(':').map(Number); return (h % 12 |
 function voiceCtx(uid) {
   const s = stateOf(uid), w = lights.words(uid);
   if (spotify.linked(uid)) spotify.names(uid).catch(() => {});   // refreshes the names in the background every few hours
-  return { rooms: w.rooms, lights: w.lights, lists: H.listKeys(s).map(k => ({ key: k, name: H.listName(s, k) })), scenes: lights.SCENES, music: spotify.words(uid) };
+  return { rooms: w.rooms, lights: w.lights, lists: H.listKeys(s).map(k => ({ key: k, name: H.listName(s, k) })), scenes: lights.SCENES, music: spotify.words(uid), saved: lights.savedNames(uid) };
 }
 // Returns { say, do }: say is the sentence for the screen and the voice; do is for the screen (timer, page, car, goodnight).
 // o.laptop: the words came from the Home it laptop's own microphone (its listener or its screen), not from an assistant.
@@ -452,6 +526,16 @@ async function runVoice(uid, words, free, o = {}) {
     if (f.kind === 'music' && f.q && f.act === c.act) Object.assign(c, { q: f.q, type: f.type || c.type, by: f.by, where: c.where || f.where });
   }
   const tryIt = async f => { try { return await f(); } catch (e) { return e.message; } };
+  // The at-home rule: the laptop's own voice can't take a PIN, so while something is held back it runs the house and
+  // keeps private things to itself. (Assistants sign in their own way and don't come through here.)
+  const lv = o.laptop ? lock.level(uid) : 'open';
+  if (lv !== 'open' && !['multi', 'clarify', 'vague', 'yes', 'no', 'cancel', 'snooze'].includes(c.kind)) {
+    const house = ['lights', 'sleep', 'tv', 'ps5', 'music', 'timer', 'alarm', 'remind', 'sound', 'scene', 'goodnight', 'alloff', 'away', 'fun', 'help', 'todo', 'nightcheck'].includes(c.kind)
+      || (c.kind === 'ask' && ['time', 'date', 'weather', 'alerts', 'timer', 'lights'].includes(c.what)) || (c.kind === 'car' && c.act === 'lock');
+    if (lv === 'locked') return { say: 'Nobody’s phone is home, so I’m locked. Enter the PIN on the screen.' };
+    if (!house) return { say: 'That one needs your PIN on the screen.' };
+  }
+  if (lv === 'open' && o.laptop && devices.who(uid).partner) o = Object.assign({}, o, { noMoney: true });   // your partner is home: spoken answers leave money out
   switch (c.kind) {
     case 'multi': {   // "turn off the TV and the PS5"
       const said = [];
@@ -487,7 +571,14 @@ async function runVoice(uid, words, free, o = {}) {
     case 'ps5': return { say: await tryIt(() => devices.psDo(uid, c.act)) };
     case 'away': return { say: await tryIt(() => c.on ? devices.goAway(uid, 'voice') : devices.comeHome(uid, 'voice')) };
     case 'alloff': unduck(uid, true); return { say: await tryIt(async () => (await goodnight(uid)).replace(/^Goodnight/, 'Everything off').replace(/^Everything off$/, 'Nothing was on')) };
-    case 'goodnight': unduck(uid, true); return { say: await goodnight(uid), do: { goodnight: true } };
+    case 'goodnight': {
+      unduck(uid, true);
+      const msg = await goodnight(uid), chk = await plans.nightCheck(uid).catch(() => null);
+      return { say: msg + (chk ? '. ' + chk.say : ''), do: { goodnight: true, check: chk } };
+    }
+    case 'nightcheck': { const chk = await plans.nightCheck(uid); return { say: chk.say, do: { check: chk } }; }
+    case 'sound': return { say: await tryIt(() => c.act === 'stop' ? sounds.stop() : sounds.start(c.sound, c.minutes || 30)) };
+    case 'scene': return { say: await tryIt(() => lights.runScene(uid, c.id)) };
     case 'todo': { const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list }); changed(uid); return 'Added ' + c.t + ' to ' + c.listName; }); return { say: msg }; }
     case 'company': { applyOp(uid, 'company.set', { on: c.on }); changed(uid); return { say: c.on ? 'Company mode on. Money is hidden' : 'Company mode off' }; }
     case 'timer':
@@ -509,6 +600,7 @@ async function runVoice(uid, words, free, o = {}) {
     case 'page': return { say: '', do: { page: c.page } };
     case 'yes': case 'no': case 'cancel':
       if (c.kind === 'cancel' && alarms.isRinging(uid)) { const a = alarms.stop(uid); return { say: a.kind === 'alarm' ? 'Alarm off' : 'Okay', do: { cancel: true } }; }
+      if (c.kind === 'cancel' && /^(stop|quiet|shut up)$/.test(c.heard) && sounds.view().playing) { sounds.stop(); return { say: '', do: { cancel: true } }; }
       if (c.kind === 'cancel' && /^(stop|quiet|shut up)$/.test(c.heard)) { const n = await spotify.playing(uid); if (n && n.playing) { await spotify.act(uid, { act: 'pause' }); return { say: '', do: { cancel: true } }; } }
       return { say: c.kind === 'cancel' ? 'Okay' : 'Nothing to answer right now', do: { [c.kind]: true } };
     case 'help': return { say: 'Try: ' + CMD.EXAMPLES.slice(0, 6).join(', ') };
@@ -545,7 +637,7 @@ async function runVoice(uid, words, free, o = {}) {
         return { say: 'Cancelled your ' + whenWords(one.at) + ' alarm' };
       }
       const a = await tryIt(() => alarms.add(uid, 'alarm', c)); if (typeof a === 'string') return { say: a };
-      return { say: 'Alarm set for ' + whenWords(a.at) + (a.music && spotify.linked(uid) ? ', with music' : '') };
+      return { say: 'Alarm set for ' + whenWords(a.at) + (a.days ? ', ' + daysWords(a.days) : '') + (a.music && spotify.linked(uid) ? ', with music' : '') };
     }
     case 'remind': {
       if (c.act === 'off') {
@@ -559,7 +651,7 @@ async function runVoice(uid, words, free, o = {}) {
       }
       if (c.need === 'what') return { say: 'What should I remind you about?', follow: { k: 'remind-what' } };
       if (c.need === 'time') return { say: 'When should I remind you?', follow: { k: 'remind-time', t: c.t } };
-      const a = await tryIt(() => alarms.add(uid, 'remind', c)); return { say: typeof a === 'string' ? a : 'Okay, I’ll remind you ' + (c.inMin != null ? 'in ' + inWords(a.at) : 'at ' + whenWords(a.at)) + ' to ' + a.t }; }
+      const a = await tryIt(() => alarms.add(uid, 'remind', c)); return { say: typeof a === 'string' ? a : 'Okay, I’ll remind you ' + (a.days ? daysWords(a.days) + ' at ' + whenWords(a.at).replace(/ (tomorrow|on \w+)$/, '') : c.inMin != null ? 'in ' + inWords(a.at) : 'at ' + whenWords(a.at)) + ' to ' + a.t }; }
     case 'snooze': { const a = alarms.snooze(uid); return { say: a ? 'Snoozed for 9 minutes' : 'Nothing is ringing' }; }
     case 'fun': {
       if (c.what === 'joke') return { say: pick(JOKES) };
@@ -588,6 +680,7 @@ async function runVoice(uid, words, free, o = {}) {
         l.sort((a, b) => (b.hi ? 1 : 0) - (a.hi ? 1 : 0));
         return { say: l.length + ' thing' + (l.length > 1 ? 's' : '') + ' in your inbox. ' + l.slice(0, 4).map(x => x.t).join('. ') + (l.length > 4 ? '. And ' + (l.length - 4) + ' more' : ''), do: { page: 'inbox' } };
       }
+      if ((c.what === 'bills' || c.what === 'money') && o.noMoney) return { say: 'I’ll keep money for when it’s just you. It’s on your phone.' };
       if (c.what === 'bills') {
         const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return { say: 'Money is hidden in company mode.' };
         const t = today(), b = H.billList(s, m.budget && m.budget.bills, t, 14).filter(x => !x.paid);
@@ -606,7 +699,10 @@ async function runVoice(uid, words, free, o = {}) {
         }
         if (!x) return { say: 'No shifts coming up' };
         const day = x.date === t ? 'today' : x.date === H.addDays(t, 1) ? 'tomorrow' : dayName(x.date);
-        if (c.what === 'leave') { const lv = H.mins(x.start) - (+s.settings.travel || 0); return { say: 'Work ' + day + ' at ' + sayTime(x.start) + '. Leave by ' + sayTime(H.hhmm(Math.max(0, lv))) + (x.date === t && lv > nm ? ', in ' + inWords(Date.now() + (lv - nm) * 60e3) : '') }; }
+        if (c.what === 'leave') {
+          const v = x.date === t ? await dayNow(uid) : null, extra = v && v.shift && v.shift.start === x.start ? v.extra : 0, lv = H.mins(x.start) - (+s.settings.travel || 0) - extra;
+          return { say: 'Work ' + day + ' at ' + sayTime(x.start) + '. Leave by ' + sayTime(H.hhmm(Math.max(0, lv))) + (x.date === t && lv > nm ? ', in ' + inWords(Date.now() + (lv - nm) * 60e3) : '') + (extra ? '. That has ' + extra + ' extra minutes for the roads' : '') + (v && v.scrape ? '. The windshield needs scraping' : '') };
+        }
         return { say: 'You work ' + day + ', ' + sayTime(x.start) + ' to ' + sayTime(x.end) + (x.place && x.place !== 'Work' ? ' at ' + x.place : '') };
       }
       if (c.what === 'tomorrow') {
@@ -622,14 +718,16 @@ async function runVoice(uid, words, free, o = {}) {
         return { say: items.length ? c.listName + ': ' + items.slice(0, 8).map(x => x.t).join(', ') + (items.length > 8 ? ', and ' + (items.length - 8) + ' more' : '') : 'Your ' + c.listName + ' list is empty' };
       }
       if (c.what === 'morning') {
-        const d = new Date(), w = await weatherFor(s.settings).catch(() => ({})), v = H.dayView(s, d), bits = [];
+        const d = new Date(), w = await weatherFor(s.settings).catch(() => ({})), v = await dayNow(uid), bits = [];
         bits.push((d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening') + (nameFor(uid) ? ' ' + nameFor(uid) : '') + '. It’s ' + sayTime(H.hhmm(d.getHours() * 60 + d.getMinutes())));
         if (w && w.ok) bits.push(`${w.temp} degrees and ${skyWords(w.code)}, high ${w.hi}${w.rain >= 40 ? ', ' + w.rain + ' percent chance of rain or snow' : ''}`);
-        if (v.phase === 'before' || v.phase === 'soon') bits.push('Work at ' + sayTime(v.shift.start) + ', leave by ' + sayTime(H.hhmm(v.leaveM)));
+        const al = (await alertsFor(uid).catch(() => ({ list: [] }))).list.filter(x => x.kind !== 'statement');
+        if (al.length) bits.push(al[0].name + ' in effect');
+        if (v.phase === 'before' || v.phase === 'soon') bits.push('Work at ' + sayTime(v.shift.start) + ', leave by ' + sayTime(H.hhmm(v.leaveM)) + (v.extra ? ', with ' + v.extra + ' extra minutes for the roads' : '') + (v.scrape ? '. The windshield needs scraping' : ''));
         else if (v.phase === 'working') bits.push('You’re at work until ' + sayTime(H.hhmm(v.endM)));
         else bits.push(v.phase === 'done' ? 'Work is done for today' : 'No work today');
         if (v.events.length) bits.push(v.events.map(e => e.t + (e.time ? ' at ' + sayTime(e.time) : '')).join(', '));
-        const m = await moneyFor(uid).catch(() => ({}));
+        const m = o.noMoney ? { hidden: true } : await moneyFor(uid).catch(() => ({}));
         if (!m.hidden) { const b = H.billList(s, m.budget && m.budget.bills, today(), 2).filter(x => !x.paid); if (b.length) bits.push(b.map(x => x.n).join(' and ') + (b.length > 1 ? ' are' : ' is') + ' due soon'); }
         const left = s.lists.today.filter(x => !x.d).length; if (left) bits.push(left + ' thing' + (left > 1 ? 's' : '') + ' on your list');
         return { say: bits.join('. ') + '.' };
@@ -639,6 +737,7 @@ async function runVoice(uid, words, free, o = {}) {
         if (c.when === 'tomorrow') { const d = w.days[0] || {}; return { say: `Tomorrow: ${skyWords(d.code)}, high ${d.hi}, low ${d.lo}${d.rain >= 30 ? ', ' + d.rain + ' percent chance of rain or snow' : ''}.` }; }
         return { say: w.days.slice(0, 5).map(d => dayName(d.date) + ' ' + skyWords(d.code) + ', high ' + d.hi).join('. ') + '.' };
       }
+      if (c.what === 'alerts') { const al = (await alertsFor(uid).catch(() => ({ list: [] }))).list; return { say: al.length ? al.map(x => x.name + (x.area ? ' for ' + x.area : '')).join('. ') + '.' : 'No weather warnings right now.' }; }
       if (c.what === 'weather') { const w = await weatherFor(s.settings); return { say: w.ok ? `It’s ${w.temp} degrees and ${skyWords(w.code)}, feels like ${w.feels}. High ${w.hi}, low ${w.lo}${w.rain >= 30 ? ', ' + w.rain + ' percent chance of rain or snow' : ''}.` : 'I can’t get the weather right now.' }; }
       if (c.what === 'money') {
         const m = await moneyFor(uid); if (m.hidden) return { say: 'Money is hidden in company mode.' };
@@ -646,7 +745,7 @@ async function runVoice(uid, words, free, o = {}) {
         return { say: bits.length ? bits.join('. ') : 'Split it and Budget it aren’t linked yet.' };
       }
       if (c.what === 'lights') { const v = await lights.view(uid); const on = v.bulbs.filter(b => b.now && b.now.on); return { say: !v.bulbs.length ? 'No lights set up yet.' : on.length ? on.map(b => b.name).join(', ') + (on.length > 1 ? ' are' : ' is') + ' on.' : 'All the lights are off.' }; }
-      const v = H.dayView(s, new Date()), left = s.lists.today.filter(x => !x.d).length, bits = [];
+      const v = await dayNow(uid), left = s.lists.today.filter(x => !x.d).length, bits = [];
       if (v.phase === 'working') bits.push('You’re at work until ' + sayTime(H.hhmm(v.endM)));
       else if (v.phase === 'before' || v.phase === 'soon') bits.push('Work at ' + sayTime(v.shift.start) + ', leave by ' + sayTime(H.hhmm(v.leaveM)));
       else bits.push(v.phase === 'done' ? 'Work is done for today' : 'No work today');
@@ -892,15 +991,22 @@ async function finish(uid, w, out) {
 const ICS = require('./ics');
 const SAFE = require('./safefetch');
 const CAL_PRIVATE = /^(1|yes|true|on)$/i.test((process.env.CAL_PRIVATE || '').trim());
-const calCache = new Map();   // uid -> { url, at, rows, state: 'ok' | 'wait' | 'fail', busy }
+const calCache = new Map();   // uid|url -> { url, at, rows, state: 'ok' | 'wait' | 'fail', busy }
+// The first link (Settings, Calendar) and any more added with a name and a colour (H.OPS cal.add)
+const calList = uid => { const s = stateOf(uid); return [s.settings.calUrl ? { id: 'main', name: '', url: s.settings.calUrl, color: '' } : null].concat(s.cals || []).filter(Boolean); };
+// -> { rows, state (of the first link, as before), cals: [{ id, state }] }
 function calFor(uid) {
-  const url = stateOf(uid).settings.calUrl; if (!url) return { rows: [], state: '' };
-  let hit = calCache.get(uid);
-  if (!hit || hit.url !== url) calCache.set(uid, hit = { url, at: 0, rows: [], state: 'wait' });
-  if (!hit.busy && Date.now() - hit.at > 15 * 60e3) refreshCal(uid, hit);
-  return hit;
+  const list = calList(uid), rows = [], cals = [];
+  for (const c of list) {
+    const key = uid + '|' + c.url; let hit = calCache.get(key);
+    if (!hit) { calCache.set(key, hit = { url: c.url, at: 0, rows: [], state: 'wait' }); if (calCache.size > 60) calCache.delete(calCache.keys().next().value); }
+    if (!hit.busy && Date.now() - hit.at > 15 * 60e3) refreshCal(uid, hit, key);
+    for (const r of hit.rows) rows.push(c.name ? { ...r, cal: c.name, color: c.color } : r);
+    cals.push({ id: c.id, state: hit.state });
+  }
+  return { rows, state: list[0] && list[0].id === 'main' ? cals[0].state : '', cals };
 }
-async function refreshCal(uid, hit) {
+async function refreshCal(uid, hit, key) {
   hit.busy = true; hit.at = Date.now();
   const before = JSON.stringify(hit.rows) + hit.state;
   try {
@@ -912,7 +1018,7 @@ async function refreshCal(uid, hit) {
     hit.rows = ICS.read(text, today(), H.addDays(today(), 60)); hit.state = 'ok';
   } catch (e) { hit.state = hit.rows.length ? 'ok' : 'fail'; hit.at = Date.now() - 13 * 60e3; }   // try again in a couple of minutes
   hit.busy = false;
-  if (calCache.get(uid) === hit && JSON.stringify(hit.rows) + hit.state !== before) changed(uid);
+  if (calCache.get(key) === hit && JSON.stringify(hit.rows) + hit.state !== before) changed(uid);
 }
 
 // ---------- weather: asked at most every 15 minutes per place, and the last answer is kept if the internet drops ----------
@@ -966,6 +1072,12 @@ function kioskLink(uid) {
   for (const [k, v] of Object.entries(users.kiosk)) if (v.exp < Date.now() || v.uid === uid) delete users.kiosk[k];
   users.kiosk[sha(t)] = { uid, exp: Date.now() + 30 * 60e3 }; saveUsers();
   return '/kiosk?t=' + t;
+}
+
+// The work alarm as the Alarms page shows it: off, set, or removed for that one morning
+function workPlan(uid) {
+  const s = stateOf(uid), p = plans.nextWork(uid), a = alarms.list(uid, 'alarm').find(x => x.auto === 'work');
+  return { on: s.settings.wakeWork === 'on', next: p ? { date: p.date, start: p.start, at: p.at, earlier: p.earlier } : null, alarm: a ? { id: a.id, at: a.at } : null, skipped: !!(p && s.plan && s.plan.skip === p.date) };
 }
 
 async function handle(req, res) {
@@ -1031,6 +1143,11 @@ async function handle(req, res) {
   }
   // The bedroom screen: what it does only while your phone is home (see kioskNeedsPhone)
   if (ses && ses.kiosk && await kioskNeedsPhone(req, p, m, url)) { const n = await devices.phoneNear(uid); if (!n.near) return send(res, 403, { error: n.why }); }
+  // The at-home rule: what the bedroom screen holds back until the PIN (lock.js)
+  if (ses && ses.kiosk && p.startsWith('/api/')) {
+    const lv = lock.level(uid);
+    if (lv !== 'open' && LOCK.heldBack(lv, p, m, m === 'POST' ? await readBody(req) : null)) return send(res, 423, { error: lv === 'locked' ? 'Enter your PIN to use the screen.' : 'That one needs your PIN.', locked: true, level: lv });
+  }
   if (await accounts(req, res, url, uid)) return;   // invites, email, Google, password reset (accounts.js)
   if (!uid) {
     if (p.startsWith('/api/')) return send(res, 401, { error: 'signed out' });
@@ -1049,7 +1166,12 @@ async function handle(req, res) {
     changed(uid);
     return send(res, 200, { ok: true, msg, ...viewFor(uid, req) });
   }
-  if (p === '/api/weather' && m === 'GET') return send(res, 200, await weatherFor(stateOf(uid).settings));
+  if (p === '/api/weather' && m === 'GET') {
+    const [w, al, ask] = await Promise.all([weatherFor(stateOf(uid).settings), alertsFor(uid).catch(() => ({ list: [] })), plans.earlierAsk(uid).catch(() => null)]);
+    return send(res, 200, { ...w, alerts: al.list || [], earlier: ask });   // warnings for the same place, and the "wake earlier?" question when snow is coming
+  }
+  // The night check: what Goodnight leaves you with (plans.js)
+  if (p === '/api/nightcheck' && m === 'GET') return send(res, 200, await plans.nightCheck(uid));
   if (p === '/api/money' && m === 'GET') return send(res, 200, await moneyFor(uid));
   // The "Your apps" button and the money pages' Open buttons (links.js, public/apps.js)
   if (p === '/apps.js' && m === 'GET') return file(res, 'apps.js', null, 'no-cache');
@@ -1065,21 +1187,57 @@ async function handle(req, res) {
   if (await lights.handle(req, res, uid, p, m)) return;    // WiZ lights (lights.js)
   if (await devices.handle(req, res, uid, p, m)) return;   // TV, PS5, Away mode (devices.js)
   if (await spotify.handle(req, res, uid, p, m, url)) return;   // music (spotify.js)
-  if (p === '/api/alarms' && m === 'GET') return send(res, 200, { alarms: alarms.list(uid), ringing: alarms.isRinging(uid) });
+  if (await routines.handle(req, res, uid, p, m)) return;   // simple routines (routines.js)
+  // The at-home rule and its PIN (lock.js)
+  if (p === '/api/lock' && m === 'GET') return send(res, 200, { ...lock.view(uid), level: levelFor(uid, req) });
+  if (p === '/api/lock/unlock' && m === 'POST') {
+    const r = lock.unlock(uid, (await readBody(req)).pin);
+    if (!r.ok) return send(res, r.wait_minutes ? 429 : 403, { error: r.wait_minutes ? 'Too many wrong tries. Wait ' + r.wait_minutes + ' minute' + (r.wait_minutes > 1 ? 's' : '') + '.' : r.why, wait: r.wait_minutes });
+    return send(res, 200, { ok: true, msg: 'Open for 15 minutes', ...viewFor(uid, req) });
+  }
+  if (p === '/api/lock/now' && m === 'POST') { lock.lockNow(uid); return send(res, 200, { ok: true, msg: 'Locked', ...viewFor(uid, req) }); }
+  if (p === '/api/lock/set' && m === 'POST') {
+    const b = await readBody(req); let msg = 'Saved';
+    if (b.forget) { lock.forget(uid); msg = 'The PIN is gone and the rule is off'; }
+    if (b.pin != null && !b.forget) { lock.setPin(uid, b.pin); msg = 'PIN saved'; }
+    if (b.on != null && !b.forget) { lock.setOn(uid, !!b.on); msg = b.on ? 'On: the bedroom screen asks for the PIN when your phone is away' : 'Off: the bedroom screen never asks'; }
+    return send(res, 200, { ok: true, msg, ...viewFor(uid, req) });
+  }
+  // Sleep sounds through the laptop's speakers (sounds.js)
+  if (p === '/api/sound' && m === 'GET') return send(res, 200, sounds.view());
+  if (p === '/api/sound' && m === 'POST') {
+    const b = await readBody(req), msg = b.act === 'stop' ? sounds.stop() : sounds.start(String(b.kind || ''), b.minutes, b.vol);
+    return send(res, 200, { ok: true, msg, ...sounds.view() });
+  }
+  // The laptop's own battery, and the switch that stops it charging past 60% (battery.js)
+  if (p === '/api/battery' && m === 'GET') return send(res, 200, battery.view());
+  if (p === '/api/battery' && m === 'POST') return send(res, 200, { ok: true, msg: (await readBody(req)).on ? 'Battery care on: charging stops at about 60%' : 'Battery care off', ...battery.set(!!(await readBody(req)).on) });
+  if (p === '/api/alarms' && m === 'GET') return send(res, 200, { alarms: alarms.list(uid), ringing: alarms.isRinging(uid), work: workPlan(uid) });
   if (p === '/api/alarms' && m === 'POST') {
     const b = await readBody(req), act = String(b.act || '');
-    if (act === 'stop') { alarms.stop(uid); return send(res, 200, { ok: true, msg: 'Stopped', alarms: alarms.list(uid) }); }
-    if (act === 'snooze') { const a = alarms.snooze(uid, Math.max(1, Math.min(30, +b.min || 9))); return send(res, 200, { ok: true, msg: a ? 'Snoozed until ' + whenWords(a.at) : 'Nothing is ringing', alarms: alarms.list(uid) }); }
-    if (act === 'del') { alarms.remove(uid, a => a.id === b.id); return send(res, 200, { ok: true, msg: 'Removed', alarms: alarms.list(uid) }); }
+    const done = msg => send(res, 200, { ok: true, msg, alarms: alarms.list(uid), work: workPlan(uid) });
+    if (act === 'stop') { alarms.stop(uid); return done('Stopped'); }
+    if (act === 'snooze') { const a = alarms.snooze(uid, Math.max(1, Math.min(30, +b.min || 9))); return done(a ? 'Snoozed until ' + whenWords(a.at) : 'Nothing is ringing'); }
+    if (act === 'del') { alarms.remove(uid, a => a.id === b.id); return done('Removed'); }
+    // the work alarm for the next shift: back after it was removed for that morning, or set by hand from the night check
+    if (act === 'work') {
+      const p = plans.nextWork(uid); if (!p) return send(res, 400, { error: 'No shift in the next 20 hours.' });
+      if (stateOf(uid).settings.wakeWork === 'on') { applyOp(uid, 'plan.skip', { on: false }); changed(uid); return done('The work alarm is back'); }
+      if (p.at <= Date.now() + 60e3) return send(res, 400, { error: 'That time has already passed.' });
+      try { const a = alarms.add(uid, 'alarm', { when: p.at, t: 'Time to get up. Work at ' + H.fmtTime(p.start) }); return done('Alarm set for ' + whenWords(a.at)); }
+      catch (e) { return send(res, e.status || 400, { error: e.message }); }
+    }
     if (act === 'add') {
       const c = /^\d{2}:\d{2}$/.test(b.at || '') ? { h: +b.at.slice(0, 2), m: +b.at.slice(3), ampm: '' } : null;
       if (c) c.ampm = c.h >= 12 ? 'pm' : 'am';
-      try { const a = alarms.add(uid, b.kind === 'remind' ? 'remind' : 'alarm', { at: c, t: H.text(b.t, 120), music: !!b.music }); return send(res, 200, { ok: true, msg: 'Alarm set for ' + whenWords(a.at), alarms: alarms.list(uid) }); }
+      const kind = b.kind === 'remind' ? 'remind' : 'alarm', t = H.text(b.t, 120);
+      if (kind === 'remind' && !t) return send(res, 400, { error: 'Say what the reminder is for.' });
+      try { const a = alarms.add(uid, kind, { at: c, t, music: !!b.music, days: Array.isArray(b.days) ? b.days : undefined }); return done((kind === 'remind' ? 'Reminder' : 'Alarm') + ' set for ' + whenWords(a.at) + (a.days ? ', and it repeats' : '')); }
       catch (e) { return send(res, e.status || 400, { error: e.message }); }
     }
     return send(res, 400, { error: 'Unknown alarm action.' });
   }
-  if (p === '/api/goodnight' && m === 'POST') return send(res, 200, { ok: true, msg: await goodnight(uid) });
+  if (p === '/api/goodnight' && m === 'POST') { const msg = await goodnight(uid); return send(res, 200, { ok: true, msg, check: await plans.nightCheck(uid).catch(() => null) }); }
   // Voice is for the Home it laptop only: its own screen and its always-on listener. Phones and other computers can't use it.
   if ((p.startsWith('/api/voice') || p.startsWith('/voice/')) && !isDirect(req)) return send(res, 403, { error: 'Voice works only on the Home it laptop.' });
   if (p === '/api/voice' && m === 'POST') {
@@ -1128,7 +1286,7 @@ async function handle(req, res) {
     saveUsers();
     return send(res, 200, { ok: true, msg: on ? 'This is now the bedroom screen' : 'This is an ordinary screen again', ...viewFor(uid, req) });
   }
-  if (p === '/api/assistant' && m === 'GET') return send(res, 200, { connected: mcp.connected(uid) });
+  if (p === '/api/assistant' && m === 'GET') return send(res, 200, { connected: mcp.connected(uid), prompts: mcp.prompts() });
   if (p === '/api/assistant/signout' && m === 'POST') return send(res, 200, { ok: true, signedOut: mcp.revoke(uid) });
   if (p === '/api/events' && m === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
@@ -1232,6 +1390,7 @@ if (require.main === module) {
     claimLock(); process.on('exit', dropLock);
     try { if (sealLinkKeys() || sessionsMoved) saveUsers(); } catch (e) { console.error('Couldn’t lock the saved keys:', e.message); }
     backup(); setInterval(backup, 6 * 3600e3);
+    setInterval(planTick, +process.env.PLAN_TICK_MS || 60e3); setTimeout(planTick, 3000);
     http.createServer((req, res) => handle(req, res).catch(e => {
       if (!e.status) console.error(e);
       if (!res.headersSent) send(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong on the laptop. Try again.' });

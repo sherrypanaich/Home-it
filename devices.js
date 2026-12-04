@@ -16,14 +16,16 @@ const os = require('os');
 const dgram = require('dgram');
 const { execFile } = require('child_process');
 
-module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, isDark = () => false, tv: TV = require('./samsung'), ps5: PS = require('./ps5'), neighbours: NB }) {
+module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, isDark = () => false, tv: TV = require('./samsung'), ps5: PS = require('./ps5'), neighbours: NB,
+  passengerOf = () => null, onAway = () => {}, onWho = () => {} }) {
   const FILE = path.join(DATA_DIR, 'devices.json');
   let all = {};
   try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
   const save = () => { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all, null, 1), { mode: 0o600 }); fs.renameSync(tmp, FILE); try { fs.chmodSync(FILE, 0o600); } catch {} };
   const mine = uid => {
     const me = all[uid] = all[uid] || {};
-    me.away = Object.assign({ auto: false, after: 15, mac: '', phone: '', welcome: true, state: 'home', since: Date.now(), seen: 0, log: [] }, me.away || {});
+    const a = me.away = me.away || {}, d = { auto: false, after: 15, mac: '', phone: '', welcome: true, state: 'home', since: Date.now(), seen: 0, log: [] };
+    for (const k of Object.keys(d)) if (a[k] === undefined) a[k] = d[k];   // filled in place: the same object every time it's asked for
     return me;
   };
   const bad = msg => { throw Object.assign(new Error(msg), { status: 400 }); };
@@ -82,6 +84,7 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
     return { tv: me.tv ? { name: me.tv.name, model: me.tv.model, power: tvPower, allowed: !!me.tv.token, ps5Input: me.tv.ps5Input || 'KEY_HDMI1', ip: me.tv.ip, seen: seenAt.get(uid + ':tv') || 0 } : null,
       ps5: me.ps5 ? { name: me.ps5.name, state: ps.state, ip: me.ps5.ip, seen: seenAt.get(uid + ':ps5') || 0 } : null,
       away: { auto: a.auto, after: a.after, phone: a.phone, hasPhone: !!a.mac, welcome: a.welcome, state: a.state, since: a.since, seen: a.seen, log: a.log.slice(0, 8) },
+      partner: (p => p ? { name: p.name, mac: p.mac, fromCar: !me.partner, seen: p.seen || 0 } : null)(partnerOf(uid)), who: who(uid),
       apps: Object.entries(TV.APPS).map(([k, v]) => ({ id: k, name: v[0] })) };
   }
 
@@ -105,6 +108,7 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
     if (lights && lights.has(uid)) { try { await lights.apply(uid, 'all', { on: false }); did.push('lights off'); a.lightsWereOff = true; } catch {} }
     if (me.tv) { try { if (await TV.power(me.tv.ip) === 'on') { keep(uid, await TV.turnOff(me.tv)); did.push('TV off'); } } catch {} }
     note(a, (why === 'phone' ? 'You left. ' : 'Away. ') + (did.length ? did.join(', ') : 'Nothing was on')); save(); changed(uid);
+    try { onAway(uid, 'leave', why); } catch {}
     return did.length ? 'Away: ' + did.join(', ') : 'Away. Everything was already off';
   }
   async function comeHome(uid, why) {
@@ -113,6 +117,7 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
     if (why === 'phone' && a.welcome && a.lightsWereOff && await isDark(uid) && lights && lights.has(uid)) { try { await lights.apply(uid, 'all', { on: true, dimming: 60, temp: 2700 }); lit = true; } catch {} }
     a.lightsWereOff = false;
     note(a, 'Home' + (lit ? '. Lights on' : '')); save(); changed(uid);
+    try { onAway(uid, 'home', why); } catch {}
     return 'Welcome home' + (lit ? '. Lights on' : '');
   }
 
@@ -171,21 +176,48 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
   async function watch() {
     if (watching) return; watching = true;
     try {
-      const want = Object.entries(all).filter(([, me]) => me.away && me.away.auto && me.away.mac);
+      // Everyone with a phone saved is looked for (who is home decides what the bedroom screen opens without a PIN);
+      // only people with Away mode on have things switched off and on for them.
+      const want = Object.entries(all).filter(([uid, me]) => (me.away && me.away.mac) || partnerOf(uid));
       if (!want.length) return;
       await knock(); if (!NB) await new Promise(r => setTimeout(r, +process.env.AWAY_SETTLE_MS || 6000));
       const nb = await readNeigh();
       for (const [uid, me] of want) {
-        const a = me.away, here = nb.some(x => x.mac === a.mac && HERE.has(x.state));
-        if (nb.some(x => x.mac === a.mac && SURE.has(x.state))) a.sure = Date.now();   // it really answered: what the car check goes by
-        if (here) { a.seen = Date.now(); if (a.state === 'away' && !a.hold) await comeHome(uid, 'phone'); }
-        else if (a.hold && Date.now() - a.seen > GONE_MS) a.hold = false;   // the phone has left; when it's back, so are you
-        else if (a.state === 'home' && a.seen && Date.now() - a.seen > a.after * 60e3 && Date.now() - a.since > a.after * 60e3) await goAway(uid, 'phone');
+        const a = mine(uid).away, was = whoKey(uid), p = partnerOf(uid);
+        if (p && nb.some(x => x.mac === p.mac && HERE.has(x.state))) seenPartner.set(uid, Date.now());
+        if (a.mac) {
+          const here = nb.some(x => x.mac === a.mac && HERE.has(x.state));
+          if (nb.some(x => x.mac === a.mac && SURE.has(x.state))) a.sure = Date.now();   // it really answered: what the car check goes by
+          if (here) { a.seen = Date.now(); if (a.auto && a.state === 'away' && !a.hold) await comeHome(uid, 'phone'); }
+          else if (a.hold && Date.now() - a.seen > GONE_MS) a.hold = false;   // the phone has left; when it's back, so are you
+          else if (a.auto && a.state === 'home' && a.seen && Date.now() - a.seen > a.after * 60e3 && Date.now() - a.since > a.after * 60e3) await goAway(uid, 'phone');
+        }
+        if (whoKey(uid) !== was) { try { onWho(uid); } catch {} }
       }
       save();
-    } catch {} finally { watching = false; }
+    } catch (e) { if (process.env.DEBUG_AWAY) console.error(e); } finally { watching = false; }
   }
   const timer = setInterval(watch, +process.env.AWAY_EVERY_MS || 60e3); timer.unref && timer.unref();
+
+  // ---------- who is home ----------
+  // Your partner's phone: saved here, or else the passenger phone the car already knows. Never switched on or off for;
+  // it only tells Home it that someone you trust is in the house.
+  const seenPartner = new Map();   // uid -> when their phone last answered (kept in memory)
+  function partnerOf(uid) {
+    const me = mine(uid), own = me.partner && me.partner.mac ? me.partner : null, car = own ? null : passengerOf(uid);
+    const p = own || (car && car.mac ? car : null);
+    return p ? { name: p.name || 'Partner', mac: String(p.mac).toLowerCase(), seen: seenPartner.get(uid) || 0 } : null;
+  }
+  // -> { me, partner: true | false | null (no phone saved, so nobody can tell), partnerName, at }
+  // "Home" is the phone having answered the minute-by-minute look in the last few minutes (a sleeping phone is slow, so
+  // one missed minute doesn't count as gone). Pressing "I'm leaving" counts as away at once.
+  const WHO_MS = process.env.WHO_HOME_MS != null ? +process.env.WHO_HOME_MS : 5 * 60e3;
+  function who(uid) {
+    const a = mine(uid).away, p = partnerOf(uid), now = Date.now();
+    return { me: !a.mac ? null : a.state === 'away' ? false : now - (a.seen || 0) < WHO_MS, partner: !p ? null : now - (p.seen || 0) < WHO_MS, partnerName: p ? p.name : '', at: now };
+  }
+
+  const whoKey = uid => { const w = who(uid); return w.me + '|' + w.partner; };
 
   // Is the person's phone on the home Wi-Fi right now? The bedroom screen asks before it unlocks or starts the car,
   // or opens a money app signed in, so a screen left on can't be used while you're out.
@@ -231,6 +263,16 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
         }
         save(); return reply(a.auto && a.mac ? 'Away mode on: watching for ' + a.phone : 'Saved'), true;
       }
+      // Your partner's phone (a name and its Wi-Fi address). Empty address: forget it.
+      if (p === '/api/away/partner') {
+        const mac = String(b.mac || '').trim().toLowerCase().replace(/-/g, ':');
+        if (mac && !/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) bad('A Wi-Fi address looks like 3a:1f:9c:22:7b:e0.');
+        if (mac && mac === me.away.mac) bad('That is your own phone.');
+        const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 30) || 'Partner';
+        if (mac) me.partner = { name, mac }; else delete me.partner;
+        seenPartner.delete(uid); save(); try { onWho(uid); } catch {}
+        return reply(mac ? 'Saved. Home it looks for ' + name + '’s phone too.' : 'Removed'), true;
+      }
       // Opened from the phone on the home Wi-Fi: learn this phone's Wi-Fi address from the neighbour list.
       if (p === '/api/away/this-phone') {
         const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
@@ -245,5 +287,5 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
   }
 
   const tvPower = async uid => { const tv = mine(uid).tv; return tv ? TV.power(tv.ip).catch(() => null) : null; };   // 'on' | 'off' | null
-  return { handle, view, tvDo, tvPower, psDo, goAway, comeHome, watch, findAll, phoneNear, macNear, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
+  return { handle, view, tvDo, tvPower, psDo, goAway, comeHome, watch, findAll, phoneNear, macNear, who, partnerOf, awayState: uid => mine(uid).away.state, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
 };

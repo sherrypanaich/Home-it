@@ -119,6 +119,19 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
     return 'Turning the car off';
   }
 
+  // What the car last told Hyundai (fuel, locks, doors): read from Hyundai's copy, which doesn't wake the car.
+  // Asked again when the last answer is older than maxAge. -> { ...status, at } or null with no car (or no answer yet).
+  async function report(uid, maxAge = 5 * 60e3, loud) {
+    const a = all[uid]; if (!a?.car || !a.pin) return null;
+    const hit = stats.get(uid);
+    if (!hit || Date.now() - hit.at > maxAge) {
+      try { stats.set(uid, { at: Date.now(), data: await BL.carStatus(a) }); save(); }
+      catch (e) { if (loud) throw e; }
+    }
+    const now = stats.get(uid);
+    return now?.data ? { ...now.data, at: now.at } : null;
+  }
+
   async function handle(req, res, uid, p, m) {
     if (!p.startsWith('/api/car')) return false;
     try {
@@ -127,10 +140,7 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
       if (p === '/api/car/status' && m === 'GET') {
         const a = all[uid]; if (!a?.car || !a.pin) return send(res, 200, await view(uid)), true;
         const hit = stats.get(uid), fresh = new URL(req.url, 'http://x').searchParams.get('fresh') === '1';
-        if (!hit || Date.now() - hit.at > (fresh ? 30e3 : 5 * 60e3)) {
-          try { stats.set(uid, { at: Date.now(), data: await BL.carStatus(a) }); save(); }
-          catch (e) { if (!hit) return fail(res, e, 502), true; }
-        }
+        try { await report(uid, fresh ? 30e3 : 5 * 60e3, true); } catch (e) { if (!hit) return fail(res, e, 502), true; }
         return send(res, 200, await view(uid)), true;
       }
       if (m !== 'POST') return send(res, 404, { error: 'not found' }), true;
@@ -232,5 +242,5 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
       return fail(res, e, e.status || (e instanceof BL.BluelinkError ? 502 : 400)), true;
     }
   }
-  return Object.assign(handle, { lock, stop });
+  return Object.assign(handle, { lock, stop, view, report, passengerOf: uid => (all[uid] && all[uid].passenger) || null, linked: uid => !!(all[uid] && all[uid].car && all[uid].pin) });
 };

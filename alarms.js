@@ -1,7 +1,9 @@
 // Alarms, timed reminders and voice timers, kept by the laptop itself so they ring with the screen dark or
 // closed. Kept in data/alarms.json.
 //
-//   { id, kind: 'alarm' | 'remind' | 'timer', at (ms), t (what to say), music, every: 'daily' | 'weekdays' | '' }
+//   { id, kind: 'alarm' | 'remind' | 'timer', at (ms), t (what to say), music,
+//     days?: [0..6] (Sunday = 0): it comes back on those days at the same time, until it's removed,
+//     auto?: 'work' with for: 'YYYY-MM-DD' (the alarm Home it sets from that day's shift), light?: a wake-up light goes with it }
 //
 // When one is due: every open screen gets a "ring" event (it shows Stop and Snooze and beeps), and when no
 // screen is open the laptop says it out loud. An alarm keeps ringing (every 30 seconds) until it's stopped,
@@ -10,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 
-module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, now = () => Date.now(), tickMs = 5000 }) {
+module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped = () => {}, removed = () => {}, now = () => Date.now(), tickMs = 5000 }) {
   const FILE = path.join(DATA_DIR, 'alarms.json');
   let all = {};
   try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
@@ -34,30 +36,49 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, now = () 
     return cands[0];
   }
 
-  function add(uid, kind, { at, inMin, t, music, tomorrow }) {
-    const when = at ? nextAt(at, tomorrow) : inMin != null ? now() + Math.max(1, Math.round(inMin * 60)) * 1000 : null;
+  // The next time this clock time falls on one of these weekdays (Sunday = 0), after `from`.
+  const okDays = d => Array.isArray(d) ? [...new Set(d.map(Number).filter(x => x >= 0 && x <= 6 && Number.isInteger(x)))].sort() : [];
+  function nextOn(h, m, days, from = now()) {
+    const base = new Date(from);
+    for (let d = 0; d <= 7; d++) {
+      const t = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, h, m, 0, 0);
+      if (t.getTime() > from + 30e3 && days.includes(t.getDay())) return t.getTime();
+    }
+    return null;
+  }
+
+  // days: it repeats on those weekdays. when: an exact moment (ms), for the alarm Home it sets from a shift.
+  function add(uid, kind, { at, inMin, t, music, tomorrow, days, when: exact, auto, for: forDay, light }) {
+    const rep = okDays(days);
+    let when = exact || (at ? nextAt(at, tomorrow) : inMin != null ? now() + Math.max(1, Math.round(inMin * 60)) * 1000 : null);
     if (!when) bad('When should it go off?');
+    if (rep.length) { const d = new Date(when); when = nextOn(d.getHours(), d.getMinutes(), rep, now() - 30e3); }
     if (when - now() > 8 * 864e5) bad('I can only set those up to a week ahead.');
     const list = mine(uid);
     if (list.length >= 30) bad('That’s a lot of alarms. Cancel some first.');
     const a = { id: rid(), kind, at: when, t: String(t || '').slice(0, 120), music: !!music };
+    if (rep.length) a.days = rep;
+    if (auto) { a.auto = String(auto); a.for = String(forDay || ''); }
+    if (light) a.light = true;
     list.push(a); list.sort((x, y) => x.at - y.at); save(); changed(uid);
     return a;
   }
   function list(uid, kind) { return mine(uid).filter(a => !kind || a.kind === kind); }
-  function remove(uid, pick) {
-    const l = mine(uid), keep = l.filter(a => !pick(a)), gone = l.length - keep.length;
-    all[uid] = keep; if (gone) { save(); changed(uid); }
-    return gone;
+  // quiet: Home it is replacing its own alarm, so nobody is told a person removed it
+  function remove(uid, pick, quiet) {
+    const l = mine(uid), keep = l.filter(a => !pick(a)), out = l.filter(a => pick(a));
+    all[uid] = keep; if (out.length) { save(); changed(uid); if (!quiet) for (const a of out) removed(uid, a); }
+    return out.length;
   }
   function stop(uid) {
     const r = ringing.get(uid); if (!r) return null;
-    ringing.delete(uid); ring(uid, { stop: true, id: r.a.id }); return r.a;
+    ringing.delete(uid); ring(uid, { stop: true, id: r.a.id }); stopped(uid, r.a); return r.a;
   }
   function snooze(uid, mins = 9) {
     const r = ringing.get(uid); if (!r) return null;
     ringing.delete(uid); ring(uid, { stop: true, id: r.a.id });
     const a = Object.assign({}, r.a, { id: rid(), at: now() + mins * 60e3, music: false });
+    delete a.days; delete a.auto; delete a.for; delete a.light;   // the snooze rings once; the repeat is already set for its next day
     mine(uid).push(a); mine(uid).sort((x, y) => x.at - y.at); save(); changed(uid);
     return a;
   }
@@ -68,11 +89,14 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, now = () 
     for (const uid of Object.keys(all)) {
       const due = mine(uid).filter(a => a.at <= t);
       if (due.length) {
-        all[uid] = mine(uid).filter(a => a.at > t); save(); changed(uid);
+        all[uid] = mine(uid).filter(a => a.at > t);
+        // one that repeats comes back for its next day, whether or not this one could ring
+        for (const a of due) if (a.days && a.days.length) { const d = new Date(a.at), next = nextOn(d.getHours(), d.getMinutes(), a.days, t); if (next) all[uid].push(Object.assign({}, a, { id: rid(), at: next })); }
+        all[uid].sort((x, y) => x.at - y.at); save(); changed(uid);
         for (const a of due) {
           if (t - a.at > 30 * 60e3) continue;   // the laptop was off: don't ring for something long gone
           ringing.set(uid, { a, since: t, last: t, count: 1 });
-          ring(uid, { kind: a.kind, id: a.id, t: a.t, music: a.music, first: true });
+          ring(uid, { kind: a.kind, id: a.id, t: a.t, music: a.music, first: true, repeats: !!(a.days && a.days.length), auto: a.auto || '' });
         }
       }
       const r = ringing.get(uid);
@@ -85,5 +109,5 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, now = () 
   const timer = tickMs ? setInterval(tick, tickMs) : null;
   if (timer && timer.unref) timer.unref();
 
-  return { add, list, remove, stop, snooze, isRinging, nextAt, tick, stopAll: () => timer && clearInterval(timer) };
+  return { add, list, remove, stop, snooze, isRinging, nextAt, nextOn, tick, stopAll: () => timer && clearInterval(timer) };
 };

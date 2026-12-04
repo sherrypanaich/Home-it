@@ -25,7 +25,12 @@
     rules: [],      // weekly: { id, dow, start, end, place, from, until?, skip: [dates] }
     events: [],     // { id, date, time?, t, d?, rep?: 'weekly'|'monthly'|'yearly', done?: the day a repeating one was last ticked }
     settings: { travel: 25, rate: 0, nightFrom: '23:30', nightTo: '07:00', idle: 10, look: 'auto',
-      city: 'Belleville, Ontario', lat: 44.1628, lon: -77.3832, splitUrl: '', budgetUrl: '', calUrl: '', company: '', hide: [], voice: 'on', wake: 'jar', talk: 'on', tvDuck: 'on', onlyMe: 'off', dimScreen: 'on' },
+      city: 'Belleville, Ontario', lat: 44.1628, lon: -77.3832, splitUrl: '', budgetUrl: '', calUrl: '', company: '', hide: [], voice: 'on', wake: 'jar', talk: 'on', tvDuck: 'on', onlyMe: 'off', dimScreen: 'on',
+      // v2.8: wake for work (off until you turn it on), the minutes you need to get ready, a wake-up light with it, extra travel
+      // minutes on snowy or icy mornings, the two spoken heads-ups, weather warnings and Ontario's public holidays
+      wakeWork: 'off', ready: 45, wakeLight: 'on', snowExtra: 10, sayLeave: 'off', sayMorning: 'off', alerts: 'on', holidays: 'on' },
+    cals: [],       // more calendar links: { id, name, url, color }
+    plan: {},       // the work alarm's one-morning answers: { skip: the shift day you cancelled its alarm for, earlier: { date, min, yes } }
     day: ''         // the last day the lists were tidied for
   });
 
@@ -120,6 +125,49 @@
     return true;
   }
 
+  // ---------- the weather on the way to work ----------
+  // wx.hours is the next 24 hours, the first one being now. Looks at the three hours up to `minsFromNow` (when you leave).
+  // -> { snow, ice (freezing rain), frost (a freezing night with nothing falling), lo, why } or null when it's too far off to know.
+  const SNOWY = c => (c >= 71 && c <= 77) || c === 85 || c === 86, ICY = c => c === 56 || c === 57 || c === 66 || c === 67;
+  function roadRisk(wx, minsFromNow) {
+    const hs = wx && wx.ok !== false && Array.isArray(wx.hours) ? wx.hours : [];
+    if (!hs.length || !(minsFromNow >= 0) || minsFromNow / 60 > hs.length) return null;
+    const to = Math.min(hs.length - 1, Math.ceil(minsFromNow / 60)), win = hs.slice(Math.max(0, to - 3), to + 1);
+    const temps = hs.slice(Math.max(0, to - 8), to + 1).map(h => h.temp).filter(v => typeof v === 'number' && isFinite(v));
+    const snow = win.some(h => SNOWY(h.code)), ice = win.some(h => ICY(h.code)), lo = temps.length ? Math.min(...temps) : null;
+    const frost = !snow && !ice && lo != null && lo <= -1;
+    return { snow, ice, frost, lo, why: ice ? 'Freezing rain' : snow ? 'Snow' : frost ? 'Frost' : '' };
+  }
+
+  // ---------- wake for work: when the alarm should ring for the next shift ----------
+  // start minus travel minus the minutes you need to get ready (and minus the "earlier" minutes you said yes to for that day).
+  // now: a Date. -> { date, start, place, at (ms), startAt (ms), leaveAt (ms), earlier } or null with no shift in the next day and a half.
+  function wakePlan(s, now) {
+    const today = ymd(now), nowM = now.getHours() * 60 + now.getMinutes(), x = nextShift(s, today, nowM), set = s.settings;
+    if (!x) return null;
+    const [y, m, d] = x.date.split('-').map(Number), startAt = new Date(y, m - 1, d, +x.start.slice(0, 2), +x.start.slice(3, 5)).getTime();
+    const e = s.plan && s.plan.earlier, earlier = e && e.date === x.date && e.yes ? Math.max(0, Math.min(60, +e.min || 0)) : 0;
+    const at = startAt - ((+set.travel || 0) + (+set.ready || 0) + earlier) * 60e3;
+    if (startAt - now.getTime() > 36 * 3600e3) return null;
+    return { date: x.date, start: x.start, place: x.place, at, startAt, leaveAt: startAt - (+set.travel || 0) * 60e3, earlier };
+  }
+
+  // ---------- Ontario's public holidays ----------
+  const nthMonday = (y, m, n) => { const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), day = 1 + ((8 - first) % 7) + (n - 1) * 7; return y + '-' + pad(m) + '-' + pad(day); };
+  function easter(y) {   // the usual sum for the Gregorian calendar
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30,
+      i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+    return y + '-' + pad(month) + '-' + pad(day);
+  }
+  const holidayYears = {};
+  function holidays(y) {
+    if (holidayYears[y]) return holidayYears[y];
+    const may25 = new Date(Date.UTC(y, 4, 25)).getUTCDay(), victoria = y + '-05-' + pad(25 - (((may25 + 6) % 7) || 7));   // the Monday before May 25
+    return holidayYears[y] = { [y + '-01-01']: 'New Year’s Day', [nthMonday(y, 2, 3)]: 'Family Day', [addDays(easter(y), -2)]: 'Good Friday', [victoria]: 'Victoria Day', [y + '-07-01']: 'Canada Day',
+      [nthMonday(y, 9, 1)]: 'Labour Day', [nthMonday(y, 10, 2)]: 'Thanksgiving', [y + '-12-25']: 'Christmas Day', [y + '-12-26']: 'Boxing Day' };
+  }
+  const holiday = date => holidays(+date.slice(0, 4))[date] || '';
+
   // ---------- what the screen shows right now ----------
   // now: a Date in the person's own time. sun: { rise, set } in minutes when the weather is known.
   function dayView(s, now, sun) {
@@ -127,17 +175,24 @@
     const todays = shiftsOn(s, date);
     // a shift that started yesterday evening and runs past midnight
     const late = shiftsOn(s, addDays(date, -1)).find(x => mins(x.start) + x.mins > 1440 && mins(x.start) + x.mins - 1440 > nowM);
-    let shift = null, phase = 'off';   // off | before | soon | working | done
+    let shift = null, phase = 'off', risk = null, extra = 0;   // off | before | soon | working | done
     if (late) { shift = late; phase = 'working'; }
     else {
       shift = todays.find(x => mins(x.start) + x.mins > nowM) || null;
       if (shift) {
-        const st = mins(shift.start), leave = st - set.travel;
+        const st = mins(shift.start);
+        // snow or freezing rain around the time you leave: the extra minutes you picked come off "leave by"
+        risk = sun && sun.wx && nowM < st ? roadRisk(sun.wx, Math.max(0, st - set.travel - nowM)) : null;
+        extra = risk && (risk.snow || risk.ice) ? Math.max(0, Math.min(60, +set.snowExtra || 0)) : 0;
+        const leave = st - set.travel - extra;
         phase = nowM >= st ? 'working' : nowM >= leave - 45 ? 'soon' : 'before';
       } else if (todays.length) { shift = todays[todays.length - 1]; phase = 'done'; }
     }
     const startM = shift && !late ? mins(shift.start) : null;
-    const leaveM = startM == null ? null : startM - set.travel;
+    const leaveM = startM == null ? null : startM - set.travel - extra;
+    // a frosty night before a morning drive: the windshield needs scraping
+    const frosty = !!(risk && !risk.snow && !risk.ice && (risk.frost || (sun && sun.wx && sun.wx.nightLo != null && sun.wx.nightLo <= -1)));
+    const scrape = frosty && (phase === 'before' || phase === 'soon') && leaveM < 690;
     const inRange = (a, b) => a <= b ? nowM >= a && nowM < b : nowM >= a || nowM < b;
     const night = inRange(mins(set.nightFrom), mins(set.nightTo)) && phase !== 'soon';
     const rise = sun && sun.rise != null ? sun.rise : 420, sunset = sun && sun.set != null ? sun.set : 1140;
@@ -146,7 +201,8 @@
     const tomorrow = addDays(date, 1);
     const doneM = todays.filter(x => mins(x.start) + x.mins <= nowM).reduce((a, x) => a + x.mins, 0);
     return {
-      date, nowM, shift, phase, startM, leaveM,
+      date, nowM, shift, phase, startM, leaveM, extra, scrape,
+      risk: risk && (phase === 'before' || phase === 'soon') ? risk : null,
       toLeave: leaveM == null ? null : leaveM - nowM,
       endM: shift ? (late ? mins(shift.start) + shift.mins - 1440 : mins(shift.start) + shift.mins) : null,
       night, dark, look: set.look === 'auto' ? (dark ? 'dark' : 'light') : set.look,
@@ -171,8 +227,10 @@
   }
   // That day's events in time order. A repeating one comes back as that day's copy, ticked only if ticked that day.
   // s.cal holds rows read from a calendar link (never saved with the rest); they show but can't be ticked or changed here.
+  // Rows from a named calendar carry its name and colour; a public holiday shows as an all-day row unless that is switched off.
   const eventsOn = (s, date) => s.events.filter(e => falls(e, date)).map(e => e.rep ? { ...e, date, d: e.done === date } : e)
-    .concat((s.cal || []).filter(c => c.date === date).map((c, i) => ({ id: 'cal' + date + i, date, time: c.time, t: c.t, cal: true })))
+    .concat((s.cal || []).filter(c => c.date === date).map((c, i) => ({ id: 'cal' + date + i, date, time: c.time, t: c.t, cal: true, from: c.cal || '', color: c.color || '' })))
+    .concat(s.settings && s.settings.holidays !== 'off' && holiday(date) ? [{ id: 'hol' + date, date, t: holiday(date), cal: true, hol: true, from: 'Public holiday', color: '' }] : [])
     .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   // Everything still ahead, soonest first. A repeating event is listed once, at its next day.
   function eventList(s, today) {
@@ -369,6 +427,7 @@
     need(a.start !== a.end, 'A shift needs to end at a different time than it starts.');
     return { start: a.start, end: a.end, place: text(a.place, 40) || 'Work' };
   };
+  const CAL_COLORS = ['blue', 'green', 'orange', 'purple', 'pink', 'grey'];
   const SETTINGS = {
     look: v => ['auto', 'light', 'dark'].includes(v) ? v : bad('Pick auto, light or dark.'),
     travel: v => { v = Math.round(+v); return v >= 0 && v <= 240 ? v : bad('Travel time is 0 to 240 minutes.'); },
@@ -384,6 +443,14 @@
     onlyMe: v => ['on', 'off'].includes(v) ? v : bad('Only my voice is on or off.'),
     dimScreen: v => ['on', 'off'].includes(v) ? v : bad('Dimming the screen is on or off.'),
     wake: v => ['jar', 'oye', 'hey home', 'computer', 'jarvis'].includes(v) ? v : bad('Pick Jar, Oye, Jarvis, Hey home or Computer.'),
+    wakeWork: v => ['on', 'off'].includes(v) ? v : bad('Wake me for work is on or off.'),
+    wakeLight: v => ['on', 'off'].includes(v) ? v : bad('The wake-up light is on or off.'),
+    sayLeave: v => ['on', 'off'].includes(v) ? v : bad('That is on or off.'),
+    sayMorning: v => ['on', 'off'].includes(v) ? v : bad('That is on or off.'),
+    alerts: v => ['on', 'off'].includes(v) ? v : bad('Weather warnings are on or off.'),
+    holidays: v => ['on', 'off'].includes(v) ? v : bad('Public holidays are on or off.'),
+    ready: v => { v = Math.round(+v); return v >= 0 && v <= 180 ? v : bad('Getting ready takes 0 to 180 minutes.'); },
+    snowExtra: v => { v = Math.round(+v); return v >= 0 && v <= 60 ? v : bad('Extra minutes for snow are 0 to 60.'); },
     budgetUrl: v => { v = text(v, 200); return !v || /^https?:\/\/[^\s]+$/.test(v) ? v : bad('That should be a web address starting with https://'); }
   };
   // ctx: { today, rid }. Each returns a short message for the page to show.
@@ -555,6 +622,34 @@
       const h = new Set(s.settings.hide); if (h.has(a.card)) h.delete(a.card); else h.add(a.card);
       s.settings.hide = CARDS.filter(c => h.has(c)); return h.has(a.card) ? 'Hidden' : 'Shown';
     },
+    // "Snow tonight. Wake 15 minutes earlier?": the answer for one shift day. Home it never moves the alarm by itself.
+    'plan.earlier'(s, a) {
+      need(okDate(a.date), 'Pick a day.');
+      const min = Math.max(5, Math.min(60, Math.round(+a.min) || 15));
+      s.plan = s.plan || {}; s.plan.earlier = { date: a.date, min, yes: !!a.yes };
+      return a.yes ? 'Okay, ' + min + ' minutes earlier that morning' : 'Okay, the alarm stays where it is';
+    },
+    // The work alarm for one shift day was removed by hand: don't set it again for that day (on: false brings it back).
+    'plan.skip'(s, a) {
+      need(a.on === false || okDate(a.date), 'Pick a day.');
+      s.plan = s.plan || {}; if (a.on === false) delete s.plan.skip; else s.plan.skip = a.date;
+      return a.on === false ? 'The work alarm is back' : 'No work alarm for that day';
+    },
+    // More calendars: a share link each, with a name and a colour
+    'cal.add'(s, a) {
+      const name = text(a.name, 24), url = text(a.url, 400).replace(/^webcal:\/\//i, 'https://');
+      need(name, 'Give the calendar a name.'); need(/^https?:\/\/[^\s]+$/.test(url), 'That should be a calendar link starting with webcal:// or https://');
+      s.cals = s.cals || []; need(s.cals.length < 6, 'That is a lot of calendars. Remove one first.');
+      need(!s.cals.some(c => c.url === url) && s.settings.calUrl !== url, 'That calendar is already here.');
+      s.cals.push({ id: this.rid('k'), name, url, color: CAL_COLORS.includes(a.color) ? a.color : CAL_COLORS[s.cals.length % CAL_COLORS.length] }); return 'Calendar added';
+    },
+    'cal.edit'(s, a) {
+      const c = (s.cals || []).find(x => x.id === a.id) || bad('That calendar is gone.');
+      if (a.name != null) { const name = text(a.name, 24); need(name, 'Give the calendar a name.'); c.name = name; }
+      if (a.color != null) { need(CAL_COLORS.includes(a.color), 'Pick one of the colours.'); c.color = a.color; }
+      return 'Saved';
+    },
+    'cal.del'(s, a) { const i = (s.cals || []).findIndex(x => x.id === a.id); need(i >= 0, 'That calendar is gone.'); s.cals.splice(i, 1); return 'Calendar removed'; },
     // Company mode hides the money cards until tomorrow morning.
     'company.set'(s, a) { s.settings.company = a.on ? this.today : ''; return a.on ? 'Money and pay hidden until tomorrow' : 'Money and pay are showing again'; }
   };
@@ -573,6 +668,8 @@
     s.inbox = (Array.isArray(s.inbox) ? s.inbox : []).filter(x => x && typeof x.id === 'string' && typeof x.t === 'string' && x.t && typeof x.at === 'number')
       .map(x => { if (!KINDS.includes(x.kind)) x.kind = 'todo'; if (x.url && !/^https:\/\/[^\s]+$/.test(x.url)) x.url = ''; if (x.due && !okDate(x.due)) delete x.due; return x; }).slice(0, INBOX_MAX);
     for (const k of Object.keys(b.settings)) if (s.settings[k] === undefined) s.settings[k] = b.settings[k];
+    s.cals = (Array.isArray(s.cals) ? s.cals : []).filter(c => c && typeof c.id === 'string' && typeof c.url === 'string' && /^https?:\/\/[^\s]+$/.test(c.url) && typeof c.name === 'string' && c.name).slice(0, 6);
+    if (!s.plan || typeof s.plan !== 'object' || Array.isArray(s.plan)) s.plan = {};
     return s;
   }
   // Made-up data to try things out (and for the preview page).
@@ -624,5 +721,5 @@
   }
 
   return { lightGroups, KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, appNeeds, APP_NAMES, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
-    shiftMins, shiftsOn, week, months, nextShift, KEEP_DAYS, normalize, dayView, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
+    shiftMins, shiftsOn, week, months, nextShift, KEEP_DAYS, normalize, roadRisk, wakePlan, holiday, holidays, CAL_COLORS, SNOWY, ICY, dayView, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
 });
