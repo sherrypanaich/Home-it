@@ -336,3 +336,24 @@ test('a car sign-in saved by an older version is locked the first time it loads,
     assert.equal((await make()()).linked, false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('summer: a car in the sun gets hotter than the air, so it cools harder and longer', () => {
+  const at = (temp, feels, code, day) => P.plan({ ok: true, temp, feels, code, day });
+  // the hotter it is (or the car is), the colder the cabin aims and the longer it runs
+  const shade = [26, 31, 36, 41, 46].map(f => at(f - 1, f, 3, true));
+  assert.deepStrictEqual(shade.map(r => r.temp), [21, 20, 19, 18, 17]);
+  assert.deepStrictEqual(shade.map(r => r.minutes), [4, 5, 6, 7, 8]);
+  assert.ok(shade.every(r => r.cool && !r.defrost && !r.wheel));
+  // full sun on a 22° afternoon: the car is about 37° inside, so it gets air conditioning, not fan only
+  const sun = at(22, 22, 0, true);
+  assert.ok(sun.cool); assert.strictEqual(sun.temp, 19); assert.match(sun.why, /37° in the sun/);
+  // the same 22° at night, or under cloud, stays fan only; sun never turns on cooling when it is under 15°
+  assert.strictEqual(at(22, 22, 0, false).cool, false);
+  assert.strictEqual(at(22, 22, 3, true).cool, false);
+  assert.strictEqual(at(12, 12, 0, true).cool, false);
+  // some cloud counts for less than full sun
+  assert.ok(at(28, 29, 2, true).temp > at(28, 29, 0, true).temp);
+  // never below the coldest setting, and Cooler/Warmer still applies
+  assert.strictEqual(P.plan({ ok: true, temp: 40, feels: 48, code: 0, day: true }, { warmer: -3 }).temp, P.LOW);
+  assert.strictEqual(P.plan({ ok: true, temp: 28, feels: 29, code: 3, day: true }, { warmer: 2 }).temp, 23);
+});

@@ -2,11 +2,12 @@
 
 ## v2.9.0 · December 2026 (draft)
 
-**Start car picks the cabin temperature from the weather and the night.** The colder it is outside, and the colder your car got overnight, the warmer the cabin is set and the longer it runs.
+**Start car picks the cabin temperature from the weather, the night and the sun.** The colder it is outside, and the colder your car got overnight, the warmer the cabin is set and the longer it runs. In summer it works the other way: the hotter it is, and the hotter your car got sitting in the sun, the colder and longer it cools.
 
 ### Improved
 - **A warmer cabin on cold mornings.** Start car used to aim for 21 to 23°. It now goes from 21° on a mild day up to 27° in bitter cold: 23° just above freezing, 24° just below, 25° below -5, 26° below -10. The run time follows the same steps (5 to 8 minutes in the cold).
 - **The night counts.** Home it works out how cold your car got overnight. A car outside sinks to the night's low and warms back up with the air over about six hours, so a -9° night on a 3° morning is treated like a -9° morning. By the afternoon the night no longer counts.
+- **Summer too.** A car parked in full sun gets about 15° hotter inside than the air (8° with some cloud), so a sunny 22° afternoon now gets air conditioning instead of fan only. Cooling goes from 21° (car around 25 to 30°) down to the coldest setting when the car is baking above 45°, running 4 to 8 minutes. The sun only counts in the day and when it is at least 15° out.
 - **It says why.** Change this start now begins with the reason, for example, "Freezing (feels -6°, car about -7° after -8° overnight, so 25°)".
 - **You still decide.** "Warmth" in the car settings (Cooler, Normal, Warmer) moves every start by 2°, and Change this start sets any temperature for one start. Home it still never starts the car by itself.
 
