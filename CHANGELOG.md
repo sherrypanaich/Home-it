@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.6.0 · not released yet
+## v2.6.0 · December 4, 2026
 
 **The laptop screen dims when nobody's using it.**
 
