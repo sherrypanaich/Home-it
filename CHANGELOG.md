@@ -1,5 +1,10 @@
 # What's new in Home it
 
+## v2.7.0 · Draft
+
+### Improved
+- **One to-do list instead of Today and Later.** The Lists page now shows one To-do list next to Shopping and the lists you made yourself. Everything that was on Later moved to the end of your to-do list, so nothing is lost. "Later" still works as a name for it in your assistant, so nothing breaks.
+
 ## v2.6.1 · December 4, 2026
 
 ### Fixed

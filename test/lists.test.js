@@ -14,7 +14,7 @@ test('lists: add one, put things on it, move between lists', () => {
   assert.strictEqual(s.myLists.length, 1);
   const id = s.myLists[0].id;
   assert.strictEqual(H.listName(s, id), 'Gift ideas');
-  assert.deepStrictEqual(H.listKeys(s), ['today', 'later', 'shop', id]);
+  assert.deepStrictEqual(H.listKeys(s), ['today', 'shop', id]);
   H.apply(s, 'todo.add', { list: id, t: 'Scarf for Mum' }, ctx);
   assert.strictEqual(s.lists[id].length, 1);
   H.apply(s, 'todo.move', { list: id, id: s.lists[id][0].id, to: 'shop' }, ctx);
@@ -52,4 +52,18 @@ test('lists: an odd saved file is tidied, and built-in names cannot be shadowed'
   H.fix(s);
   assert.deepStrictEqual(s.myLists, [{ id: 'lok1', name: 'Real' }]);
   assert.ok(Array.isArray(s.lists.lok1));
+});
+
+test('lists: Today and Later are one to-do list now, and nothing on Later is lost', () => {
+  const s = H.blank();
+  s.lists.today = [{ id: 't1', t: 'Laundry', d: false }];
+  s.lists.later = [{ id: 't2', t: 'Change address on OHIP', d: false }, { id: 't3', t: 'Book oil change', d: true }];
+  H.fix(s);
+  assert.deepStrictEqual(s.lists.today.map(x => x.t), ['Laundry', 'Change address on OHIP', 'Book oil change']);
+  assert.strictEqual(s.lists.later, undefined);
+  assert.deepStrictEqual(H.listKeys(s), ['today', 'shop']);
+  assert.strictEqual(H.listName(s, 'today'), 'To-do');
+  H.apply(s, 'todo.add', { list: 'later', t: 'Renew passport' }, ctx);   // the old name still works
+  assert.strictEqual(s.lists.today.at(-1).t, 'Renew passport');
+  H.fix(s); assert.strictEqual(s.lists.today.length, 4);   // fixing again changes nothing
 });

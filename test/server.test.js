@@ -391,7 +391,7 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match(r.content[0].text, /at 3:30 PM/);
   assert.match((await tool('list_events')).content[0].text, /Dentist/);
   r = await tool('change_todo', { text: 'oat', list: 'shopping', new_text: 'Oat milk x2', move_to: 'later' });
-  assert.match(r.content[0].text, /“Oat milk” is now “Oat milk x2” in Later/);
+  assert.match(r.content[0].text, /“Oat milk” is now “Oat milk x2” in To-do/);
   r = await tool('change_todo', { text: 'x2', list: 'later', move_to: 'shopping' });
   assert.match(r.content[0].text, /in Shopping/);
   r = await tool('add_shift', { date: 'tomorrow', start: '12:00', end: '16:00' });

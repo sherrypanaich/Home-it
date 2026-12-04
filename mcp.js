@@ -241,10 +241,10 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
   const tm = (t, short) => H.fmtTime(t, short);
   const endOf = x => H.hhmm(H.mins(x.start) + x.mins);
   const shiftText = x => `${tm(x.start)} to ${tm(endOf(x))} at ${x.place} (${H.fmtHours(x.mins)}${x.rule ? ', repeats weekly' : ''})`;
-  const LIST_HELP = 'today, later, shop (the shopping list), or the name of a list the person made. Default today.';
+  const LIST_HELP = 'todo (the to-do list), shop (the shopping list), or the name of a list the person made. Default todo.';
   const listArg = (v, s) => { const x = String(v || 'today').toLowerCase().trim();
     const mine = s && (s.myLists || []).find(l => l.name.toLowerCase() === x); if (mine) return mine.id;
-    return x.startsWith('shop') ? 'shop' : x.startsWith('later') ? 'later' : x === 'today' || !x ? 'today' : null; };
+    return x.startsWith('shop') ? 'shop' : !x || /^(today|later|to-?do|todos|to do|to-dos)$/.test(x) ? 'today' : null; };   // Today and Later are one to-do list now
   // A day given as YYYY-MM-DD, "today" or "tomorrow"
   const dayArg = (v, dflt) => { const x = String(v || '').toLowerCase().trim(), t = h.today();
     if (!x) return dflt === undefined ? t : dflt; if (x === 'today') return t; if (x === 'tomorrow') return H.addDays(t, 1);
@@ -265,7 +265,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
     return findOne(pool, a.title, 'Inbox item');
   };
   const todoLine = x => `${x.d ? '[done]' : '[ ]'} ${x.t}${x.due ? ' (by ' + tm(x.due) + ')' : ''}${x.rep ? ' (' + x.rep + ')' : ''}`;
-  const NAMES = { today: 'Today', later: 'Later', shop: 'Shopping' };
+  const NAMES = { today: 'To-do', shop: 'Shopping' };
   // One of the person's own events (not a linked-calendar row), found by name and, if given, day.
   const ownEvent = (uid, a) => {
     const s = h.stateOf(uid), date = a.date ? dayArg(a.date) : null;
@@ -293,7 +293,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         return out.join('\n');
       } },
     { name: 'list_todos', title: 'To-do lists', annotations: { readOnlyHint: true },
-      description: 'Shows a to-do list: today, later or shop (the shopping list). Leave the list out to see them all.',
+      description: 'Shows a list: todo (the to-do list) or shop (the shopping list), or one the person made. Leave the list out to see them all.',
       inputSchema: { type: 'object', properties: { list: { type: 'string', description: LIST_HELP.replace(' Default today.', '') } } },
       run(uid, a) {
         const s = h.stateOf(uid);
@@ -603,7 +603,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[1],
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: 'home-it', title: 'Home it', version: h.version },
-      instructions: 'Home it is a personal home screen kept on the person’s own laptop: work shifts, to-do lists (today, later, shop and the person’s own), events, the weather, and the home itself: WiZ lights, the Samsung TV, the PS5 and Away mode. It also has an Inbox for things that need the person (replies, to-dos, reminders, bills, heads-ups): send them with add_update, using a key so an item is updated instead of sent twice, and mark them done with finish_update when they are handled. Home it does no thinking of its own; the assistant decides what is worth sending. When the person’s Split it (costs shared with housemates) and Budget it (their own money) are linked, money_today and whats_due read both in one answer; changing anything there is done through those apps’ own connectors. Days are YYYY-MM-DD and times are 24-hour (14:00) in the person’s own time zone. Tools act as the person who signed in, and anything added shows on their home screen straight away. Before removing anything or adding a shift, check the details with the user.'
+      instructions: 'Home it is a personal home screen kept on the person’s own laptop: work shifts, to-do lists (one to-do list, shop and the person’s own), events, the weather, and the home itself: WiZ lights, the Samsung TV, the PS5 and Away mode. It also has an Inbox for things that need the person (replies, to-dos, reminders, bills, heads-ups): send them with add_update, using a key so an item is updated instead of sent twice, and mark them done with finish_update when they are handled. Home it does no thinking of its own; the assistant decides what is worth sending. When the person’s Split it (costs shared with housemates) and Budget it (their own money) are linked, money_today and whats_due read both in one answer; changing anything there is done through those apps’ own connectors. Days are YYYY-MM-DD and times are 24-hour (14:00) in the person’s own time zone. Tools act as the person who signed in, and anything added shows on their home screen straight away. Before removing anything or adding a shift, check the details with the user.'
     });
     if (method === 'ping') return ok({});
     if (method === 'tools/list') return ok({ tools: tools.map(({ run, ...t }) => t) });
