@@ -25,25 +25,32 @@
     }
     const t = +wx.temp, f = Number.isFinite(+wx.feels) ? +wx.feels : t, code = +wx.code;
     const snow = SNOW.includes(code), wet = WET.includes(code);
-    // The table from the Home it review (Nov 11): feels-like -> run time, cabin, defrost, heat.
+    // How cold is the car itself? A car parked outside sinks to the night's low and then warms back up with the air,
+    // over about six hours. nightLo is the lowest temperature of the last 10 hours, nightLoAgo how many hours ago it was.
+    const lo = wx.nightLo == null ? NaN : +wx.nightLo;
+    const ago = Number.isFinite(+wx.nightLoAgo) && wx.nightLoAgo !== null ? clamp(+wx.nightLoAgo, 0, 10) : 0;
+    const soak = Number.isFinite(lo) && lo < t ? lo + (t - lo) * Math.min(1, ago / 6) : t;
+    // The coldest of how it feels outside now and how cold the car got decides the warm-up.
+    const c = Math.min(f, soak), night = f <= 25 && Number.isFinite(lo) && soak < f;
+    // Dec 4: 22° felt only a bit warm on a cold morning, so the cabin aims higher the colder it is.
+    // A higher set-point also keeps the heater on full for longer during a short run.
     let r;
-    if (f < -10) r = { minutes: 8, temp: 23, defrost: true, rear: true, wheel: true, seats: 'high', why: 'Very cold' };
-    else if (f < 0) r = { minutes: 6, temp: 22, defrost: true, rear: true, wheel: true, seats: 'medium', why: 'Freezing' };
-    else if (f < 5) r = { minutes: 4, temp: 22, defrost: t <= 3, rear: true, wheel: true, seats: 'low', why: t <= 3 ? 'Cold, frost likely' : 'Cold' };
-    else if (f < 15) r = { minutes: 2, temp: 21, defrost: false, rear: false, wheel: false, seats: 'off', why: 'Cool' };
-    else if (f <= 25) r = { minutes: 2, temp: 21, defrost: false, rear: false, wheel: false, seats: 'off', why: 'Mild, fan only' };
-    else if (f <= 30) r = { minutes: 4, temp: 21, defrost: false, rear: false, wheel: false, seats: 'medium cool', cool: true, why: 'Warm, cooling' };
-    else r = { minutes: 6, temp: 20, defrost: false, rear: false, wheel: false, seats: 'high cool', cool: true, why: 'Hot, cooling' };
-    const bits = [r.why + ' (feels ' + Math.round(f) + '°)'];
+    if (f > 25) r = f > 30 ? { minutes: 6, temp: 20, defrost: false, rear: false, wheel: false, seats: 'high cool', cool: true, why: 'Hot, cooling' }
+      : { minutes: 4, temp: 21, defrost: false, rear: false, wheel: false, seats: 'medium cool', cool: true, why: 'Warm, cooling' };
+    else if (c < -20) r = { minutes: 8, temp: 27, defrost: true, rear: true, wheel: true, seats: 'high', why: 'Bitter cold' };
+    else if (c < -10) r = { minutes: 8, temp: 26, defrost: true, rear: true, wheel: true, seats: 'high', why: 'Very cold' };
+    else if (c < -5) r = { minutes: 7, temp: 25, defrost: true, rear: true, wheel: true, seats: 'medium', why: 'Freezing' };
+    else if (c < 0) r = { minutes: 6, temp: 24, defrost: true, rear: true, wheel: true, seats: 'medium', why: 'Below freezing' };
+    else if (c < 5) r = { minutes: 5, temp: 23, defrost: t <= 3, rear: true, wheel: true, seats: 'low', why: t <= 3 ? 'Cold, frost likely' : 'Cold' };
+    else if (c < 10) r = { minutes: 3, temp: 22, defrost: false, rear: false, wheel: false, seats: 'low', why: 'Chilly' };
+    else if (c < 15) r = { minutes: 2, temp: 21, defrost: false, rear: false, wheel: false, seats: 'off', why: 'Cool' };
+    else r = { minutes: 2, temp: 21, defrost: false, rear: false, wheel: false, seats: 'off', why: 'Mild, fan only' };
+    const bits = [r.why + ' (feels ' + Math.round(f) + '°' + (night ? ', car about ' + Math.round(soak) + '° after ' + Math.round(lo) + '° overnight' : '') + ', so ' + r.temp + '°)'];
     if (snow) { r.minutes += 2; r.defrost = true; r.rear = true; bits.push('snow or ice, so extra time and defrost'); }
     else if (wet && !r.cool) { r.defrost = true; bits.push(code === 45 || code === 48 ? 'foggy, so defrost' : 'wet, so defrost'); }
-    // A car that sat through a cold night is colder than the air is now: frost on the glass, a cold cabin.
-    // nightLo is the lowest temperature of the last 10 hours. This only changes how the car warms up; nothing starts it but you.
-    const lo = wx.nightLo == null ? NaN : +wx.nightLo;
-    if (Number.isFinite(lo) && lo <= 2 && lo <= f - 4 && !r.cool) {
-      r.minutes += 2; r.defrost = true; r.rear = true;
-      if (lo <= 0) { r.wheel = true; if (r.seats === 'off') r.seats = 'low'; if (r.temp < 22) r.temp = 22; }
-      bits.push('it was ' + Math.round(lo) + '° overnight, so extra time and defrost');
+    // Frost on the glass after a night near freezing, until the morning has had a few hours to melt it.
+    if (!r.cool && !snow && Number.isFinite(lo) && lo <= 2 && ago <= 5 && !r.defrost) {
+      r.defrost = true; r.rear = true; bits.push('it was ' + Math.round(lo) + '° overnight, so defrost for frost');
     }
     r.why = bits.join(', ') + '.';
     return finish(r, p);
