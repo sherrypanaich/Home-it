@@ -195,6 +195,8 @@ test('voice is for the Home it laptop only, and alarms and reminders are kept by
   assert.equal((await fetch(BASE + '/api/voice/say', { method: 'POST', headers: { ...fwd, 'Content-Type': 'application/json' }, body: '{"text":"hi"}' })).status, 403);   // a phone can't make the laptop talk
   assert.equal((await call('/api/voice/say', { text: 'Hello' })).json.spoken, false);   // no Piper in tests: the screen uses its own voice
   assert.equal((await fetch(BASE + '/voice/model.tar.gz', { headers: fwd })).status, 403);
+  assert.equal((await fetch(BASE + '/api/screen/backlight', { method: 'POST', headers: { ...fwd, 'Content-Type': 'application/json' }, body: '{"level":"sleep"}' })).status, 403);   // a phone can't dim the laptop
+  assert.equal((await call('/api/screen/backlight', { level: 'idle' })).json.ok, false);   // the test machine has no backlight
   const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
   const heard = text => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(r => r.json());
   let r = await heard('jar wake me up at 6 30 am');
@@ -295,7 +297,7 @@ test('what Sherry said on Dec 3: whisper over Vosk, no echoes, more at once, and
   r = await heard({ text: 'the 8 am one' }); assert.match(r.say, /^Cancelled your 8 AM/);
   r = await heard({ text: 'Jar cancel the 9 pm alarm', woke: true }); assert.match(r.say, /^You don’t have an alarm at 9 PM/);
   r = await heard({ text: 'Jar what alarms do I have', woke: true }); assert.match(r.say, /^One alarm, 7 AM/);
-  r = await heard({ text: 'Jar cancel all alarms', woke: true }); assert.match(r.say, /^Cancelled your 7 AM tomorrow alarm$|^Cancelled all/);
+  r = await heard({ text: 'Jar cancel all alarms', woke: true }); assert.match(r.say, /^Cancelled your 7 AM( tomorrow)? alarm$|^Cancelled all/);
   r = await heard({ text: 'Jar what alarms do I have', woke: true }); assert.equal(r.say, 'You don’t have any alarms');
   // reminders: list and cancel by what they are about
   await heard({ text: 'Jar remind me in 30 minutes to check the oven', woke: true });

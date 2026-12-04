@@ -25,7 +25,7 @@
     rules: [],      // weekly: { id, dow, start, end, place, from, until?, skip: [dates] }
     events: [],     // { id, date, time?, t, d?, rep?: 'weekly'|'monthly'|'yearly', done?: the day a repeating one was last ticked }
     settings: { travel: 25, rate: 0, nightFrom: '23:30', nightTo: '07:00', idle: 10, look: 'auto',
-      city: 'Belleville, Ontario', lat: 44.1628, lon: -77.3832, splitUrl: '', budgetUrl: '', calUrl: '', company: '', hide: [], voice: 'on', wake: 'jar', talk: 'on', tvDuck: 'on', onlyMe: 'off' },
+      city: 'Belleville, Ontario', lat: 44.1628, lon: -77.3832, splitUrl: '', budgetUrl: '', calUrl: '', company: '', hide: [], voice: 'on', wake: 'jar', talk: 'on', tvDuck: 'on', onlyMe: 'off', dimScreen: 'on' },
     day: ''         // the last day the lists were tidied for
   });
 
@@ -382,6 +382,7 @@
     talk: v => ['on', 'off'].includes(v) ? v : bad('Spoken answers are on or off.'),
     tvDuck: v => ['on', 'off'].includes(v) ? v : bad('Turning the TV down is on or off.'),
     onlyMe: v => ['on', 'off'].includes(v) ? v : bad('Only my voice is on or off.'),
+    dimScreen: v => ['on', 'off'].includes(v) ? v : bad('Dimming the screen is on or off.'),
     wake: v => ['jar', 'oye', 'hey home', 'computer', 'jarvis'].includes(v) ? v : bad('Pick Jar, Oye, Jarvis, Hey home or Computer.'),
     budgetUrl: v => { v = text(v, 200); return !v || /^https?:\/\/[^\s]+$/.test(v) ? v : bad('That should be a web address starting with https://'); }
   };
