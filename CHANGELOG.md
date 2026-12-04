@@ -1,5 +1,17 @@
 # What's new in Home it
 
+## v2.10.0 · December 4, 2026
+
+**Drive it reads your car's odometer through Home it.** Your delivery logbook fills itself in from the car, and Home it keeps the Hyundai sign-in to itself.
+
+### New
+- **The odometer for Drive it.** Drive it, the new app for delivery driving, asks Home it for the car's odometer, fuel and range at the start and end of every shift. Home it reads them from Hyundai as the car last reported them: it never wakes, starts or locks the car to do it, and asks Hyundai at most every two minutes.
+- Assistants can read the odometer too (`car_report`).
+- `./apps link YOURNAME` links Drive it as well when it's on the same computer, and Your apps opens it.
+
+### Security
+- Drive it never sees your Bluelink email, password or PIN. It gets the reading through its own Home it key, which you can take back any time with `node server.js mcp-revoke YOURNAME`.
+
 ## v2.8.0 · December 4, 2026
 
 **The evening sets up the morning, and the bedroom screen knows who is home.** Home it sets the alarm for your next shift, checks the house at Goodnight, shows Environment Canada's weather warnings and adds time for snowy roads. With a PIN chosen, the bedroom screen is open when your phone is home, runs only the house when your partner's phone is home, and shows only the clock when nobody's is.

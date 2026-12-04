@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.8.0';
+const VERSION = '2.10.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -289,7 +289,7 @@ const mcp = require('./mcp')({ DATA_DIR, users: () => users, findUser, checkLogi
   weather: uid => weatherFor(stateOf(uid).settings), money: uid => moneyFor(uid),
   lights: new Proxy({}, { get: (_, k) => lights[k] }), devices: new Proxy({}, { get: (_, k) => devices[k] }), voice: (uid, t) => runVoice(uid, t),
   needsCode: uid => accounts.needsCode(uid), checkCode: (uid, code) => accounts.checkCode(uid, code),
-  dayNow: uid => dayNow(uid), alerts: uid => alertsFor(uid), nightCheck: uid => plans.nightCheck(uid), lock: new Proxy({}, { get: (_, k) => lock[k] }) });
+  dayNow: uid => dayNow(uid), alerts: uid => alertsFor(uid), nightCheck: uid => plans.nightCheck(uid), carReading: (uid, fresh) => car.reading(uid, fresh), lock: new Proxy({}, { get: (_, k) => lock[k] }) });
 const accounts = require('./accounts')({ appName: 'Home it', envFile: 'home-it.env', cookieName: 'hi', tagline: '',
   users: () => users, saveUsers, endSessions, docs: () => ({}), saveDb: () => {}, broadcast: () => {}, hashPw, findUser, setCookie, cookies, clientIp, misses,
   noteMiss, tooManyTries, nameFor, readBody, send, file, secure, SESSION_DAYS });

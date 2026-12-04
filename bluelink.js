@@ -169,6 +169,16 @@ async function carStatus(acct) {
     };
   });
 }
+// The odometer in km, from the car's own details as Hyundai last heard them (does not wake the car).
+// -> a whole number of km, or null when Hyundai gives none.
+async function odometer(acct) {
+  return signedIn(acct, async tok => {
+    const r = await call('sltvhcl', { deviceId: acct.deviceId, token: tok.access, vehicleId: acct.car.id, headers: { pAuth: await pinAuth(acct, tok) }, body: { pin: acct.pin } });
+    const v = r.json.result?.vehicle || {}, n = Number(v.odometer);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return Math.round(Number(v.odometerUnit) === 3 ? n * 1.609344 : n);   // Hyundai's unit 3 is miles; Canadian cars answer in km
+  });
+}
 async function lock(acct, on) {
   return signedIn(acct, async tok => {
     const r = await call(on ? 'drlck' : 'drulck', { deviceId: acct.deviceId, token: tok.access, vehicleId: acct.car.id, headers: { pAuth: await pinAuth(acct, tok) }, body: { pin: acct.pin } });
@@ -176,4 +186,4 @@ async function lock(acct, on) {
   });
 }
 
-module.exports = { carStatus, lock, login, sendCode, checkCode, vehicles, start, stop, status, hexTemp, newDeviceId, BluelinkError, BAD_PIN };
+module.exports = { carStatus, odometer, lock, login, sendCode, checkCode, vehicles, start, stop, status, hexTemp, newDeviceId, BluelinkError, BAD_PIN };
