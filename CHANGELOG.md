@@ -1,9 +1,12 @@
 # What's new in Home it
 
-## v2.7.0 · Draft
+## v2.7.0 · December 4, 2026
 
 ### Improved
 - **One to-do list instead of Today and Later.** The Lists page now shows one To-do list next to Shopping and the lists you made yourself. Everything that was on Later moved to the end of your to-do list, so nothing is lost. "Later" still works as a name for it in your assistant, so nothing breaks.
+
+### Fixed
+- **An update could be turned away by bad luck.** One of the checks the laptop runs before it installs a new version failed now and then for no real reason, and a version that fails its checks is not tried again. That check is steady now.
 
 ## v2.6.1 · December 4, 2026
 
