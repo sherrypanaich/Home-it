@@ -4,13 +4,14 @@
 //   2. asking logind, which lets the person signed in at the laptop set their own screen's brightness
 //      (busctl ... Session SetBrightness, the same way GNOME's brightness keys work)
 //   3. brightnessctl, if it's installed
+// Under node --test (NODE_TEST_CONTEXT) it never looks at the real screen, so running the tests on the laptop can't dim it.
 // Your usual brightness is remembered (data/backlight.json) and put back exactly, not jumped to 100%.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
-module.exports = function backlight({ DATA_DIR, SYS = process.env.BACKLIGHT_DIR || '/sys/class/backlight', exec = execFileP } = {}) {
+module.exports = function backlight({ DATA_DIR, SYS = process.env.BACKLIGHT_DIR || (process.env.NODE_TEST_CONTEXT ? '/nonexistent-backlight' : '/sys/class/backlight'), exec = execFileP } = {}) {
   const FILE = path.join(DATA_DIR, 'backlight.json');
   let saved = {}; try { saved = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
   const keep = () => { try { fs.writeFileSync(FILE, JSON.stringify(saved)); } catch {} };

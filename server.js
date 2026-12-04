@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.6.0';
+const VERSION = '2.6.1';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -384,14 +384,16 @@ const WY = require('./wyoming');
 const PIPER_PORT = +process.env.PIPER_PORT || 10200;
 let speaking = Promise.resolve(), piperSeen = { at: 0, up: false };
 // Is Piper running? Checked at most every 30 seconds.
+// Tests (HOME_IT_QUIET, or anything run by node --test) never speak through the real speakers, even on the laptop.
+const QUIET = process.env.HOME_IT_QUIET === '1' || !!process.env.NODE_TEST_CONTEXT;
 function piperUp() {
-  if (process.env.HOME_IT_QUIET === '1') return Promise.resolve(false);
+  if (QUIET) return Promise.resolve(false);
   if (Date.now() - piperSeen.at < 30e3) return Promise.resolve(piperSeen.up);
   return new Promise(r => { const s = require('net').connect({ host: '127.0.0.1', port: PIPER_PORT }); const done = up => { s.destroy(); piperSeen = { at: Date.now(), up }; r(up); };
     s.setTimeout(800, () => done(false)); s.on('connect', () => done(true)); s.on('error', () => done(false)); });
 }
 function sayAloud(text, { chime = false } = {}) {
-  if (process.env.HOME_IT_QUIET === '1' || !text) return;
+  if (QUIET || !text) return;
   const run = (cmd, args, input) => new Promise(r => { try { const c = spawn(cmd, args, { stdio: [input ? 'pipe' : 'ignore', 'ignore', 'ignore'] }); c.on('error', () => r(false)); c.on('exit', code => r(code === 0)); if (input) { c.stdin.on('error', () => {}); c.stdin.end(input); } } catch { r(false); } });
   return speaking = speaking.then(async () => {
     if (chime) await run('paplay', ['/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga']);

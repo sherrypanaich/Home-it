@@ -1,5 +1,11 @@
 # What's new in Home it
 
+## v2.6.1 · December 4, 2026
+
+### Fixed
+- **The update to v2.6.0 didn't install on the laptop.** Two of the checks it runs before installing failed there. One of them, because the laptop has a real screen, actually dimmed the screen each time it ran. Now the checks never touch the real screen, and a reminder check no longer fails just after midnight.
+- **Home it said the time and "TV off" out loud on its own.** Those were the same checks talking through the laptop's speakers while the update ran. The checks are silent now.
+
 ## v2.6.0 · December 4, 2026
 
 **The laptop screen dims when nobody's using it.**
