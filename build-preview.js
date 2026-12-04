@@ -19,7 +19,7 @@ for (const [src, dst, other, name, where] of [['screen.html', 'index.html', 'pho
   fs.writeFileSync(path.join(out, dst), html);
 }
 fs.copyFileSync(path.join(__dirname, 'home.js'), path.join(out, 'home.js'));
-for (const f of ['intents.js', 'commands.js']) fs.copyFileSync(path.join(__dirname, f), path.join(out, f));
+for (const f of ['intents.js', 'mywords.js', 'commands.js']) fs.copyFileSync(path.join(__dirname, f), path.join(out, f));
 fs.copyFileSync(path.join(__dirname, 'preview-demo.js'), path.join(out, 'preview-demo.js'));
 for (const f of ['screen.js', 'screen.css', 'voice.js']) fs.copyFileSync(path.join(pub, f), path.join(out, f));
 for (const f of ['tokens.css', 'bundle.css', 'bundle.js']) fs.copyFileSync(path.join(pub, 'ds', f), path.join(out, 'ds', f));

@@ -1,5 +1,18 @@
 # What's new in Home it
 
+## v2.9.0 · December 4, 2026
+
+**Jar learns your words and the way you talk.** When Jar hears a word it doesn't know, it asks you what it means, remembers the answer, and does what you asked. A short voice training learns the words it gets wrong with your accent. Everything stays on the laptop, with no AI behind it.
+
+### New
+- **Jar asks about words it doesn't know.** "Jar, turn the lite off": "I don't know the word lite. Did you mean light? Say yes, or say the word you meant." Say yes, say another word ("lamp"), or say skip, and Jar remembers it and turns the light off. A word it can't place is put on a list and asked about once in your Inbox too, so you can answer later.
+- **My words** (Settings, Voice). Every word Jar has learned, by kind: **Call** (another way you say the wake word), **Where** (a light, a room or a device), **Action** (on, off, dim and the like) and **Other**. Teach a word yourself, answer the words Jar didn't know with one tap ("It means light"), ignore ones that don't matter, and forget any of them. By voice: "Jar, lite means lights", "Jar, when I say tubelight I mean lights", "Jar, forget the word lite".
+- **Learn my voice.** Settings, Voice, Start voice training, or "Jar, learn my voice". Read twelve everyday sentences out loud the way you normally talk. Jar compares what whisper wrote with what each sentence says, and every word it got wrong becomes one of your words ("vether" means weather, "jor" wakes Jar). A word Jar already knows, like "of" heard for "off", is only swapped next to the word it came with ("lights of"), so other sentences still read right. "Stop training" ends it early. Nothing is recorded: only the words whisper wrote are kept, and, when the voice print model is installed, a fresh voice print for Only my voice (which stays on or off as you had it).
+
+### Improved
+- **A sentence with a word Jar doesn't know is answered**, instead of Jar waiting for you to say it again.
+- "Jar, only listen to me" sets up Only my voice. "Jar, learn my voice" now starts voice training.
+
 ## v2.8.0 · December 4, 2026
 
 **The evening sets up the morning, and the bedroom screen knows who is home.** Home it sets the alarm for your next shift, checks the house at Goodnight, shows Environment Canada's weather warnings and adds time for snowy roads. With a PIN chosen, the bedroom screen is open when your phone is home, runs only the house when your partner's phone is home, and shows only the clock when nobody's is.

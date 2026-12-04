@@ -6,7 +6,7 @@
 //
 // kinds: multi (several at once), clarify (asks which one), vague ("turn it off"), lights, sleep, todo, timer, alarm, remind, snooze, music, wakeword, goodnight, company, car, page, ask, fun, yes, no, cancel, help, unknown,
 //        sound (sleep sounds), scene (one of your own saved scenes), nightcheck. An alarm or reminder may carry days: [0..6] when it repeats.
-(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./intents')); else root.CMD = make(root.INTENTS); })(this, function (INTENTS) {
+(function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./intents'), require('./mywords')); else root.CMD = make(root.INTENTS, root.MYWORDS); })(this, function (INTENTS, MW) {
   'use strict';
 
   // The wake words Home it listens for. Offline speech hears "oye" a few different ways.
@@ -45,8 +45,9 @@
     [/\balarm clock\b/g, 'alarm'], [/\blights? bulbs?\b/g, 'lights'], [/\ban? alarms\b/g, 'alarms'], [/\b(\d{1,2}) (\d{2}) ?(a|p) ?m\b/g, '$1 $2 $3m'], [/\bo clock\b/g, 'oclock']];
   function fix(s) { for (const [re, to] of FIXES) s = s.replace(re, to); return s.replace(/\s+/g, ' ').trim(); }
 
-  function wake(text, word) {
-    const s = norm(text), list = (WAKES[word] || WAKES.jar).slice().sort((a, b) => b.length - a.length);
+  // extra: more ways of hearing the wake word, learned from your own voice ("jaw", "jaar")
+  function wake(text, word, extra) {
+    const s = norm(text), list = (WAKES[word] || WAKES.jar).concat((extra || []).map(norm).filter(Boolean)).sort((a, b) => b.length - a.length);
     for (const w of list) {
       if (s === w) return { woke: true, rest: '' };
       if (s.startsWith(w + ' ')) return { woke: true, rest: s.slice(w.length + 1).replace(/^(please|hey|so|okay|ok) /, '') };
@@ -233,10 +234,35 @@
     return null;
   }
 
+  // Your own words (ctx.mine, see mywords.js) are swapped in first. When that reads worse than what was heard
+  // ("lights of" taught as "lights off", but the sentence was something else), the plain reading wins.
   function parse(text, ctx) {
     ctx = ctx || {};
-    const s = norm(text);
+    const mine = MW && ctx.mine && ctx.mine.length ? ctx.mine : null, s = norm(text);
+    if (!mine || teachIn(s)) return parseOne(s, ctx);   // teaching a word is read as said
+    const swapped = MW.apply(s, mine);
+    if (swapped === s) return parseOne(s, ctx);
+    const plain = parseOne(s, ctx), own = parseOne(swapped, ctx), sc = c => c.score != null ? c.score : 1;
+    if (own.kind === 'unknown' || (plain.kind !== 'unknown' && sc(plain) > sc(own))) return plain;
+    return own;
+  }
+
+  // "lite means lights", "when I say lite I mean lights", "forget the word lite", "learn my voice"
+  const TRAIN = /^(?:(?:can you|could you|please) )?(?:learn (?:my (?:voice|accent)|how i (?:talk|speak|say things)|the way i (?:talk|speak))|train (?:my voice|on my voice|jar|yourself)|get used to my (?:voice|accent)|(?:start )?voice training|practi[cs]e my voice)(?: please)?$/;
+  function teachIn(s) {
+    if (TRAIN.test(s)) return { kind: 'train', act: 'start' };
+    if (/^(?:stop|end|cancel|quit|finish) (?:the )?(?:voice )?training$/.test(s)) return { kind: 'train', act: 'stop' };
+    let m = /^(?:forget|unlearn|delete|remove) the word (.{1,30})$/.exec(s);
+    if (m) return { kind: 'teach', act: 'forget', w: m[1] };
+    m = /^(?:when|if) i say (.{1,30}?) (?:i mean|it means|that means|means|i want) (.{1,40})$/.exec(s) || /^(?:the word )?(.{1,30}?) (?:means|is the same as|is short for) (.{1,40})$/.exec(s);
+    if (m && m[1].split(' ').length <= 3 && m[2].split(' ').length <= 4 && !/^(what|who|how|does|do|why|which|it|that|this)\b/.test(m[1])) return { kind: 'teach', act: 'add', w: m[1], means: m[2].replace(/^(the word|just) /, '') };
+    return null;
+  }
+
+  function parseOne(s, ctx) {
     if (!s) return { kind: 'unknown', heard: '' };
+    const tw = teachIn(s);
+    if (tw) return Object.defineProperty(Object.assign({ heard: s }, tw), 'score', { value: 5 });
     const out = o => Object.defineProperties(Object.assign({ heard: s }, o), { score: { value: o.score }, intent: { value: o.intent } });
 
     // Things with a name of their own come first: your saved scenes and the sleep sounds
@@ -486,10 +512,25 @@
     for (const l of (ctx && ctx.lists) || []) extra.push(...norm(l.name).split(' '));
     for (const n of (ctx && ctx.music) || []) extra.push(...norm(n).split(' '));   // playlist and artist names from Spotify
     for (const sc of (ctx && ctx.saved) || []) extra.push(...norm(sc.name).split(' '));   // your own scenes
+    for (const w of (ctx && ctx.mine) || []) extra.push(...norm(w.heard).split(' '), ...norm(w.means || '').split(' '));   // your own words
     const NOT_IN_VOSK = new Set(['jaar', 'jarr', 'jarvas', 'oclock', 'oyea', 'oyeh']);   // the speech model doesn't know these, and says so every time
     return [...new Set(base.concat(extra).filter(w => w && !/^\d+$/.test(w) && !NOT_IN_VOSK.has(w)))];
   }
 
+  // Every word Home it understands for this home, for "which words didn't it know?"
+  function known(ctx) {
+    const k = new Set(vocab(ctx));
+    if (INTENTS && INTENTS.words) for (const w of INTENTS.words()) k.add(w);
+    for (const w of Object.keys(SCENE_WORDS).concat(Object.keys(TV_APPS), Object.keys(PAGES), Object.keys(SOUNDS))) for (const x of w.split(' ')) k.add(x);
+    for (const w of (ctx && ctx.skip) || []) k.add(w);
+    return k;
+  }
+  // The words a word it didn't know might have been: the ones that name things and actions
+  function candidates(ctx) {
+    const wakes = new Set([].concat(...Object.values(WAKES)).join(' ').split(' '));
+    return vocab(Object.assign({}, ctx, { mine: [] })).filter(w => w.length > 1 && !wakes.has(w) && ONES[w] == null && TENS[w] == null);
+  }
+
   const K = { norm, clockIn, SCENE_WORDS, WHITES, COLORS, TV_APPS };
-  return { norm, wake, parse, vocab, closest, topicName, clockIn, repeatIn, WAKES, WAKE_NAMES, EXAMPLES, COLORS, PAGES };
+  return { norm, wake, parse, known, candidates, teachIn, vocab, closest, topicName, clockIn, repeatIn, WAKES, WAKE_NAMES, EXAMPLES, COLORS, PAGES };
 });
