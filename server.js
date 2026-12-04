@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.6.1';
+const VERSION = '2.8.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -470,8 +470,13 @@ const daysWords = d => d.length === 7 ? 'every day' : d.join() === '1,2,3,4,5' ?
 const dayName = d => (typeof d === 'string' ? new Date(d + 'T12:00') : d).toLocaleDateString('en-CA', { weekday: 'long' });
 
 // The evening sets up the morning (plans.js): the work alarm, its wake-up light, the night check, spoken heads-ups
+// Nothing of yours is said into a house where nobody's phone is; with your partner home (or the screen held back) money is left out.
 plans = require('./plans')({ H, stateOf, applyOp, alarms, lights, devices, car, weatherFor: set => weatherFor(set), alertsFor, announce, changed, isDark,
-  morning: async uid => (await runVoice(uid, '', '', { parsed: { kind: 'ask', what: 'morning', heard: '' } })).say });
+  quiet: uid => lock.level(uid) === 'locked',
+  morning: async uid => {
+    const lv = lock.level(uid); if (lv === 'locked') return '';
+    return (await runVoice(uid, '', '', { noMoney: lv !== 'open' || !!devices.who(uid).partner, parsed: { kind: 'ask', what: 'morning', heard: '' } })).say;
+  } });
 // Simple routines (routines.js): a scene, the lights off, music, a spoken line or an Inbox note. Never the car.
 const routines = require('./routines')({ DATA_DIR, readBody, send, changed, isHome: uid => devices.awayState(uid) !== 'away',
   async run(uid, a, r) {
@@ -1168,7 +1173,7 @@ async function handle(req, res) {
   }
   if (p === '/api/weather' && m === 'GET') {
     const [w, al, ask] = await Promise.all([weatherFor(stateOf(uid).settings), alertsFor(uid).catch(() => ({ list: [] })), plans.earlierAsk(uid).catch(() => null)]);
-    return send(res, 200, { ...w, alerts: al.list || [], earlier: ask });   // warnings for the same place, and the "wake earlier?" question when snow is coming
+    return send(res, 200, { ...w, alerts: al.list || [], earlier: levelFor(uid, req) === 'open' ? ask : null });   // warnings for the same place, and the "wake earlier?" question when snow is coming
   }
   // The night check: what Goodnight leaves you with (plans.js)
   if (p === '/api/nightcheck' && m === 'GET') return send(res, 200, await plans.nightCheck(uid));
@@ -1286,7 +1291,7 @@ async function handle(req, res) {
     saveUsers();
     return send(res, 200, { ok: true, msg: on ? 'This is now the bedroom screen' : 'This is an ordinary screen again', ...viewFor(uid, req) });
   }
-  if (p === '/api/assistant' && m === 'GET') return send(res, 200, { connected: mcp.connected(uid), prompts: mcp.prompts() });
+  if (p === '/api/assistant' && m === 'GET') return send(res, 200, { connected: mcp.connected(uid), prompts: mcp.prompts(), address: mcp.address(req) });
   if (p === '/api/assistant/signout' && m === 'POST') return send(res, 200, { ok: true, signedOut: mcp.revoke(uid) });
   if (p === '/api/events' && m === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });

@@ -80,6 +80,8 @@ module.exports.heldBack = function heldBack(level, p, m, body) {
   if (level === 'open' || !p.startsWith('/api/') || ALWAYS.test(p)) return false;
   if (p === '/api/alarms' && m === 'POST' && body && (body.act === 'stop' || body.act === 'snooze')) return false;
   if (level === 'locked') return p !== '/api/state';
+  // locking the car and turning it off are always safe (the night check's Lock button); unlocking and starting are not
+  if ((p === '/api/car/lock' && body && body.on !== false) || p === '/api/car/stop') return false;
   if (!HOUSE.test(p)) return true;
   if (p === '/api/op') return !/^(todo|list)\./.test(String(body && body.op || ''));
   if (m !== 'GET' && /^\/api\/(routines|battery)$/.test(p)) return true;

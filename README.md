@@ -9,7 +9,10 @@ It is one small Node.js app with no dependencies. Your data stays on your own co
 - **Today**: your shift, the time to leave, a rail of the day, and today's events. It turns into a countdown when it's nearly time to go.
 - **Shifts**: one-off or repeating weekly, with the week's hours and estimated pay.
 - **To-do lists**: Today, Later and Shopping, with things that repeat daily or weekly.
-- **Weather** for your town (Open-Meteo, no key needed).
+- **Weather** for your town (Open-Meteo, no key needed), with Environment Canada's warnings and a leave time that adds minutes for snow.
+- **The evening sets up the morning**: an alarm for your next shift, a night check after Goodnight, sleep sounds, and alarms and reminders that repeat.
+- **Scenes and simple routines**: "when this happens, do that" for lights, the TV, music, a spoken line or an Inbox note. Never the car.
+- **Knows who is home**: with a PIN chosen, the bedroom screen is open when your phone is home and asks for the PIN when it isn't.
 - **Follows the clock**: light by day, dark after sunset, fully dark at night, a big clock when left alone.
 - **Full screen**: opens as an app on the laptop at startup. It can also be opened from a phone if you choose to share it.
 
@@ -21,7 +24,7 @@ node server.js link-split YOURNAME   # run this in the Home it folder; it asks f
 node server.js link-budget YOURNAME
 ```
 
-To show a calendar you already keep (Apple, Google, Outlook), share it as a link and paste the `webcal://` or `https://` address under Settings, Apps. Home it reads it every 15 minutes and never writes to it. The link has to be on the internet: one that points at this computer or your home network is not read, unless you set `CAL_PRIVATE=yes` in `home-it.env` because your calendar really lives there.
+To show calendars you already keep (Apple, Google, Outlook), share each as a link and paste the `webcal://` or `https://` address under Settings, Calendars, with a name and a colour (up to six). Ontario's public holidays show by themselves and can be switched off there. Home it reads it every 15 minutes and never writes to it. The link has to be on the internet: one that points at this computer or your home network is not read, unless you set `CAL_PRIVATE=yes` in `home-it.env` because your calendar really lives there.
 
 Home it asks each app every few minutes, the same way an AI assistant would. The key is kept in `data/users.json` on your computer, locked with this computer's own key (`data/secret.key`), and never sent to a screen. `unlink-split` and `unlink-budget` undo it. See [CHANGELOG.md](CHANGELOG.md) for what's new.
 
@@ -55,6 +58,35 @@ The bedroom screen listens all the time. Any other screen, and the phone, has a 
 - **Away mode.** Tell Home it your phone's Wi-Fi address (or tap "Use this phone" on the phone screen while at home). When the phone has been off the home Wi-Fi for 15 minutes (you can pick 10 to 60), Home it turns off the lights and the TV, and the PS5 rests with the TV. When it comes back after dark, the lights come on warm and soft. "I'm leaving" and "I'm home" buttons, the voice command and the assistant do the same by hand. Home it only knows whether the phone is on the home Wi-Fi, never where you are.
 
 Goodnight also turns off the lights and the TV.
+
+## The evening sets up the morning
+
+All of this is in Settings, Alarms and reminders, and each part is its own switch.
+
+- **Wake me for work** sets one alarm for your next shift: the start, minus the drive, minus your getting-ready time. It follows the shift when it moves, and removing it means "not that morning". The wake-up light brightens the bedroom over the 15 minutes before it when it's dark and you're home. Home it never moves an alarm by itself: when snow is coming it asks "Wake 10 minutes earlier?" and waits for your answer.
+- **Night check** runs after Goodnight and on "Jar, night check": the car locked, lights and TV off, an alarm in time for tomorrow's shift, fuel, and the weather, with a button beside anything that's wrong (`plans.js`).
+- **Weather warnings** come from Environment Canada's public alerts for your town (`alerts.js`: free, no key, asked at most every 10 minutes). They show on Today, the Weather page and the sleep clock, and go to the Inbox once.
+- **Snow and frost.** With snow or freezing rain forecast around the time you leave, the leave time moves earlier by your "extra for snow" minutes. Frost overnight adds a note to scrape the windshield.
+- **Alarms and reminders that repeat** on the days you pick, by voice or on the screen (`alarms.js`).
+- **Spoken heads-ups** (off at first): "Leave in ten minutes", and the morning summary when you stop the alarm.
+- **Sleep sounds**: rain, a fan or soft noise, made by the laptop itself and played through `aplay` (`sounds.js`). Nothing is downloaded.
+- **Scenes that do more**: a saved scene can also switch the TV, open an app on it, and start or pause music.
+- **Simple routines** (`routines.js`, `data/routines.json`): at a time, around sunset, before a shift, when you come home or leave, or when an alarm is stopped; then a scene, lights off, music, a spoken line or an Inbox note. There is no car action to pick, and none can be added by hand.
+- **Battery care** (Settings, Health): on Lenovo laptops, a switch that holds the charge near 60% (`battery.js`). The switch belongs to root, so the page shows one command to run once on the laptop. That command also turns battery care on at every start.
+
+## Who's home, and the PIN
+
+Home it knows your phone by its Wi-Fi address (the one Away mode uses). You can also save your partner's phone; nothing is switched on or off for it. Choose a PIN under Settings, Who's home and PIN, and switch the rule on. From then on the **bedroom screen** works like this (`lock.js`):
+
+| Who is home | What the bedroom screen does |
+| --- | --- |
+| Your phone | Everything, no PIN |
+| Only your partner's phone | Lights, TV, music, weather, timers, alarms and lists. Money, the Inbox, pay, your apps, the car and Settings ask for the PIN |
+| Nobody's phone | The clock and the weather. Everything else waits for the PIN, and nothing of yours is sent to the screen |
+
+A right PIN opens the screen for 15 minutes. Five wrong tries mean a 15 minute wait. A ringing alarm can always be stopped, the car can always be locked or turned off, and starting the car still needs your phone at home, PIN or not. The laptop's voice can't take a PIN: while something is held back it runs the house only, and with your partner home it leaves money out of what it says. Your phone and other browsers sign in with your password and are not held back.
+
+The PIN is 4 to 8 digits, kept only as a salted hash in `data/lock.json`. A phone counts as home when it answered on the Wi-Fi in the last 5 minutes (`WHO_HOME_MS` in `home-it.env` changes that, in milliseconds). Split it and Budget it can ask who is home through the connector (`who_is_home`), and an app holding a key made on the laptop can ask whether a PIN is right (`check_home_pin`).
 
 ## Start the car (Hyundai Bluelink, Canada)
 
@@ -145,6 +177,8 @@ It needs the laptop to be reachable at an https address (see the phone screen ab
 
 `node server.js mcp-revoke YOURNAME` signs every assistant out. So does changing your password.
 
+The connector speaks two revisions of MCP at the same address: the one assistants use today, and 2026-07-28, where every request carries its version and there is no handshake. With the newer one, a tool that can't be undone asks "are you sure" through the assistant first, and the key is taken in the `Authorization` header only. It also offers three ready-made routines as prompts (`morning_brief`, `schedule_photo`, `sunday_money_checkin`); Settings, Assistant shows the same text to copy. An assistant can identify itself with a Client ID Metadata Document (an https address as its client id) instead of registering.
+
 ## Settings
 
 Most things are in the app under Settings: which cards show, colours, travel time to work, hourly pay, night hours, the idle clock and your town.
@@ -166,7 +200,7 @@ node server.js mcp-revoke NAME     sign every assistant out
 
 ## Your data
 
-Everything is in the `data` folder: `db.json` (shifts, lists, events, settings) and `users.json` (accounts) and `oauth.json` (connected assistants), and `car.json` (your Bluelink sign-in, if you added the car), and `secret.key` (the key that locks the car sign-in and your other apps' keys; lose it and you add the car and link the apps again). A copy of `db.json` is kept for each of the last 30 days in `data/backups`. Those copies sit on the same disk as the data, so set `BACKUP_COPY_DIR` in `home-it.env` to a USB stick or a folder that syncs somewhere else and each day's copy goes there too. Past shifts and events are kept for two years.
+Everything is in the `data` folder: `db.json` (shifts, lists, events, settings) and `users.json` (accounts) and `oauth.json` (connected assistants), and `car.json` (your Bluelink sign-in, if you added the car), `alarms.json`, `routines.json` and `lock.json` (the PIN, as a salted hash), and `secret.key` (the key that locks the car sign-in and your other apps' keys; lose it and you add the car and link the apps again). A copy of `db.json` is kept for each of the last 30 days in `data/backups`. Those copies sit on the same disk as the data, so set `BACKUP_COPY_DIR` in `home-it.env` to a USB stick or a folder that syncs somewhere else and each day's copy goes there too. Past shifts and events are kept for two years.
 
 ## Tests
 

@@ -32,6 +32,15 @@ module.exports = (port, cb) => http.createServer((req, res) => {
     });
     return res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: 'Balances for Sherry:\n- Maya owes you $40.00\nOverall: you’re owed $40.00.' }] } }));
   }
+  // and for Environment Canada's warnings: one that covers the place asked about, one for somewhere else, one that has ended
+  if (u.pathname === '/alerts') {
+    const [w, s, e, n] = (u.searchParams.get('bbox') || '-78,44,-77,45').split(',').map(Number), box = (dx, dy) => ({ type: 'Polygon', coordinates: [[[w + dx, s + dy], [e + dx, s + dy], [e + dx, n + dy], [w + dx, n + dy], [w + dx, s + dy]]] });
+    const soon = new Date(Date.now() + 6 * 3600e3).toISOString(), sent = new Date(Date.now() - 3600e3).toISOString();
+    return res.end(JSON.stringify({ type: 'FeatureCollection', features: [
+      { type: 'Feature', id: 'a1', geometry: box(0, 0), properties: { alert_name_en: 'snowfall warning', alert_type: 'warning', status_en: 'active', feature_name_en: 'Belleville - Quinte - Northumberland', publication_datetime: sent, expiration_datetime: soon, alert_text_en: 'Snowfall with total amounts of 15 to 20 cm is expected.' } },
+      { type: 'Feature', id: 'a2', geometry: box(5, 5), properties: { alert_name_en: 'wind warning', alert_type: 'warning', status_en: 'active', feature_name_en: 'Somewhere else', publication_datetime: sent, expiration_datetime: soon } },
+      { type: 'Feature', id: 'a3', geometry: box(0, 0), properties: { alert_name_en: 'fog advisory', alert_type: 'advisory', status_en: 'ended', feature_name_en: 'Belleville - Quinte - Northumberland', publication_datetime: sent, expiration_datetime: soon } }] }));
+  }
   if (u.pathname === '/geo') return res.end(JSON.stringify(u.searchParams.get('name').startsWith('Nowhere') ? {} : { results: [{ name: 'Kingston', admin1: 'Ontario', latitude: 44.2298, longitude: -76.481 }] }));
   const d = new Date(), day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, t2 = new Date(d.getTime() + 864e5), day2 = `${t2.getFullYear()}-${pad(t2.getMonth() + 1)}-${pad(t2.getDate())}`;
   // as many days as were asked for, like the real service

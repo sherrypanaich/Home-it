@@ -773,7 +773,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
   }
 
   return {
-    cli, connected, revoke, prompts: () => prompts.map(p => ({ ...p })),
+    cli, connected, revoke, prompts: () => prompts.map(p => ({ ...p })), address: req => base(req) + '/mcp',
     // Returns true when it handled the request.
     async handle(req, res) {
       const url = new URL(req.url, 'http://x'), p = url.pathname;
