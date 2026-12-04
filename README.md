@@ -8,7 +8,7 @@ It is one small Node.js app with no dependencies. Your data stays on your own co
 
 - **Today**: your shift, the time to leave, a rail of the day, and today's events. It turns into a countdown when it's nearly time to go.
 - **Shifts**: one-off or repeating weekly, with the week's hours and estimated pay.
-- **To-do lists**: Today, Later and Shopping, with things that repeat daily or weekly.
+- **To-do lists**: one To-do list and Shopping (plus lists you make), with things that repeat daily or weekly and a priority (Low, Medium or High) on each item. High shows first.
 - **Weather** for your town (Open-Meteo, no key needed), with Environment Canada's warnings and a leave time that adds minutes for snow.
 - **The evening sets up the morning**: an alarm for your next shift, a night check after Goodnight, sleep sounds, and alarms and reminders that repeat.
 - **Scenes and simple routines**: "when this happens, do that" for lights, the TV, music, a spoken line or an Inbox note. Never the car.

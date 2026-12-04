@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.8.0';
+const VERSION = '2.10.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -535,7 +535,7 @@ async function runVoice(uid, words, free, o = {}) {
   // keeps private things to itself. (Assistants sign in their own way and don't come through here.)
   const lv = o.laptop ? lock.level(uid) : 'open';
   if (lv !== 'open' && !['multi', 'clarify', 'vague', 'yes', 'no', 'cancel', 'snooze'].includes(c.kind)) {
-    const house = ['lights', 'sleep', 'tv', 'ps5', 'music', 'timer', 'alarm', 'remind', 'sound', 'scene', 'goodnight', 'alloff', 'away', 'fun', 'help', 'todo', 'nightcheck'].includes(c.kind)
+    const house = ['lights', 'sleep', 'tv', 'ps5', 'music', 'timer', 'alarm', 'remind', 'sound', 'scene', 'goodnight', 'alloff', 'away', 'fun', 'help', 'todo', 'prio', 'nightcheck'].includes(c.kind)
       || (c.kind === 'ask' && ['time', 'date', 'weather', 'alerts', 'timer', 'lights'].includes(c.what)) || (c.kind === 'car' && c.act === 'lock');
     if (lv === 'locked') return { say: 'Nobody’s phone is home, so I’m locked. Enter the PIN on the screen.' };
     if (!house) return { say: 'That one needs your PIN on the screen.' };
@@ -584,7 +584,16 @@ async function runVoice(uid, words, free, o = {}) {
     case 'nightcheck': { const chk = await plans.nightCheck(uid); return { say: chk.say, do: { check: chk } }; }
     case 'sound': return { say: await tryIt(() => c.act === 'stop' ? sounds.stop() : sounds.start(c.sound, c.minutes || 30)) };
     case 'scene': return { say: await tryIt(() => lights.runScene(uid, c.id)) };
-    case 'todo': { const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list }); changed(uid); return 'Added ' + c.t + ' to ' + c.listName; }); return { say: msg }; }
+    case 'todo': { const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list, p: c.p }); changed(uid); return 'Added ' + c.t + ' to ' + c.listName + (c.p && c.p !== 'med' ? ', ' + H.PRIO_NAMES[c.p].toLowerCase() + ' priority' : ''); }); return { say: msg }; }
+    // "make call the bank high priority": a to-do on any list first, then something in the Inbox
+    case 'prio': {
+      const said = H.PRIO_NAMES[c.p].toLowerCase() + ' priority';
+      const hit = items => { const same = items.filter(x => CMD.norm(x.t) === c.t), like = items.filter(x => CMD.norm(x.t).includes(c.t)); return same[0] || (like.length === 1 ? like[0] : null); };
+      for (const k of H.listKeys(s)) { const x = hit(s.lists[k].filter(y => !y.d)); if (x) { applyOp(uid, 'todo.prio', { list: k, id: x.id, p: c.p }); changed(uid); return { say: x.t + ' is ' + said }; } }
+      const x = lv === 'open' ? hit((s.inbox || []).filter(y => !y.done)) : null;   // the Inbox is private while the PIN is asked for
+      if (x) { applyOp(uid, 'inbox.prio', { id: x.id, p: c.p }); changed(uid); return { say: x.t + ' is ' + said }; }
+      return { say: 'I couldn’t find ' + c.t + ' on your lists' };
+    }
     case 'company': { applyOp(uid, 'company.set', { on: c.on }); changed(uid); return { say: c.on ? 'Company mode on. Money is hidden' : 'Company mode off' }; }
     case 'timer':
       if (c.need === 'time') return { say: 'For how long?', follow: { k: 'timer' } };
@@ -680,9 +689,8 @@ async function runVoice(uid, words, free, o = {}) {
         return { say: l.length ? l.slice(0, 5).map(a => a.t + ', ' + whenWords(a.at)).join('. ') : 'You don’t have any reminders' };
       }
       if (c.what === 'inbox') {
-        const l = (s.inbox || []).filter(x => !x.done);
+        const l = H.byPrio((s.inbox || []).filter(x => !x.done));   // high priority is read first
         if (!l.length) return { say: 'Your inbox is clear' };
-        l.sort((a, b) => (b.hi ? 1 : 0) - (a.hi ? 1 : 0));
         return { say: l.length + ' thing' + (l.length > 1 ? 's' : '') + ' in your inbox. ' + l.slice(0, 4).map(x => x.t).join('. ') + (l.length > 4 ? '. And ' + (l.length - 4) + ' more' : ''), do: { page: 'inbox' } };
       }
       if ((c.what === 'bills' || c.what === 'money') && o.noMoney) return { say: 'I’ll keep money for when it’s just you. It’s on your phone.' };

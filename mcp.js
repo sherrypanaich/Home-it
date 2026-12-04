@@ -292,7 +292,10 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
     if (a.id) return all.find(x => x.id === a.id || (x.key && x.key === a.id)) || (() => { throw new Error(`No Inbox item with id or key "${a.id}". list_updates shows them.`); })();
     return findOne(pool, a.title, 'Inbox item');
   };
-  const todoLine = x => `${x.d ? '[done]' : '[ ]'} ${x.t}${x.due ? ' (by ' + tm(x.due) + ')' : ''}${x.rep ? ' (' + x.rep + ')' : ''}`;
+  const PRIO = { type: 'string', enum: ['low', 'medium', 'high'], description: 'How much it matters. High shows first and low last. Leave out for medium.' };
+  const prioArg = v => { if (v == null || v === '') return undefined; const p = H.prioOf(v); if (!p) throw new Error('Priority is low, medium or high.'); return p; };
+  const prioNote = x => H.prio(x) === 'med' ? '' : ' · ' + H.prio(x) + ' priority';
+  const todoLine = x => `${x.d ? '[done]' : '[ ]'} ${x.t}${prioNote(x)}${x.due ? ' (by ' + tm(x.due) + ')' : ''}${x.rep ? ' (' + x.rep + ')' : ''}`;
   const NAMES = { today: 'To-do', shop: 'Shopping' };
   // One of the person's own events (not a linked-calendar row), found by name and, if given, day.
   const ownEvent = (uid, a) => {
@@ -313,7 +316,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         else if (v.phase === 'working') out.push(`At work now until ${tm(H.hhmm(v.endM))} at ${x.place}.`);
         else out.push(`Shift today: ${shiftText(x)}. Leave by ${tm(H.hhmm(v.leaveM))} (${s.settings.travel} min to get there${v.extra ? ', plus ' + v.extra + ' for snow or ice' : ''})${v.toLeave > 0 ? ', which is in ' + H.fmtDur(v.toLeave) : ', which is now'}.${v.scrape ? ' It froze overnight: the windshield needs scraping.' : ''}`);
         out.push(v.events.length ? 'Events today: ' + v.events.map(e => `${e.t}${e.time ? ' at ' + tm(e.time) : ''}${e.d ? ' (done)' : ''}`).join('; ') + '.' : 'No events today.');
-        out.push(s.lists.today.length ? 'To do today:\n' + s.lists.today.map(todoLine).join('\n') : 'Nothing on the Today list.');
+        out.push(s.lists.today.length ? 'To do today:\n' + H.byPrio(s.lists.today).map(todoLine).join('\n') : 'Nothing on the Today list.');
         const ts = v.tomorrow.shifts[0];
         out.push('Tomorrow: ' + (ts ? 'shift ' + shiftText(ts) : 'no shift') + (v.tomorrow.events.length ? '; ' + v.tomorrow.events.map(e => e.t + (e.time ? ' at ' + tm(e.time) : '')).join('; ') : '') + '.');
         if (v.next && v.next.date > v.tomorrow.date) out.push(`Next shift: ${H.fmtDate(v.next.date, true)}, ${shiftText(v.next)}.`);
@@ -322,21 +325,21 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         return out.join('\n');
       } },
     { name: 'list_todos', title: 'To-do lists', annotations: { readOnlyHint: true },
-      description: 'Shows a list: todo (the to-do list) or shop (the shopping list), or one the person made. Leave the list out to see them all.',
+      description: 'Shows a list: todo (the to-do list) or shop (the shopping list), or one the person made. Leave the list out to see them all. High priority items come first, then medium, then low.',
       inputSchema: { type: 'object', properties: { list: { type: 'string', description: LIST_HELP.replace(' Default today.', '') } } },
       run(uid, a) {
         const s = h.stateOf(uid);
         const one = a.list ? listArg(a.list, h.stateOf(uid)) : null; if (a.list && !one) throw new Error('The lists are ' + LIST_HELP);
-        return (one ? [one] : H.listKeys(s)).map(k => `${H.listName(s, k)}:\n${s.lists[k].map(todoLine).join('\n') || '(empty)'}`).join('\n\n');
+        return (one ? [one] : H.listKeys(s)).map(k => `${H.listName(s, k)}:\n${H.byPrio(s.lists[k]).map(todoLine).join('\n') || '(empty)'}`).join('\n\n');
       } },
     { name: 'add_todo', title: 'Add a to-do', annotations: { destructiveHint: false },
-      description: 'Adds something to a to-do list. Use list "shop" for things to buy. It shows on the home screen straight away.',
-      inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'What to do or buy, up to 80 characters' }, list: { type: 'string', description: LIST_HELP }, repeat: { type: 'string', enum: ['daily', 'weekly'], description: 'Leave out for a one-off' }, by: { type: 'string', description: 'A time today it should be done by, 24-hour, like 11:30' } }, required: ['text'] },
+      description: 'Adds something to a to-do list, with a priority (low, medium or high) when the person gives one. Use list "shop" for things to buy. It shows on the home screen straight away.',
+      inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'What to do or buy, up to 80 characters' }, list: { type: 'string', description: LIST_HELP }, repeat: { type: 'string', enum: ['daily', 'weekly'], description: 'Leave out for a one-off' }, by: { type: 'string', description: 'A time today it should be done by, 24-hour, like 11:30' }, priority: PRIO }, required: ['text'] },
       run(uid, a) {
         const list = listArg(a.list, h.stateOf(uid)); if (!list) throw new Error('The lists are ' + LIST_HELP);
-        h.applyOp(uid, 'todo.add', { t: a.text, list, rep: a.repeat || undefined, due: a.by ? timeArg(a.by, 'time') : undefined });
-        const l = h.stateOf(uid).lists[list];
-        return `Added “${l[l.length - 1].t}” to ${H.listName(h.stateOf(uid), list)}.`;
+        h.applyOp(uid, 'todo.add', { t: a.text, list, rep: a.repeat || undefined, due: a.by ? timeArg(a.by, 'time') : undefined, p: prioArg(a.priority) });
+        const l = h.stateOf(uid).lists[list], x = l[l.length - 1];
+        return `Added “${x.t}” to ${H.listName(h.stateOf(uid), list)}${H.prio(x) === 'med' ? '' : ', ' + H.prio(x) + ' priority'}.`;
       } },
     { name: 'complete_todo', title: 'Tick off a to-do', annotations: { destructiveHint: false, idempotentHint: true },
       description: 'Marks a to-do as done (or not done again with done=false). Give its text or part of it.',
@@ -347,18 +350,20 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         if (!!x.d !== want) h.applyOp(uid, 'todo.toggle', { list, id: x.id });
         return `“${x.t}” is ${want ? 'done' : 'not done'}.`;
       } },
-    { name: 'change_todo', title: 'Rename or move a to-do', annotations: { destructiveHint: false },
-      description: 'Renames a to-do, moves it to another list, or both. Give its text or part of it.',
-      inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'The to-do as it is now' }, list: { type: 'string', description: 'The list it is in. ' + LIST_HELP }, new_text: { type: 'string', description: 'Its new wording' }, move_to: { type: 'string', description: 'The list to move it to. ' + LIST_HELP } }, required: ['text'] },
+    { name: 'change_todo', title: 'Change a to-do', annotations: { destructiveHint: false },
+      description: 'Renames a to-do, moves it to another list, sets its priority (low, medium or high), or any of these together. Give its text or part of it.',
+      inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'The to-do as it is now' }, list: { type: 'string', description: 'The list it is in. ' + LIST_HELP }, new_text: { type: 'string', description: 'Its new wording' }, move_to: { type: 'string', description: 'The list to move it to. ' + LIST_HELP }, priority: PRIO }, required: ['text'] },
       run(uid, a) {
         const list = listArg(a.list, h.stateOf(uid)); if (!list) throw new Error('The lists are ' + LIST_HELP);
         const to = a.move_to ? listArg(a.move_to, h.stateOf(uid)) : null; if (a.move_to && !to) throw new Error('The lists are ' + LIST_HELP);
-        if (!a.new_text && (!to || to === list)) throw new Error('Say the new wording, the list to move it to, or both.');
+        const p = prioArg(a.priority);
+        if (!a.new_text && !p && (!to || to === list)) throw new Error('Say the new wording, the list to move it to, or the priority.');
         const x = findOne(h.stateOf(uid).lists[list], a.text, 'to-do'), was = x.t;
         if (a.new_text) h.applyOp(uid, 'todo.edit', { list, id: x.id, t: a.new_text });
+        if (p) h.applyOp(uid, 'todo.prio', { list, id: x.id, p });
         if (to && to !== list) h.applyOp(uid, 'todo.move', { list, id: x.id, to });
         const names = NAMES, now = h.stateOf(uid).lists[to || list].find(y => y.id === x.id);
-        return `“${was}” is now “${now.t}” in ${H.listName(h.stateOf(uid), to || list)}.`;
+        return `“${was}” is now “${now.t}” in ${H.listName(h.stateOf(uid), to || list)}, ${H.PRIO_NAMES[H.prio(now)].toLowerCase()} priority.`;
       } },
     { name: 'remove_todo', title: 'Remove a to-do', annotations: { destructiveHint: true },
       description: 'Deletes a to-do from a list. Confirm with the user first.',
@@ -543,11 +548,12 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         due: { type: 'string', description: 'The day it is due, YYYY-MM-DD' },
         time: { type: 'string', description: 'A time that day, HH:MM (24-hour)' },
         amount: { type: 'number', description: 'For a bill: how much' },
-        urgent: { type: 'boolean', description: 'Shows it at the top. Use rarely.' },
+        priority: { type: 'string', enum: ['low', 'medium', 'high'], description: 'How much it matters. High shows at the top of Needs you (use rarely), low at the bottom. Leave out for medium. With a key, leaving it out keeps the priority the person set.' },
+        urgent: { type: 'boolean', description: 'The older way to say priority high. Prefer priority.' },
         key: { type: 'string', description: 'Your own id for this item (up to 100 characters); the same key updates it' },
         reopen: { type: 'boolean', description: 'With a key: bring it back if the person already finished it (for example a new reply arrived)' } }, required: ['title'] },
       run(uid, a) {
-        const msg = h.applyOp(uid, 'inbox.add', { t: a.title, kind: a.kind, note: a.note, from: a.from, who: a.person, url: a.link, due: a.due, time: a.time, amt: a.amount, hi: a.urgent == null ? undefined : a.urgent === true, key: a.key, reopen: a.reopen === true });
+        const msg = h.applyOp(uid, 'inbox.add', { t: a.title, kind: a.kind, note: a.note, from: a.from, who: a.person, url: a.link, due: a.due, time: a.time, amt: a.amount, p: prioArg(a.priority), hi: a.urgent == null ? undefined : a.urgent === true, key: a.key, reopen: a.reopen === true });
         const x = a.key ? h.stateOf(uid).inbox.find(y => y.key === H.text(a.key, 100)) : h.stateOf(uid).inbox[0];
         return `${msg}: “${x.t}” (id ${x.id}${x.done ? ', already done' : ''}).`;
       } },
@@ -556,11 +562,19 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       inputSchema: { type: 'object', properties: { show: { type: 'string', enum: ['open', 'all'], description: 'open (default): open and snoozed. all: also finished ones.' } } },
       run(uid, a) {
         const s = h.stateOf(uid), now = Date.now(), v = H.inboxView(s, now, h.today()), d = new Date();
-        const line = x => `- [${H.KIND_NAMES[x.kind]}] ${x.t}${x.who ? ' (' + x.who + ')' : ''}${x.amt != null ? ' $' + x.amt.toFixed(2) : ''}${x.due ? ' · due ' + x.due + (x.time ? ' ' + x.time : '') : ''}${x.hi ? ' · urgent' : ''} · id ${x.id}${x.key ? ' · key ' + x.key : ''}`;
+        const line = x => `- [${H.KIND_NAMES[x.kind]}] ${x.t}${x.who ? ' (' + x.who + ')' : ''}${x.amt != null ? ' $' + x.amt.toFixed(2) : ''}${x.due ? ' · due ' + x.due + (x.time ? ' ' + x.time : '') : ''}${prioNote(x)} · id ${x.id}${x.key ? ' · key ' + x.key : ''}`;
         const out = [v.open.length ? `Open (${v.open.length}):\n` + v.open.map(line).join('\n') : 'Nothing open on the Inbox.'];
         if (v.snoozed.length) out.push(`Snoozed (${v.snoozed.length}):\n` + v.snoozed.map(x => line(x) + ' · back ' + H.whenBack(x.snooze, d)).join('\n'));
         if (a.show === 'all' && v.done.length) out.push(`Finished this week (${v.done.length}):\n` + v.done.map(line).join('\n'));
         return out.join('\n\n');
+      } },
+    { name: 'prioritize_update', title: 'Set an Inbox item’s priority', annotations: { destructiveHint: false, idempotentHint: true },
+      description: 'Sets how much one Inbox item matters: low, medium or high. High shows at the top of Needs you, low at the bottom. Give its id or key, or its title or part of it.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The id or key from list_updates' }, title: { type: 'string' }, priority: PRIO }, required: ['priority'] },
+      run(uid, a) {
+        const p = prioArg(a.priority); if (!p) throw new Error('Priority is low, medium or high.');
+        const x = inboxItem(uid, a, false); h.applyOp(uid, 'inbox.prio', { id: x.id, p });
+        return `“${x.t}” is ${H.PRIO_NAMES[p].toLowerCase()} priority.`;
       } },
     { name: 'finish_update', title: 'Mark an Inbox item done', annotations: { destructiveHint: false, idempotentHint: true },
       description: 'Marks one Inbox item done (for a bill: paid), for example once the person has replied. Give its id or key, or its title or part of it. undo=true brings a finished one back.',
@@ -668,7 +682,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
 
   // ---------- MCP over streamable HTTP (stateless, plain JSON replies) ----------
   const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-  const INSTRUCTIONS = 'Home it is a personal home screen kept on the person’s own laptop: work shifts, to-do lists (one to-do list, shop and the person’s own), events, the weather and its warnings, alarms and reminders, and the home itself: WiZ lights, the person’s own scenes, the Samsung TV, the PS5 and Away mode. It also has an Inbox for things that need the person (replies, to-dos, reminders, bills, heads-ups): send them with add_update, using a key so an item is updated instead of sent twice, and mark them done with finish_update when they are handled. Home it does no thinking of its own; the assistant decides what is worth sending. When the person’s Split it (costs shared with housemates) and Budget it (their own money) are linked, money_today and whats_due read both in one answer; changing anything there is done through those apps’ own connectors. Days are YYYY-MM-DD and times are 24-hour (14:00) in the person’s own time zone. Tools act as the person who signed in, and anything added shows on their home screen straight away. Before removing anything or adding a shift, check the details with the user. The prompts are ready-made routines the person can ask for by name.';
+  const INSTRUCTIONS = 'Home it is a personal home screen kept on the person’s own laptop: work shifts, to-do lists (one to-do list, shop and the person’s own), events, the weather and its warnings, alarms and reminders, and the home itself: WiZ lights, the person’s own scenes, the Samsung TV, the PS5 and Away mode. It also has an Inbox for things that need the person (replies, to-dos, reminders, bills, heads-ups): send them with add_update, using a key so an item is updated instead of sent twice, and mark them done with finish_update when they are handled. To-dos and Inbox items have a priority (low, medium or high; medium unless said): set it only when the person says how much something matters or it clearly can’t wait, and keep high rare. Home it does no thinking of its own; the assistant decides what is worth sending. When the person’s Split it (costs shared with housemates) and Budget it (their own money) are linked, money_today and whats_due read both in one answer; changing anything there is done through those apps’ own connectors. Days are YYYY-MM-DD and times are 24-hour (14:00) in the person’s own time zone. Tools act as the person who signed in, and anything added shows on their home screen straight away. Before removing anything or adding a shift, check the details with the user. The prompts are ready-made routines the person can ask for by name.';
   const serverInfo = () => ({ name: 'home-it', title: 'Home it', version: h.version });
   const toolsFor = who => tools.filter(t => !t.keyOnly || who.kind === 'key').map(({ run, keyOnly, ...t }) => t);
   const promptList = () => prompts.map(({ text, ...p }) => p);

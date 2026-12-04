@@ -1,5 +1,20 @@
 # What's new in Home it
 
+## v2.10.0 · not released yet
+
+**Priorities.** Every to-do and everything under "Needs you" can be Low, Medium or High. High shows first and Low last, on the bedroom screen, on your phone and for your assistant.
+
+### New
+- **Low, Medium and High on to-dos.** A new to-do is Medium. On the Lists page each to-do has a small priority button: tap it to step through Medium, High and Low. The "New to-do" and "Edit to-do" sheets have a Low / Medium / High row too. High and Low show a small tag on the row; Medium shows nothing, so the list stays quiet.
+- **The same on "Needs you".** Tap the pencil on an Inbox item and pick Low, Medium or High. What was "urgent" before is now High. Things waiting in Split it and Budget it count as Medium. An item you turn into a to-do keeps its priority.
+- **Sorted by priority.** The To-do list, Shopping, your own lists and "Needs you" show High first, then Medium, then Low. Inside each, the order stays as it was (to-dos in the order you added them; Inbox items by due day, then newest).
+- **By voice.** "Jar, add call the bank, high priority", "Jar, add milk to the shopping list, low priority", "Jar, remind me to call mom, it's urgent". To change one that is there: "Jar, make laundry low priority" or "Jar, mark call the bank as urgent". "Jar, what's in my inbox" reads High first.
+- **For your assistant.** `add_todo` and `change_todo` take `priority`; `add_update` takes `priority` (the older `urgent` still works); the new `prioritize_update` sets it on an Inbox item. `list_todos`, `get_today` and `list_updates` are sorted by priority and say which items are High or Low. When an assistant sends an Inbox item again, the priority you set stays unless it sends a new one.
+
+### Fixed
+- **The Inbox item sheet on a phone** ran past the right edge of the screen. Its buttons now stack.
+- "Add a to-do call the bank" by voice no longer keeps the words "a to do" in the to-do.
+
 ## v2.8.0 · December 4, 2026
 
 **The evening sets up the morning, and the bedroom screen knows who is home.** Home it sets the alarm for your next shift, checks the house at Goodnight, shows Environment Canada's weather warnings and adds time for snowy roads. With a PIN chosen, the bedroom screen is open when your phone is home, runs only the house when your partner's phone is home, and shows only the clock when nobody's is.

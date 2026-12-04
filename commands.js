@@ -191,15 +191,38 @@
     return x;
   }
 
+  // Priority words: "high priority", "low priority", "medium priority", "urgent", "important"
+  const PRIO_WORD = { high: 'high', top: 'high', highest: 'high', urgent: 'high', important: 'high', medium: 'med', normal: 'med', regular: 'med', low: 'low', lowest: 'low' };
+  // "call the bank high priority", "urgent call the bank", "milk as low priority" -> { t: 'call the bank', p: 'high' }; null when no priority was said
+  function prioIn(t) {
+    const J = '(?:with|as|at|its|it is|thats|that is|and (?:make|mark) it|make it|mark it)';   // a bare "important" at the end needs one of these: "buy something important" stays as it is
+    let m = new RegExp('^(.+?) (?:' + J + ' )?(?:an? )?(high|top|highest|medium|normal|regular|low|lowest) priority$').exec(t) || new RegExp('^(.+?) ' + J + ' ()(urgent|important)$').exec(t);
+    if (m) return { t: m[1], p: PRIO_WORD[m[2] || m[3]] };
+    m = /^(?:an? )?(?:(high|top|highest|medium|normal|regular|low|lowest) priority|(urgent|important))(?: (?:to ?do|task|item))?(?: to)? (.+)$/.exec(t);
+    return m ? { t: m[3], p: PRIO_WORD[m[1] || m[2]] } : null;
+  }
+  // a to-do with what it is and, when said, its priority
+  const withPrio = c => { const p = prioIn(c.t); return p && p.t ? Object.assign(c, p) : c; };
+  // "make call the bank high priority", "set laundry to low priority", "mark the hoodie as urgent", "laundry is low priority"
+  function prioSet(s) {
+    let m = /^(?:make|set|mark|change|move|put) (?:the |my )?(.+?) (?:to |as |at |a |an )*(?:(high|top|highest|medium|normal|regular|low|lowest) priority|(urgent|important))$/.exec(s)
+      || /^(?:the |my )?(.+?) (?:is|should be) (?:a |an )?(?:(high|top|highest|medium|normal|regular|low|lowest) priority|(urgent|important))$/.exec(s);
+    if (!m || /^(it|that|this|them)$/.test(m[1])) return null;
+    return { kind: 'prio', t: m[1].replace(/ (to ?do|task)$/, ''), p: PRIO_WORD[m[2] || m[3]] };
+  }
+
   // "add milk to groceries", "put eggs on the shopping list" -> the to-do and its list, or null
   function listAdd(s, ctx) {
+    // a priority said after the list ("add milk to the shopping list high priority") is set aside first
+    const tail = /^(.+ (?:to|on|in|onto) .+?) (?:(?:with|as|at) )?(?:an? )?(?:(high|top|highest|medium|normal|regular|low|lowest) priority|(urgent|important))$/.exec(s);
+    if (tail) { const c = listAdd(tail[1], ctx); if (c) return Object.assign(c, { p: c.p || PRIO_WORD[tail[2] || tail[3]] }); }
     const m = /^(?:add|put|write( down)?|note)\s+(.+?)\s+(?:to|on|in|onto)\s+(?:the |my )?(.+?)(?:\s+list)?$/.exec(s);
     if (!m) return null;
     const ln = m[3].trim(), lists = ctx.lists || [];
     const hit = lists.find(l => norm(l.name) === ln) || lists.find(l => ln.includes(norm(l.name)) || norm(l.name).includes(ln)) ||
       (/(shop|grocer|store)/.test(ln) && lists.find(l => l.key === 'shop')) || (/(to ?do|today)/.test(ln) && lists.find(l => l.key === 'today'));
-    if (hit) return { kind: 'todo', t: m[2], list: hit.key, listName: hit.name };
-    if (/^(list|to ?do|to ?dos|to do list)$/.test(ln)) return { kind: 'todo', t: m[2], list: 'today', listName: 'Today' };
+    if (hit) return withPrio({ kind: 'todo', t: m[2], list: hit.key, listName: hit.name });
+    if (/^(list|to ?do|to ?dos|to do list)$/.test(ln)) return withPrio({ kind: 'todo', t: m[2], list: 'today', listName: 'Today' });
     return null;
   }
 
@@ -269,6 +292,10 @@
     let wm = /\b(?:wake ?word|wake up word|call you|name you)\b.*\b(jar|jarvis|oye|computer|hey home)$/.exec(s);
     if (wm) return out({ kind: 'wakeword', word: wm[1] });
 
+    // "make call the bank high priority": checked before everything that goes by one word in the sentence
+    const ps = prioSet(s);
+    if (ps) return out(Object.assign(ps, { score: 5 }));
+
     // Home it's sentence templates first (intents.js): the most specific sentence wins, and a tie asks which one
     const hit = intentOf(s, ctx);
     if (hit) return out(hit);
@@ -301,7 +328,7 @@
         if (t) return out({ kind: 'remind', t, at: c, inMin: c ? null : mins, tomorrow: has(rm[1], /\btomorrow\b/) });
       } else if (!/^remind me to /.test(s)) return out({ kind: 'remind', need: 'time', t: rm[1].replace(/^(to|that|about)\s+/, '') });   // asks "When?"
       // "remind me to wash the car", with no time: a to-do, whatever it is about (it used to open the Car page)
-      else return out({ kind: 'todo', t: rm[1].replace(/\s+(today|to my list|to the list|to my to ?do list)$/, ''), list: 'today', listName: 'Today' });
+      else return out(withPrio({ kind: 'todo', t: rm[1].replace(/\s+(today|to my list|to the list|to my to ?do list)$/, ''), list: 'today', listName: 'Today' }));
     }
 
     // music
@@ -362,8 +389,8 @@
     // to-dos: "add milk to groceries", "put eggs on the shopping list", "remind me to call mom"
     const la = listAdd(s, ctx);
     if (la) return out(la);
-    let m = /^(?:remind me to|i need to|add|todo|to do|add a to ?do)\s+(.+)$/.exec(s);
-    if (m && !has(s, /\b(lights?|lamps?)\b/)) return out({ kind: 'todo', t: m[1].replace(/\s+(today|to my list|to the list|to my to ?do list)$/, ''), list: 'today', listName: 'Today' });
+    let m = /^(?:remind me to|i need to|add a to ?do|add|todo|to do)\s+(.+)$/.exec(s);
+    if (m && !has(s, /\b(lights?|lamps?)\b/)) return out(withPrio({ kind: 'todo', t: m[1].replace(/\s+(today|to my list|to the list|to my to ?do list)$/, ''), list: 'today', listName: 'Today' }));
 
     // company mode
     if (has(s, /\bcompany\b|\bguest mode\b|\bhide (my )?money\b/)) return out({ kind: 'company', on: !has(s, /\b(off|stop|end|show)\b/) || has(s, /\bhide\b/) });
@@ -442,14 +469,14 @@
   }
   // What a command is about, for "did you mean the alarms or the lights?"
   const TOPICS = { alarm: 'the alarms', lights: 'the lights', sleep: 'the lights', tv: 'the TV', ps5: 'the PS5', music: 'the music', timer: 'the timer', remind: 'the reminders', alloff: 'everything',
-    car: 'the car', todo: 'your list', snooze: 'the alarm', goodnight: 'goodnight', away: 'away mode', sound: 'the sleep sound', scene: 'your scene', nightcheck: 'the night check' };
+    car: 'the car', todo: 'your list', prio: 'your list', snooze: 'the alarm', goodnight: 'goodnight', away: 'away mode', sound: 'the sleep sound', scene: 'your scene', nightcheck: 'the night check' };
   function topic(c) { return c.kind === 'ask' ? 'ask:' + c.what : TOPICS[c.kind] || c.kind; }
   function topicName(c) { return c.kind === 'ask' ? ({ alarms: 'your alarms', weather: 'the weather', bills: 'your bills', reminders: 'your reminders', inbox: 'your inbox', time: 'the time' }[c.what] || 'that') : TOPICS[c.kind] || c.kind; }
 
   // What "help" says, and what the voice settings show as examples.
   const EXAMPLES = ['Lights off', 'Play some music', 'Wake me up at 6 30', 'What’s the weather tomorrow', 'Remind me in 20 minutes to check the oven', 'What bills are due',
     'Bedroom lights 30 percent', 'Make the lights blue', 'Movie mode', 'Lights off in 20 minutes', 'Play my chill playlist on the TV', 'Next song', 'Turn the music up', 'What’s playing',
-    'Add milk to shopping', 'What’s on my shopping list', 'Remind me to call mom', 'Timer 10 minutes', 'When do I work next', 'What’s my day', 'Good morning',
+    'Add milk to shopping', 'Add call the bank, high priority', 'Make laundry low priority', 'What’s on my shopping list', 'Remind me to call mom', 'Timer 10 minutes', 'When do I work next', 'What’s my day', 'Good morning',
     'Start the car', 'TV off', 'Open Netflix', 'PS5 on', 'I’m leaving', 'Everything off', 'Goodnight', 'Tell me a joke',
     'Play rain for 30 minutes', 'Every day at 9 pm remind me to take my vitamins', 'Wake me up at 6 30 every weekday', 'Any weather warnings', 'Night check'];
 
@@ -471,7 +498,7 @@
   function vocab(ctx) {
     const base = ('turn switch on off lights light lamp bulbs the my all set make to percent brighter dimmer dim bright brightness up down full warm cool white daylight candle soft neutral ' +
       'red orange yellow green teal cyan blue purple violet pink magenta mode scene movie tv time relax focus party cozy sunset ocean forest fireplace night bedtime romance reading ' +
-      'add put remind me shopping list today later on in for minutes minute hours hour seconds timer cancel stop start car lock unlock goodnight good company ' +
+      'add put remind me shopping list today later priority high medium low urgent important mark on in for minutes minute hours hour seconds timer cancel stop start car lock unlock goodnight good company ' +
       'what whats is it how weather temperature cold outside time day shift work owe money balance show open news inbox updates bills week lists home yes no okay please never mind help ' +
       'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred half an a ' +
       'oye oy oi hoy hey computer tv television volume mute louder quieter netflix youtube prime video disney spotify playstation leaving im back everything hdmi ' +

@@ -215,7 +215,7 @@ test('weather warnings go to the Inbox once and are finished there when they end
   h.fake.alerts = [{ id: 'w1', name: 'Snowfall warning', kind: 'warning', area: 'Belleville', text: '15 cm by morning.' }, { id: 's1', name: 'Special weather statement', kind: 'statement' }];
   await h.P.tick('u'); await h.P.tick('u');
   assert.equal(h.s.inbox.length, 1);
-  assert.equal(h.s.inbox[0].t, 'Snowfall warning for Belleville'); assert.equal(h.s.inbox[0].from, 'Weather'); assert.equal(h.s.inbox[0].hi, true);
+  assert.equal(h.s.inbox[0].t, 'Snowfall warning for Belleville'); assert.equal(h.s.inbox[0].from, 'Weather'); assert.equal(h.s.inbox[0].p, 'high');
   h.fake.alerts = []; await h.P.tick('u');
   assert.ok(h.s.inbox[0].done, 'ended: ticked off');
   // switched off: nothing is added
