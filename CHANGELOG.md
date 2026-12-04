@@ -1,5 +1,12 @@
 # What's new in Home it
 
+## v2.8.1 · Draft
+
+**Bills every 2 weeks add up right.** Budget it can now have bills that come every 2 weeks (biweekly) or every week.
+
+### Fixed
+- Budget it's bills every 2 weeks or every week keep how often they come, so subscriptions a month count them 26 or 52 times a year instead of 12.
+
 ## v2.8.0 · December 4, 2026
 
 **The evening sets up the morning, and the bedroom screen knows who is home.** Home it sets the alarm for your next shift, checks the house at Goodnight, shows Environment Canada's weather warnings and adds time for snowy roads. With a PIN chosen, the bedroom screen is open when your phone is home, runs only the house when your partner's phone is home, and shows only the clock when nobody's is.
