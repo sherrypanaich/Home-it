@@ -11,6 +11,7 @@
 - **A light phone screen.** This phone, Look: Auto, Day or Night, kept on each phone. Auto is light by day and dark in the evening like before; Day keeps the phone light even at night. The bedroom screen keeps its own setting.
 - **The same tab bar as Budget it, Split it and Drive it** on the two-tab phone: the same size, icons and labels, with the current page filled in.
 - **Today shows what’s still ahead.** By the afternoon, the morning’s gym and dentist no longer push your shift down to “2 more later”. What’s next comes first, with “2 earlier today” under it.
+- **At night, Today looks ahead to tomorrow.** From 6 PM, once nothing is left today, the bedside card shows tomorrow instead: “Tomorrow · Work shift 2:00 PM · Leave 1:35 PM · until 10:00 PM”, with “Nothing left today” under it, so the one thing you want to see from bed is right there.
 - **Late to-dos show late.** A to-do whose time has passed (“Email the landlord, 12:00 PM”) turns red, like Needs you does.
 - **Money lines up.** Coming up shows the cents on every bill ($55.00 beside $16.49), and an over budget reads “$15 over”, not “$15 OVER”.
 

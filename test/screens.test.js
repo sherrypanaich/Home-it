@@ -152,29 +152,60 @@ test('the phone has its own look: Auto, Day or Night, kept on that phone; the di
   const browser = await pw.chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
+    // a normal http origin (file:// pages can lose their storage between loads when the machine is busy)
+    const snap = {}; (function read(dir, rel) { for (const f of fs.readdirSync(dir)) { const full = path.join(dir, f); if (fs.statSync(full).isDirectory()) read(full, rel + f + '/'); else snap[rel + f] = fs.readFileSync(full); } })(path.join(ROOT, 'preview'), '');
+    const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+    await ctx.route('http://homeit.test/**', route => { const f = decodeURIComponent(new URL(route.request().url()).pathname.slice(1)); const body = snap[f];
+      return body ? route.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || 'application/octet-stream', body }) : route.fulfill({ status: 404, body: '' }); });
     const page = await ctx.newPage(), errs = []; page.on('pageerror', e => errs.push(e.message));
     await page.addInitScript(() => { const d = new Date(); d.setHours(21, 30, 0, 0); window.HI_FAKE_NOW = d.getTime(); localStorage.setItem('homeit2.playout', 'a'); });
-    await page.goto(pathToFileURL(path.join(ROOT, 'preview', 'phone.html')).href);
+    await page.goto('http://homeit.test/phone.html');
     await page.waitForSelector('#stage > *'); await page.waitForTimeout(300);
     const theme = () => page.evaluate(() => document.querySelector('[data-theme]').getAttribute('data-theme'));
+    const themeIs = (want, why) => page.waitForFunction(w => document.querySelector('[data-theme]').getAttribute('data-theme') === w, want, { timeout: 5000 }).catch(async () => assert.fail(why + ': ' + await theme()));
     const auto = await theme();
     await page.evaluate(() => { const g = document.querySelector('[data-page="phone"]'); if (g) g.click(); }); await page.waitForTimeout(200);
     const seg = await page.$$eval('[data-act="plook"]', bs => bs.map(x => x.textContent));
     assert.deepStrictEqual(seg, ['Auto', 'Day', 'Night'], 'worded like every other app');
     await page.click('[data-act="plook"][data-v="day"]'); await page.waitForTimeout(200);
-    assert.strictEqual(await theme(), 'day', 'a light phone screen at night when you pick Day');
+    await themeIs('day', 'a light phone screen at night when you pick Day');
     assert.strictEqual(await page.evaluate(() => localStorage.getItem('homeit2.plook')), 'day');
-    await page.goto(pathToFileURL(path.join(ROOT, 'preview', 'phone.html')).href); await page.waitForSelector('#stage > *'); await page.waitForTimeout(300);
-    assert.strictEqual(await theme(), 'day', 'kept on this phone (' + await page.evaluate(() => Object.keys(localStorage).join(',')) + ')');
+    await page.goto('http://homeit.test/phone.html'); await page.waitForSelector('#stage > *');
+    await themeIs('day', 'kept on this phone');
     await page.evaluate(() => { const g = document.querySelector('[data-page="phone"]'); if (g) g.click(); }); await page.waitForTimeout(200);
     await page.click('[data-act="plook"][data-v="auto"]'); await page.waitForTimeout(200);
-    assert.strictEqual(await theme(), auto, 'Auto goes back to what it was');
+    await themeIs(auto, 'Auto goes back to what it was');
     assert.deepStrictEqual(errs, []);
     // the bedroom display ignores the phone's choice
     const d = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
     await d.addInitScript(() => { const x = new Date(); x.setHours(13, 5, 0, 0); window.HI_FAKE_NOW = x.getTime(); localStorage.setItem('homeit2.plook', 'night'); });
-    await d.goto(pathToFileURL(path.join(ROOT, 'preview', 'index.html')).href); await d.waitForSelector('#stage > *'); await d.waitForTimeout(300);
+    await d.goto(pathToFileURL(path.join(ROOT, 'preview', 'index.html')).href); await d.waitForSelector('#stage > *');
+    await d.waitForFunction(() => document.querySelector('[data-theme]').getAttribute('data-theme') === 'day', null, { timeout: 5000 }).catch(() => {});
     assert.notStrictEqual(await d.evaluate(() => document.querySelector('[data-theme]').getAttribute('data-theme')), 'sleep');
     assert.strictEqual(await d.evaluate(() => document.querySelector('[data-theme]').getAttribute('data-theme')), 'day', 'the display follows its own setting in the afternoon');
+  } finally { await browser.close(); }
+});
+
+test('in the evening, once today is over, Today looks ahead to tomorrow’s shift and when to leave', { skip: why, timeout: 60000 }, async () => {
+  const b = spawnSync(process.execPath, [path.join(ROOT, 'build-preview.js')], { cwd: ROOT });
+  assert.strictEqual(b.status, 0, 'the preview builds: ' + b.stderr);
+  const browser = await pw.chromium.launch();
+  try {
+    // the sample week has shifts on Monday, Tuesday, Thursday and Friday: the evening before one, and the evening before none
+    const day = async (dow, h) => {
+      const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+      await page.addInitScript(([dow, h]) => { const d = new Date(), mon = new Date(d); mon.setDate(d.getDate() - ((d.getDay() + 6) % 7)); mon.setDate(mon.getDate() + dow); mon.setHours(h, 45, 0, 0); window.HI_FAKE_NOW = mon.getTime(); }, [dow, h]);
+      await page.goto(pathToFileURL(path.join(ROOT, 'preview', 'index.html')).href);
+      await page.waitForSelector('.door__day'); await page.waitForTimeout(300);
+      return page.evaluate(() => ({ head: document.querySelector('.door__day .door__head .hi-caption').textContent, titles: [...document.querySelectorAll('.door__day .hi-agenda__title')].map(e => e.textContent),
+        where: [...document.querySelectorAll('.door__day .hi-agenda__where')].map(e => e.textContent), bottom: Math.max(...[...document.querySelectorAll('.door > section')].map(s => s.getBoundingClientRect().bottom)) }));
+    };
+    const wed = await day(2, 22);   // Wednesday night, Thursday's shift at 2:00
+    assert.strictEqual(wed.head, 'Tomorrow');
+    assert.strictEqual(wed.titles[0], 'Work shift');
+    assert.match(wed.where[0], /^Leave \d{1,2}:\d\d PM · until 10:00 PM$/);
+    assert.ok(wed.bottom <= 688, 'still fits the screen: ' + wed.bottom);
+    const wedNoon = await day(2, 12);   // the same day at noon is still about today
+    assert.strictEqual(wedNoon.head, 'Today');
   } finally { await browser.close(); }
 });

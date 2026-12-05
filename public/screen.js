@@ -348,6 +348,14 @@
     // what's still ahead comes first: by the afternoon, the morning's gym and dentist no longer push the 2:00 shift off the card
     var gone = function(r){ return r.done || (r.time && r.end <= V.nowM); }, ahead = rows.filter(function(r){ return !gone(r); });
     var shownRows = (ahead.length ? ahead : rows).slice(0, need.length ? 2 : 3), more = (ahead.length ? ahead.length : rows.length) - shownRows.length, earlier = ahead.length ? rows.length - ahead.length : 0, needShown = need.slice(0, 2);
+    // in the evening, once today is over, the card looks ahead to tomorrow: from bed, the one thing you want is what's next
+    var tom = V.tomorrow, tomRows = [];
+    if (showAg && V.nowM >= 18 * 60 && !ahead.length && tom) {
+      tom.shifts.forEach(function(x){ tomRows.push({ time: x.start, title: x.place === 'Work' ? 'Work shift' : x.place, where: 'Leave ' + H.fmtTime(H.hhmm(H.mins(x.start) - (S.settings.travel || 0))) + ' · until ' + H.fmtTime(H.hhmm(H.mins(x.start) + x.mins)) }); });
+      (tom.events || []).forEach(function(e){ tomRows.push({ time: e.time || '', title: e.t, where: e.cal ? (e.from || 'Calendar') : e.time ? '' : 'Any time tomorrow', color: e.cal ? e.color || '' : '' }); });
+      tomRows.sort(function(a, b){ return (a.time || '99').localeCompare(b.time || '99'); });
+      if (tomRows.length) { shownRows = tomRows.slice(0, need.length ? 2 : 3); more = tomRows.length - shownRows.length; earlier = 0; }
+    }
     var todos = list.filter(function(x){ return !x.d; }).slice(0, Math.max(1, 6 - shownRows.length - needShown.length)), todoMore = open.length - todos.length;
     var fresh = open.filter(function(x){ return x.id === ui.added; })[0];
     if (fresh && todos.indexOf(fresh) < 0) todos[todos.length - 1] = fresh;   // the one just added is always in sight
@@ -357,8 +365,8 @@
       + (pills.length ? '<div class="door__pills">' + pills.join('') + '</div>' : '') + (showWx ? dayArc() : '')
       + (w && showWx ? '<div class="door__weather pg__tap" role="button" tabindex="0" data-page="weather" aria-label="Weather, tap for more">' + reading('Outside', deg(w.temp), s[1] + ', feels ' + deg(w.feels)) + reading('Today', deg(w.hi) + '<span class="hi-reading__unit">/ ' + deg(w.lo) + '</span>', w.rain != null ? w.rain + '% chance of rain' : '') + '</div>' : '<div class="door__weather"></div>')
       + '<div class="door__voice">' + voiceHint(lights().length ? 'lights off' : 'set a timer for ten minutes') + '</div></section>'
-      + '<section class="hi-card door__day">' + (showAg ? '<div class="door__head"><p class="hi-caption">Today</p>' + headLink('week', rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked', 'Week') + '</div>'
-      + '<div class="door__list">' + (rows.length ? shownRows.map(agendaRow).join('') + (more > 0 || earlier > 0 ? '<p class="door__more">' + [more > 0 ? more + ' more later' : '', earlier > 0 ? earlier + ' earlier today' : ''].filter(Boolean).join(' · ') + '</p>' : '') : '<p class="door__quiet">No shift and no plans today.</p>') + '</div>' : '')
+      + '<section class="hi-card door__day">' + (showAg ? '<div class="door__head"><p class="hi-caption">' + (tomRows.length ? 'Tomorrow' : 'Today') + '</p>' + headLink('week', tomRows.length ? tomRows.length + (tomRows.length === 1 ? ' thing' : ' things') : rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked', 'Week') + '</div>'
+      + '<div class="door__list">' + (rows.length || tomRows.length ? shownRows.map(agendaRow).join('') + (more > 0 || earlier > 0 || (tomRows.length && rows.length) ? '<p class="door__more">' + [more > 0 ? more + ' more later' : '', earlier > 0 ? earlier + ' earlier today' : '', tomRows.length && rows.length ? 'Nothing left today' : ''].filter(Boolean).join(' · ') + '</p>' : '') : '<p class="door__quiet">No shift and no plans today.</p>') + '</div>' : '')
       + (need.length ? '<div class="door__head"><p class="hi-caption">Needs you</p>' + headLink('inbox', need.length > needShown.length ? needShown.length + ' of ' + need.length : String(need.length), 'Inbox') + '</div><div class="door__list">' + needShown.map(inboxRow).join('') + '</div>' : '')
       + (showTodo ? '<div class="door__head"><p class="hi-caption">To-do</p>' + headLink('lists', list.length ? (list.length - open.length) + ' of ' + list.length + ' done' : 'All clear', 'Lists') + '</div>'
       + '<div class="door__todos">' + (todos.length ? todos.map(function(x){ return todoRow(x, 'today'); }).join('') + (todoMore > 0 ? '<p class="door__more">' + todoMore + ' more on the list</p>' : '') : '<p class="door__quiet">' + (list.length ? 'All done for today.' : 'Nothing on the list.') + '</p>') + '</div>'
