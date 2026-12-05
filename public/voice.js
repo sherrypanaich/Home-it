@@ -33,6 +33,13 @@
     setTimeout(function(){ var i = bub.querySelector('input'); if (i) i.focus(); }, 50);
   }
   function hide(){ if (bub) bub.hidden = true; hearing(false); }
+  // Voice training: the sentence to read, big, until the next one comes
+  function training(t, said){
+    bubble('', '', false, true);
+    bub.querySelector('.vt').innerHTML = '<small>Voice training · ' + (t.i + 1) + ' of ' + t.of + (said ? ' · ' + o.esc(said) : '') + '</small><b>Read out: “' + o.esc(t.say) + '”</b>'
+      + '<form><button class="btn sm" type="button" data-vtrain="stop">Stop training</button></form>';
+  }
+  document.addEventListener('click', function(e){ if (e.target.closest('[data-vtrain]')){ e.preventDefault(); fetch('api/voice/train', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ act: 'stop' }) }).catch(function(){}); } });
   // While it's taking in what you say: the screen's edge glows and the mic pills say so
   var hearT;
   function hearing(on){ document.documentElement.classList.toggle('hi-hearing', !!on); clearTimeout(hearT); if (on) hearT = setTimeout(function(){ hearing(false); }, 9000); paint(); }
@@ -158,6 +165,7 @@
     if (!o || !d || !o.laptop()) return;
     if (d.listening){ chime(); bubble('', 'Listening…', true); return; }
     var r = d.do || {};
+    if (r.train){ training(r.train, d.say); if (d.say && !d.spoken) speak(d.say); o.run(r, d); return; }   // voice training: the sentence to read stays up
     if (d.say){ bubble(d.heard ? '“' + d.heard + '”' : '', d.say); if (!d.spoken) speak(d.say); } else if (r.page) hide();
     o.run(r, d);
   }

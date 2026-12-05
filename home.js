@@ -41,6 +41,9 @@
       // minutes on snowy or icy mornings, the two spoken heads-ups, weather warnings and Ontario's public holidays
       wakeWork: 'off', ready: 45, wakeLight: 'on', snowExtra: 10, sayLeave: 'off', sayMorning: 'off', alerts: 'on', holidays: 'on' },
     cals: [],       // more calendar links: { id, name, url, color }
+    // Jar learning how you talk (mywords.js): words: [{ id, heard, means, role, from: 'you' | 'jar' | 'training', at }],
+    // unknown: words it heard and didn't know [{ w, said, n, at }], skip: words you said to ignore, trained: the last voice training
+    voice: { words: [], unknown: [], skip: [], trained: null },
     plan: {},       // the work alarm's one-morning answers: { skip: the shift day you cancelled its alarm for, earlier: { date, min, yes } }
     day: ''         // the last day the lists were tidied for
   });
@@ -343,11 +346,14 @@
   // ---------- bills: what Budget it found (sent along by the server, never saved here) plus bills sent to the inbox ----------
   // budget: [{ name, amount, due, paid, sub, every, varies }] as Budget it's list_bills gives them.
   // Each row: { n, a, due, days, paid, sub, every, varies, src: 'budget' | 'inbox', id? }, soonest first, up to `ahead` days out.
+  // How often a Budget it bill comes: month (the default), year, week or 2weeks (biweekly), and how many times a year
+  const okEvery = e => ['month', 'year', 'week', '2weeks'].includes(e) ? e : 'month';
+  const perYear = b => ({ year: 1, '2weeks': 26, week: 52 })[b && b.every] || 12;
   function billList(s, budget, today, ahead = 35) {
     const out = [], num = v => typeof v === 'number' && isFinite(v), last = addDays(today, ahead), daysTo = d => Math.round((utc(d) - utc(today)) / 864e5);
     for (const b of Array.isArray(budget) ? budget : []) {
       if (!b || !okDate(b.due) || !num(b.amount) || !text(b.name)) continue;
-      out.push({ n: text(b.name, 40), a: b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: b.every === 'year' ? 'year' : 'month', varies: !!b.varies, src: 'budget' });
+      out.push({ n: text(b.name, 40), a: b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: okEvery(b.every), varies: !!b.varies, src: 'budget' });
     }
     const near = (a, b) => Math.abs(utc(a.due) - utc(b.due)) <= 3 * 864e5;
     const first = n => (n.toLowerCase().match(/[a-z0-9]{3,}/) || [''])[0];
@@ -363,20 +369,20 @@
   // older ones only sentences like: "Rent": $1,200.00 a month, due 2026-12-01 (subscription)
   function parseBills(textIn, data) {
     if (data && Array.isArray(data.bills)) return data.bills.filter(b => b && typeof b === 'object').slice(0, 60)
-      .map(b => ({ name: text(b.name, 40), amount: +b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: b.every === 'year' ? 'year' : 'month', varies: !!b.varies }))
+      .map(b => ({ name: text(b.name, 40), amount: +b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: okEvery(b.every), varies: !!b.varies }))
       .filter(b => b.name && isFinite(b.amount) && okDate(b.due));
     const out = [];
     for (const l of String(textIn || '').split('\n')) {
-      const m = /^"((?:[^"\\]|\\.)*)": (about )?-?[^\d\s-]*([\d,]+(?:\.\d+)?) (a month|a year), (paid this month, next|due) (\d{4}-\d\d-\d\d)( \(subscription\))?$/.exec(l.trim());
+      const m = /^"((?:[^"\\]|\\.)*)": (about )?-?[^\d\s-]*([\d,]+(?:\.\d+)?) (a month|a year|a week|every 2 weeks), (paid this month, next|just paid, next|late, was due|due) (\d{4}-\d\d-\d\d)( \(subscription\))?$/.exec(l.trim());
       if (!m || !okDate(m[6])) continue;
       let name = m[1]; try { name = JSON.parse('"' + m[1] + '"'); } catch {}
-      out.push({ name: text(name, 40), amount: +m[3].replace(/,/g, ''), due: m[6], paid: m[5] !== 'due', sub: !!m[7], every: m[4] === 'a year' ? 'year' : 'month', varies: !!m[2] });
+      out.push({ name: text(name, 40), amount: +m[3].replace(/,/g, ''), due: m[6], paid: /paid/.test(m[5]), sub: !!m[7], every: { 'a year': 'year', 'a week': 'week', 'every 2 weeks': '2weeks' }[m[4]] || 'month', varies: !!m[2] });
     }
     return out.slice(0, 60);
   }
-  // Subscriptions in Budget it's list, a month: yearly ones spread over twelve.
+  // Subscriptions in Budget it's list, a month: yearly, weekly and every-2-weeks ones spread over the year.
   const subsMonthly = budget => (Array.isArray(budget) ? budget : []).filter(b => b && b.sub && typeof b.amount === 'number')
-    .reduce((t, b) => t + (b.every === 'year' ? b.amount / 12 : b.amount), 0);
+    .reduce((t, b) => t + b.amount * perYear(b) / 12, 0);
   // The one line Home shows: "Rent $1,200 due Friday" for the next unpaid bill this week, or null.
   function billNext(rows, within = 6) {
     const b = (rows || []).find(r => !r.paid && r.days <= within);
@@ -678,9 +684,55 @@
       return 'Saved';
     },
     'cal.del'(s, a) { const i = (s.cals || []).findIndex(x => x.id === a.id); need(i >= 0, 'That calendar is gone.'); s.cals.splice(i, 1); return 'Calendar removed'; },
+    // ---------- Jar learning your words ----------
+    // heard: what the recogniser writes; means: what to read instead ('' for the wake word); role: call, where, action or other
+    'words.teach'(s, a) {
+      const heard = word(a.heard), role = VOICE_ROLES.includes(a.role) ? a.role : 'other', means = role === 'call' ? '' : word(a.means, 40);
+      need(heard && heard.split(' ').length <= 3, 'Type the word Jar hears, up to three words.');
+      need(role === 'call' || means, 'Say what it means.');
+      need(heard !== means, 'That word already means itself.');
+      const v = s.voice, old = v.words.find(x => x.heard === heard);
+      if (old && old.from === 'you' && a.from === 'training') return 'Kept your own meaning for “' + heard + '”';
+      need(old || v.words.length < 300, 'That is a lot of words. Remove some first.');
+      const x = old || { id: this.rid('w') };
+      Object.assign(x, { heard, means, role, from: ['jar', 'training'].includes(a.from) ? a.from : 'you', at: this.now || Date.now() });
+      if (!old) v.words.push(x);
+      v.unknown = v.unknown.filter(u => u.w !== heard && !heard.split(' ').includes(u.w));
+      v.skip = v.skip.filter(w => w !== heard);
+      doneAsk(s, heard, this.now);
+      return role === 'call' ? '“' + heard + '” wakes Jar now' : '“' + heard + '” means ' + means + ' now';
+    },
+    'words.forget'(s, a) { const v = s.voice, i = v.words.findIndex(x => x.id === a.id || (a.heard && x.heard === word(a.heard))); need(i >= 0, 'That word is gone.'); const w = v.words.splice(i, 1)[0]; return 'Forgot “' + w.heard + '”'; },
+    // a word not worth learning (a name on the TV, a cough): never asked about again
+    'words.skip'(s, a) {
+      const w = word(a.w); need(w, 'Which word?');
+      const v = s.voice; v.unknown = v.unknown.filter(u => u.w !== w);
+      if (!v.skip.includes(w)) { v.skip.push(w); if (v.skip.length > 300) v.skip.shift(); }
+      doneAsk(s, w, this.now);
+      return 'Okay, Jar will ignore “' + w + '”';
+    },
+    'words.unskip'(s, a) { const w = word(a.w); s.voice.skip = s.voice.skip.filter(x => x !== w); return 'Jar will ask about “' + w + '” again'; },
+    // the server notes a word Jar heard and didn't know; said is the sentence it came in
+    'words.heard'(s, a) {
+      const w = word(a.w), v = s.voice; need(w && !w.includes(' '), 'One word.');
+      if (v.skip.includes(w) || v.words.some(x => x.heard === w)) return '';
+      const now = this.now || Date.now(), old = v.unknown.find(u => u.w === w);
+      if (old) { old.n++; old.at = now; old.said = text(a.said, 120) || old.said; return 'seen'; }
+      v.unknown.unshift({ w, said: text(a.said, 120), n: 1, at: now });
+      v.unknown = v.unknown.slice(0, 40);
+      return 'new';
+    },
+    'words.trained'(s, a) {
+      s.voice.trained = { at: this.now || Date.now(), said: Math.max(0, Math.min(50, +a.said || 0)), right: Math.max(0, Math.min(50, +a.right || 0)), learned: Math.max(0, Math.min(200, +a.learned || 0)) };
+      return 'Saved';
+    },
     // Company mode hides the money cards until tomorrow morning.
     'company.set'(s, a) { s.settings.company = a.on ? this.today : ''; return a.on ? 'Money and pay hidden until tomorrow' : 'Money and pay are showing again'; }
   };
+  const VOICE_ROLES = ['call', 'where', 'action', 'other'];
+  const word = (v, max) => String(v == null ? '' : v).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 30).trim();
+  // the Inbox question about a word ("What does “lite” mean?") is done once the word is taught or skipped
+  function doneAsk(s, w, now) { for (const x of s.inbox || []) if (x.key === 'jar-word:' + w && !x.done) x.done = now || Date.now(); }
   function apply(s, op, args, ctx) {
     const fn = Object.prototype.hasOwnProperty.call(OPS, op) ? OPS[op] : bad('Unknown change: ' + op);
     return fn.call(ctx, s, args && typeof args === 'object' ? args : {});
@@ -703,6 +755,13 @@
     for (const k of Object.keys(b.settings)) if (s.settings[k] === undefined) s.settings[k] = b.settings[k];
     s.cals = (Array.isArray(s.cals) ? s.cals : []).filter(c => c && typeof c.id === 'string' && typeof c.url === 'string' && /^https?:\/\/[^\s]+$/.test(c.url) && typeof c.name === 'string' && c.name).slice(0, 6);
     if (!s.plan || typeof s.plan !== 'object' || Array.isArray(s.plan)) s.plan = {};
+    const v = s.voice && typeof s.voice === 'object' && !Array.isArray(s.voice) ? s.voice : {};
+    s.voice = {
+      words: (Array.isArray(v.words) ? v.words : []).filter(x => x && typeof x.id === 'string' && typeof x.heard === 'string' && x.heard && typeof x.means === 'string' && VOICE_ROLES.includes(x.role)).slice(0, 300),
+      unknown: (Array.isArray(v.unknown) ? v.unknown : []).filter(x => x && typeof x.w === 'string' && x.w).slice(0, 40),
+      skip: (Array.isArray(v.skip) ? v.skip : []).filter(x => typeof x === 'string' && x).slice(-300),
+      trained: v.trained && typeof v.trained === 'object' ? v.trained : null
+    };
     return s;
   }
   // Made-up data to try things out (and for the preview page).

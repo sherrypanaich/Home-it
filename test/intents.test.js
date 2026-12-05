@@ -135,7 +135,7 @@ const cases = {
   'turn off everything': 'alloff', 'everything off': 'alloff', 'turn it all off': 'alloff', 'shut everything down': 'alloff',
   'turn it off': 'vague off', 'turn that off': 'vague off', 'switch it on': 'vague on', 'turn them off': 'vague off', 'turn off': 'vague off', 'turn on': 'vague on', 'turn off this': 'vague off',
   'goodnight': 'goodnight', 'im going to bed': 'goodnight', 'im leaving': 'away', 'im home': 'away', 'help': 'help', 'never mind': 'cancel', 'cancel': 'cancel',
-  'learn my voice': 'voiceprint', 'only listen to me': 'voiceprint', 'forget my voice': 'voiceprint', 'listen to everyone': 'voiceprint',
+  'learn my voice': 'train', 'only listen to me': 'voiceprint', 'forget my voice': 'voiceprint', 'listen to everyone': 'voiceprint',
   'add milk to shopping': 'todo', 'put eggs on the shopping list': 'todo', 'start the car': 'car', 'tell me a joke': 'fun'
 };
 
