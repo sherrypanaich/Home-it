@@ -448,6 +448,9 @@ html[data-mode="phone"] body { overflow-x: clip; max-width: 100%; }
 .money__safe { background: var(--glow); color: var(--on-glow); border-radius: var(--radius-xl, 28px); padding: var(--space-5); box-shadow: var(--shadow-halo); }
 .money__safe .hi-caption, .money__safe .hi-reading__note { color: inherit; opacity: .8; }
 .money__safe .hi-amount { color: inherit; }
+/* over: soft red with the alert ink (as Budget it); Budget it not answering: no glow for a number that isn't there */
+.money__safe--over { background: var(--alert-soft); color: var(--alert-ink); box-shadow: none; }
+.money__safe--quiet { background: transparent; color: inherit; box-shadow: none; padding: 0; }
 .money__owed { border-top: 0; padding-top: 0; margin-top: var(--space-5); padding-left: var(--space-2); }
 /* Phone lists: a long title keeps the full width, and its tag and time sit on a quiet second line under it
    (they used to squeeze the title into three short lines). */

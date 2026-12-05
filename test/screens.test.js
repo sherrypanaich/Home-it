@@ -87,3 +87,40 @@ test('every screen fits: the bedroom display and the phone', { skip: why, timeou
     assert.ok(seen[m].has(x), `${m}: the walk reached "${x}" (it reached: ${[...seen[m]].filter(y => !/^\d/.test(y)).join(', ')})`);
   assert.deepStrictEqual(bad, [], 'something on a screen is cut off, overlapping or broken');
 });
+
+// v2.12.0: on the busiest afternoon (a leave card, a weather warning, a light still on) Today ran past the bottom of the
+// 720px display, cutting off the voice hint and Heading out. Every column now ends at 688px or higher, at any time of day.
+test('Today on the display ends above the bottom edge in the morning, afternoon and evening', { skip: why, timeout: 120000 }, async () => {
+  const b = spawnSync(process.execPath, [path.join(ROOT, 'build-preview.js')], { cwd: ROOT });
+  assert.strictEqual(b.status, 0, 'the preview builds: ' + b.stderr);
+  const browser = await pw.chromium.launch(), bad = [];
+  try {
+    for (const [h, mi] of [[7, 5], [13, 5], [19, 5], [21, 5]]) {
+      const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+      page.on('pageerror', e => bad.push(`${h}:${String(mi).padStart(2, "0")}: the page threw: ${e.message}`));
+      await page.addInitScript(([hh, mm]) => { const d = new Date(); d.setHours(hh, mm, 0, 0); window.HI_FAKE_NOW = d.getTime(); }, [h, mi]);
+      await page.goto(pathToFileURL(path.join(ROOT, 'preview', 'index.html')).href);
+      await page.waitForSelector('#stage > *'); await page.waitForTimeout(400);
+      await page.evaluate(() => { const p = document.getElementById('pv'); if (p) p.remove(); });
+      await page.evaluate(() => { const t = document.querySelector('.hi-nav__item[data-go="today"]'); if (t) t.click(); }); await page.waitForTimeout(150);
+      const cols = await page.evaluate(() => ['.door__now', '.door__day', '.door__go'].map(sel => {
+        const col = document.querySelector(sel); if (!col) return { sel, missing: true };
+        const kids = [...col.children].filter(k => k.getBoundingClientRect().height > 0);
+        return { sel, bottom: Math.round(Math.max(...kids.map(k => k.getBoundingClientRect().bottom))), last: (kids[kids.length - 1] || {}).className };
+      }));
+      for (const c of cols) {
+        if (c.missing) bad.push(`${h}:${String(mi).padStart(2, "0")}: ${c.sel} is missing`);
+        else if (c.bottom > 688) bad.push(`${h}:${String(mi).padStart(2, "0")}: ${c.sel} ends at ${c.bottom}px (its last part: ${c.last})`);
+      }
+      await page.context().close();
+    }
+  } finally { await browser.close(); }
+  assert.deepStrictEqual(bad, [], 'a Today column runs into the bottom of the display');
+});
+
+test('Money’s Safe to spend is the one glowing card, soft red when you’re over', () => {
+  const js = fs.readFileSync(path.join(ROOT, 'public', 'screen.js'), 'utf8'), css = fs.readFileSync(path.join(ROOT, 'public', 'screen.css'), 'utf8');
+  assert.match(js, /'<div class="money__safe' \+ \(!bu\.ok \? ' money__safe--quiet' : bu\.owe \? ' money__safe--over' : ''\)/);
+  assert.match(css, /\.money__safe \{ background: var\(--glow\)/);
+  assert.match(css, /\.money__safe--over \{ background: var\(--alert-soft\)/);
+});

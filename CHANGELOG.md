@@ -1,5 +1,16 @@
 # What's new in Home it
 
+## v2.12.0 · December 5, 2026
+
+**A new look.** Home it now matches Budget it, Split it and Drive it: one glowing card for the number you open a page for, and Today always fits the screen.
+
+### Improved
+- **Money: Safe to spend is a glowing amber card,** with Owed to you underneath it. When you’re over, the card turns soft red instead.
+- **Phone lists are easier to read.** A to-do’s title gets the full width, and its tag and time sit on a quiet line under it instead of squeezing the title into three short lines.
+
+### Fixed
+- **Today fits on a busy afternoon.** With a leave card, a weather warning and a light still on, the bottom of Today ran off the screen and hid the voice hint and Heading out. The greeting stays on one line and the right column is tighter, so everything shows at any time of day.
+
 ## v2.11.1 · December 5, 2026
 
 **Feels like an app on your phone.** Screens stay put when you drag them.
