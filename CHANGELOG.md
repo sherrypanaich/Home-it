@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.11.1 · not released yet
+## v2.11.1 · December 5, 2026
 
 **Feels like an app on your phone.** Screens stay put when you drag them.
 
