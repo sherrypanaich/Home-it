@@ -8,6 +8,10 @@
 - **Money: Safe to spend is a glowing amber card,** with Owed to you underneath it. When you’re over, the card turns soft red instead.
 - **Phone lists are easier to read.** A to-do’s title gets the full width, and its tag and time sit on a quiet line under it instead of squeezing the title into three short lines.
 
+- **Today shows what’s still ahead.** By the afternoon, the morning’s gym and dentist no longer push your shift down to “2 more later”. What’s next comes first, with “2 earlier today” under it.
+- **Late to-dos show late.** A to-do whose time has passed (“Email the landlord, 12:00 PM”) turns red, like Needs you does.
+- **Money lines up.** Coming up shows the cents on every bill ($55.00 beside $16.49), and an over budget reads “$15 over”, not “$15 OVER”.
+
 ### Fixed
 - **Today fits on a busy afternoon.** With a leave card, a weather warning and a light still on, the bottom of Today ran off the screen and hid the voice hint and Heading out. The greeting stays on one line and the right column is tighter, so everything shows at any time of day.
 

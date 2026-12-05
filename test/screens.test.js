@@ -124,3 +124,24 @@ test('Money’s Safe to spend is the one glowing card, soft red when you’re ov
   assert.match(css, /\.money__safe \{ background: var\(--glow\)/);
   assert.match(css, /\.money__safe--over \{ background: var\(--alert-soft\)/);
 });
+
+// By the afternoon, the morning's gym and dentist used to fill Today and push the 2:00 shift under "2 more later".
+// What's still ahead comes first now, and a to-do whose time has passed shows late.
+test('Today on the display shows what is still ahead, and a to-do whose time has passed is late', { skip: why, timeout: 60000 }, async () => {
+  const b = spawnSync(process.execPath, [path.join(ROOT, 'build-preview.js')], { cwd: ROOT });
+  assert.strictEqual(b.status, 0, 'the preview builds: ' + b.stderr);
+  const browser = await pw.chromium.launch();
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    await page.addInitScript(() => { const d = new Date(); d.setHours(13, 5, 0, 0); window.HI_FAKE_NOW = d.getTime(); });
+    await page.goto(pathToFileURL(path.join(ROOT, 'preview', 'index.html')).href);
+    await page.waitForSelector('.door__day'); await page.waitForTimeout(300);
+    const r = await page.evaluate(() => ({ titles: [...document.querySelectorAll('.door__day .hi-agenda__title')].map(e => e.textContent),
+      more: document.querySelector('.door__day .door__more')?.textContent || '',
+      late: [...document.querySelectorAll('.door__day .hi-check.is-late .hi-check__text')].map(e => e.textContent) }));
+    assert.strictEqual(r.titles[0], 'Work shift', 'the next thing is first: ' + r.titles.join(', '));
+    assert.ok(!r.titles.includes('Gym') && !r.titles.includes('Call the dentist'), 'the morning is done: ' + r.titles.join(', '));
+    assert.match(r.more, /2 earlier today/);
+    assert.deepStrictEqual(r.late, ['Email the landlord'], 'its 12:00 PM has passed');
+  } finally { await browser.close(); }
+});
