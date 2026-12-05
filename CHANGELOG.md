@@ -10,6 +10,9 @@
 - **When do I get paid?** Jar says your next payday and your usual pay (from Budget it), the hours you’ve worked since the last payday and the ones still on your schedule, and what that comes to at your hourly rate before tax. Assistants get the same in `money_today`.
 - **A heads-up when an app stops working.** If Split it or Budget it stops accepting Home it’s key (after a password reset there, for example), your Inbox says so right away with how to link it again. If one stops answering for 15 minutes, your Inbox says that too. Both go away by themselves once the app answers again.
 
+### Improved
+- **Shared files stay the same.** The files Home it shares with Split it and Budget it (links.js and the Your apps button) are listed in shared-files.json, and a test fails when one changes here without the others. `node tools/shared-files.js check` compares them with the apps next to it.
+
 Needs Budget it 1.6 for the payday and Split it 2.2 or later for groups and chores. Everything else works as before without them.
 
 ## v2.11.1 · December 5, 2026
