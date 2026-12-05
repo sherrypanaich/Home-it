@@ -111,6 +111,12 @@ test('Budget it’s bills are read from data, or from its sentences when it is o
   assert.deepEqual(data.map(b => b.name), ['Rent']);
   const txt = H.parseBills('"Rent": $1,200.00 a month, due 2026-12-01\n"Phone": about $55.20 a month, paid this month, next 2027-01-04\n"Netflix": $16.49 a month, due 2026-12-10 (subscription)\n\nSubscriptions cost $197.88 a year.');
   assert.deepEqual(txt.map(b => [b.name, b.amount, b.due, b.paid, b.sub, b.varies]), [['Rent', 1200, '2026-12-01', false, false, false], ['Phone', 55.2, '2027-01-04', true, false, true], ['Netflix', 16.49, '2026-12-10', false, true, false]]);
+  // bills every 2 weeks (biweekly) or every week keep how often they come, and count 26 or 52 times a year
+  const two = H.parseBills('', { bills: [{ name: 'Car loan', amount: 210, due: '2026-12-11', every: '2weeks', sub: true }, { name: 'Daycare', amount: 100, due: '2026-12-08', every: 'week' }, { name: 'Odd', amount: 1, due: '2026-12-08', every: 'daily' }] });
+  assert.deepEqual(two.map(b => b.every), ['2weeks', 'week', 'month']);
+  assert.equal(Math.round(H.subsMonthly(two)), Math.round(210 * 26 / 12));
+  const said = H.parseBills('"Car loan": $210.00 every 2 weeks, just paid, next 2026-12-11\n"Daycare": $100.00 a week, late, was due 2026-12-01');
+  assert.deepEqual(said.map(b => [b.name, b.every, b.paid, b.due]), [['Car loan', '2weeks', true, '2026-12-11'], ['Daycare', 'week', false, '2026-12-01']]);
 });
 
 test('due labels', () => {

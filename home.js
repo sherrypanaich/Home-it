@@ -334,11 +334,14 @@
   // ---------- bills: what Budget it found (sent along by the server, never saved here) plus bills sent to the inbox ----------
   // budget: [{ name, amount, due, paid, sub, every, varies }] as Budget it's list_bills gives them.
   // Each row: { n, a, due, days, paid, sub, every, varies, src: 'budget' | 'inbox', id? }, soonest first, up to `ahead` days out.
+  // How often a Budget it bill comes: month (the default), year, week or 2weeks (biweekly), and how many times a year
+  const okEvery = e => ['month', 'year', 'week', '2weeks'].includes(e) ? e : 'month';
+  const perYear = b => ({ year: 1, '2weeks': 26, week: 52 })[b && b.every] || 12;
   function billList(s, budget, today, ahead = 35) {
     const out = [], num = v => typeof v === 'number' && isFinite(v), last = addDays(today, ahead), daysTo = d => Math.round((utc(d) - utc(today)) / 864e5);
     for (const b of Array.isArray(budget) ? budget : []) {
       if (!b || !okDate(b.due) || !num(b.amount) || !text(b.name)) continue;
-      out.push({ n: text(b.name, 40), a: b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: b.every === 'year' ? 'year' : 'month', varies: !!b.varies, src: 'budget' });
+      out.push({ n: text(b.name, 40), a: b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: okEvery(b.every), varies: !!b.varies, src: 'budget' });
     }
     const near = (a, b) => Math.abs(utc(a.due) - utc(b.due)) <= 3 * 864e5;
     const first = n => (n.toLowerCase().match(/[a-z0-9]{3,}/) || [''])[0];
@@ -354,20 +357,20 @@
   // older ones only sentences like: "Rent": $1,200.00 a month, due 2026-12-01 (subscription)
   function parseBills(textIn, data) {
     if (data && Array.isArray(data.bills)) return data.bills.filter(b => b && typeof b === 'object').slice(0, 60)
-      .map(b => ({ name: text(b.name, 40), amount: +b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: b.every === 'year' ? 'year' : 'month', varies: !!b.varies }))
+      .map(b => ({ name: text(b.name, 40), amount: +b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: okEvery(b.every), varies: !!b.varies }))
       .filter(b => b.name && isFinite(b.amount) && okDate(b.due));
     const out = [];
     for (const l of String(textIn || '').split('\n')) {
-      const m = /^"((?:[^"\\]|\\.)*)": (about )?-?[^\d\s-]*([\d,]+(?:\.\d+)?) (a month|a year), (paid this month, next|due) (\d{4}-\d\d-\d\d)( \(subscription\))?$/.exec(l.trim());
+      const m = /^"((?:[^"\\]|\\.)*)": (about )?-?[^\d\s-]*([\d,]+(?:\.\d+)?) (a month|a year|a week|every 2 weeks), (paid this month, next|just paid, next|late, was due|due) (\d{4}-\d\d-\d\d)( \(subscription\))?$/.exec(l.trim());
       if (!m || !okDate(m[6])) continue;
       let name = m[1]; try { name = JSON.parse('"' + m[1] + '"'); } catch {}
-      out.push({ name: text(name, 40), amount: +m[3].replace(/,/g, ''), due: m[6], paid: m[5] !== 'due', sub: !!m[7], every: m[4] === 'a year' ? 'year' : 'month', varies: !!m[2] });
+      out.push({ name: text(name, 40), amount: +m[3].replace(/,/g, ''), due: m[6], paid: /paid/.test(m[5]), sub: !!m[7], every: { 'a year': 'year', 'a week': 'week', 'every 2 weeks': '2weeks' }[m[4]] || 'month', varies: !!m[2] });
     }
     return out.slice(0, 60);
   }
-  // Subscriptions in Budget it's list, a month: yearly ones spread over twelve.
+  // Subscriptions in Budget it's list, a month: yearly, weekly and every-2-weeks ones spread over the year.
   const subsMonthly = budget => (Array.isArray(budget) ? budget : []).filter(b => b && b.sub && typeof b.amount === 'number')
-    .reduce((t, b) => t + (b.every === 'year' ? b.amount / 12 : b.amount), 0);
+    .reduce((t, b) => t + b.amount * perYear(b) / 12, 0);
   // The one line Home shows: "Rent $1,200 due Friday" for the next unpaid bill this week, or null.
   function billNext(rows, within = 6) {
     const b = (rows || []).find(r => !r.paid && r.days <= within);
