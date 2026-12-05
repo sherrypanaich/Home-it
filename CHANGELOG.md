@@ -1,5 +1,17 @@
 # What's new in Home it
 
+## v2.12.0 · Draft
+
+**Your other apps, by voice.** Tell Jar what you spent or which chore you did, ask when you get paid, and hear about it when Split it or Budget it stops working.
+
+### New
+- **Add money by voice.** “Jar, split 40 dollars for groceries” adds it to Split it (Jar asks which group when you have more than one), and “Jar, I spent 12 dollars cash on lunch” adds it to Budget it. “I spent 30 on takeout” asks: split or cash? Jar always reads it back first (“Add 40 dollars for groceries to Split it, shared in House? Say yes or no.”) and only a yes sends it. It works on the laptop only, like all voice commands, never while your partner is home or in company mode, and needs your PIN when the screen is locked.
+- **Chores by voice.** “Jar, I did the dishes” or “mark the recycling done” finds that chore in Split it, asks first, then passes the turn on (“Marked Dishes done. Mo’s turn next”). Not a chore? A to-do with that name is ticked off instead.
+- **When do I get paid?** Jar says your next payday and your usual pay (from Budget it), the hours you’ve worked since the last payday and the ones still on your schedule, and what that comes to at your hourly rate before tax. Assistants get the same in `money_today`.
+- **A heads-up when an app stops working.** If Split it or Budget it stops accepting Home it’s key (after a password reset there, for example), your Inbox says so right away with how to link it again. If one stops answering for 15 minutes, your Inbox says that too. Both go away by themselves once the app answers again.
+
+Needs Budget it 1.6 for the payday and Split it 2.2 or later for groups and chores. Everything else works as before without them.
+
 ## v2.11.1 · December 5, 2026
 
 **Feels like an app on your phone.** Screens stay put when you drag them.
