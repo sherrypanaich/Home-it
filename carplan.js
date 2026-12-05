@@ -35,7 +35,11 @@
     // Only in the day, and only when it is at least 15° out. The hotter of how it feels and the sun-baked car decides the cooling.
     const sunny = wx.day === true && t >= 15 ? (code <= 1 ? 15 : code === 2 ? 8 : 0) : 0;
     const heat = Math.max(f, t + sunny), baked = heat > f + 1;
-    const c = Math.min(f, soak), night = heat <= 25 && Number.isFinite(lo) && soak < f;
+    // Wind makes it feel colder to a person, but a parked car never gets colder than the air. Dec 4: a drizzly 7°
+    // evening felt like 4.5° in the wind, which landed in the "Cold" plan with both defrosters. Wind now counts half:
+    // the plan goes by halfway between the air and how it feels.
+    const fw = f < t ? (t + f) / 2 : f, windy = fw > f + 0.5;
+    const c = Math.min(fw, soak), night = heat <= 25 && Number.isFinite(lo) && soak < fw;
     // Dec 4: 22° felt only a bit warm on a cold morning, so the cabin aims higher the colder it is.
     // A higher set-point also keeps the heater on full for longer during a short run.
     let r;
@@ -49,13 +53,15 @@
     else if (c < -10) r = { minutes: 8, temp: 26, defrost: true, rear: true, wheel: true, seats: 'high', why: 'Very cold' };
     else if (c < -5) r = { minutes: 7, temp: 25, defrost: true, rear: true, wheel: true, seats: 'medium', why: 'Freezing' };
     else if (c < 0) r = { minutes: 6, temp: 24, defrost: true, rear: true, wheel: true, seats: 'medium', why: 'Below freezing' };
-    else if (c < 5) r = { minutes: 5, temp: 23, defrost: t <= 3, rear: true, wheel: true, seats: 'low', why: t <= 3 ? 'Cold, frost likely' : 'Cold' };
+    else if (c < 5) r = { minutes: 5, temp: 23, defrost: t <= 3, rear: t <= 3, wheel: true, seats: 'low', why: t <= 3 ? 'Cold, frost likely' : 'Cold' };
     else if (c < 10) r = { minutes: 3, temp: 22, defrost: false, rear: false, wheel: false, seats: 'low', why: 'Chilly' };
     else if (c < 15) r = { minutes: 2, temp: 21, defrost: false, rear: false, wheel: false, seats: 'off', why: 'Cool' };
     else r = { minutes: 2, temp: 21, defrost: false, rear: false, wheel: false, seats: 'off', why: 'Mild, fan only' };
-    const bits = [r.why + ' (feels ' + Math.round(f) + '°' + (night ? ', car about ' + Math.round(soak) + '° after ' + Math.round(lo) + '° overnight' : r.cool && baked ? ', car about ' + Math.round(heat) + '° in the sun' : '') + ', so ' + r.temp + '°)'];
+    const bits = [r.why + ' (feels ' + Math.round(f) + '°' + (windy ? ' in the wind, ' + Math.round(t) + '° air' : '') + (night ? ', car about ' + Math.round(soak) + '° after ' + Math.round(lo) + '° overnight' : r.cool && baked ? ', car about ' + Math.round(heat) + '° in the sun' : '') + ', so ' + r.temp + '°)'];
     if (snow) { r.minutes += 2; r.defrost = true; r.rear = true; bits.push('snow or ice, so extra time and defrost'); }
-    else if (wet && !r.cool) { r.defrost = true; bits.push(code === 45 || code === 48 ? 'foggy, so defrost' : 'wet, so defrost'); }
+    // Rain or fog alone doesn't need defrost (Dec 4: the wipers handle the outside, one tap on defrost while driving
+    // clears the inside). Only near freezing (3° or less) can they ice the glass, so only then do both defrosters come on.
+    else if (wet && !r.cool && t <= 3) { r.defrost = true; r.rear = true; bits.push((code === 45 || code === 48 ? 'fog' : 'rain') + ' near freezing, so defrost'); }
     // Frost on the glass after a night near freezing, until the morning has had a few hours to melt it.
     if (!r.cool && !snow && Number.isFinite(lo) && lo <= 2 && ago <= 5 && !r.defrost) {
       r.defrost = true; r.rear = true; bits.push('it was ' + Math.round(lo) + '° overnight, so defrost for frost');
