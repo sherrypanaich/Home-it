@@ -459,3 +459,7 @@ html[data-mode="phone"] body { overflow-x: clip; max-width: 100%; }
 .p .hi-check__text { grid-column: 2; white-space: normal; }
 .p .hi-check__meta { grid-column: 2; margin-left: 0; display: flex; align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; margin-top: 2px; }
 .p .hi-check:not(:has(.hi-check__meta)) .hi-check__box { grid-row: 1; }
+
+/* the phone's tab bar matches the bar in Split it, Budget it and Drive it: same height, same pill, same label size */
+.p .hi-nav { width: min(528px, calc(100vw - 32px)); padding: 8px; gap: 4px; border-radius: 32px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+.p .hi-nav:not(.hi-nav--rail) .hi-nav__item { min-height: 60px; height: auto; border-radius: 24px; gap: 4px; font-size: 12px; line-height: 16px; letter-spacing: .04em; }

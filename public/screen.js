@@ -11,6 +11,8 @@
     page: null, stack: [], f: {}, arm: '', armAt: 0, week: 0, set: store.get('set') || 'lights', osk: store.get('osk') === '1', idleAt: Date.now(), kbLift: 0, carAsk: false, wasOffline: 0 };
   // the phone's layout, kept on each phone: 'a' one screen (the default), 'b' two tabs (Today and House)
   var PLAY = store.get('playout') === 'b' ? 'b' : 'a';
+  // the phone's look, kept on each phone: 'auto' follows the time of day like the bedroom screen, or always Day / always Night
+  var PLOOK = ({ day: 'day', night: 'night' })[store.get('plook')] || 'auto';
   if (MODE === 'phone') ui.screen = PLAY === 'b' && store.get('pscreen') === 'house' ? 'house' : 'today';
   else if (['today', 'room', 'money'].indexOf(ui.screen) < 0) ui.screen = 'today';
 
@@ -109,6 +111,7 @@
   function company(){ return V && V.company; }
   // Night look by day and night, Day look in daylight, Sleep while the bedside clock shows
   function themeFor(){
+    if (MODE === 'phone' && PLOOK !== 'auto') return PLOOK;
     var look = S.settings.look;
     if (look === 'light') return 'day';
     if (look === 'dark') return 'night';
@@ -493,12 +496,14 @@
   function pPhone(){
     var a = (DEV && DEV.away) || {};
     var lay = '<div class="hi-seg hi-seg--block" role="group" aria-label="Layout on this phone">' + [['a', 'One screen'], ['b', 'Two tabs']].map(function(o){ return '<button class="hi-seg__item" type="button" data-act="playout" data-v="' + o[0] + '" aria-pressed="' + (PLAY === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    var lk = '<div class="hi-seg hi-seg--block" role="group" aria-label="Look on this phone">' + [['auto', 'Auto'], ['day', 'Day'], ['night', 'Night']].map(function(o){ return '<button class="hi-seg__item" type="button" data-act="plook" data-v="' + o[0] + '" aria-pressed="' + (PLOOK === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    var c0 = card('Look', '', lk + '<p class="pg__quiet">Auto is light by day and dark in the evening, like the bedroom screen.</p>');
     var c1 = card('Layout on this phone', '', lay + '<p class="pg__quiet">' + (PLAY === 'a' ? 'Car, lights, Heading out, Needs you and your to-dos on one screen.' : 'Today for your lists. House for the car, each light, the TV, PS5, Heading out and Goodnight.') + ' Each phone keeps its own choice.</p>');
     var c2 = card('Your phone', '', ready(true, a.hasPhone ? (a.phone || 'Your phone') : 'No phone picked yet', a.hasPhone ? 'Away and the bedroom screen PIN go by this phone being on the home Wi-Fi' : 'Away and the PIN need to know which phone is yours', a.hasPhone ? '' : 'is-waiting')
       + btn('secondary hi-btn--block', a.hasPhone ? 'Use this phone instead' : 'Use this phone', 'data-act="thisphone"', 'device-mobile'));
     var c3 = '<div class="more__foot"><a class="hi-btn hi-btn--secondary" href="api/logout">' + ico('sign-out') + 'Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div>'
       + '<p class="pg__quiet">Money, the week, weather, light colours, the TV remote, music and the other settings are on the bedroom screen.</p>';
-    return pageFrame('This phone', '', '', c1 + c2 + pinCard() + c3);
+    return pageFrame('This phone', '', '', c0 + c1 + c2 + pinCard() + c3);
   }
   // More: every other place in the app, and the settings people reach for most
   function moreHtml(){
@@ -1667,6 +1672,7 @@
     // devices and away
     dfind: function(){ post('api/devices/find', {}).then(loadDevices, oops); },
     hfind: function(){ toast('Looking for your devices…'); Promise.all([api('api/lights/find', {}).then(function(l){ if (l && l.bulbs) LIGHTS = l; }, function(){}), api('api/devices/find', {}).then(function(d){ if (d && d.away) DEV = d; }, function(){})]).then(function(){ toast('Looked again.'); render(); }); },
+    plook: function(t, d){ PLOOK = ({ day: 'day', night: 'night' })[d.v] || 'auto'; store.set('plook', PLOOK); render(); },
     playout: function(t, d){ PLAY = d.v === 'b' ? 'b' : 'a'; store.set('playout', PLAY); ui.screen = 'today'; store.set('pscreen', 'today'); toast(PLAY === 'a' ? 'One screen on this phone' : 'Two tabs on this phone'); render(); },
     lightsall: function(t){ var on = !litLights().length; I.setTile(t, on); busy('lightsall', function(){ return lightsSet('all', { on: on }); }); },
     thisphone: function(){ post('api/away/this-phone', { phone: 'your phone' }).then(loadDevices, oops); },
