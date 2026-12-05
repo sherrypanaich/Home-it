@@ -481,7 +481,7 @@ test('weather warnings reach the Weather page and the Inbox once', async () => {
   assert.ok(!w.alerts.some(a => /ended/i.test(a.name)), 'one that has ended is left out');
   await wait(900);   // the minute tick (every 200 ms in this test) copies it to the Inbox
   const inbox = (await call('/api/state')).json.state.inbox.filter(x => x.from === 'Weather');
-  assert.equal(inbox.length, 1, 'once, however many ticks pass'); assert.match(inbox[0].t, /Snowfall warning/); assert.equal(inbox[0].hi, true);
+  assert.equal(inbox.length, 1, 'once, however many ticks pass'); assert.match(inbox[0].t, /Snowfall warning/); assert.equal(inbox[0].p, 'high');
   // switched off: the page shows none
   await call('/api/op', { op: 'settings.set', args: { key: 'alerts', value: 'off' } });
   assert.deepEqual((await call('/api/weather')).json.alerts, []);

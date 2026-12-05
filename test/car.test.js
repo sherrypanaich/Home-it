@@ -12,9 +12,9 @@ const BL = require('../bluelink');
 
 test('the weather picks run time and heat, always 2 to 8 minutes', () => {
   const at = (feels, code = 3, temp = feels + 2) => P.plan({ ok: true, temp, feels, code });
-  assert.deepEqual([at(-25), at(-5), at(3), at(10), at(20), at(28), at(35)].map(r => r.minutes), [8, 6, 4, 2, 2, 4, 6]);
+  assert.deepEqual([at(-25), at(-5), at(3), at(10), at(20), at(28), at(35)].map(r => r.minutes), [8, 6, 5, 2, 2, 4, 6]);
   const cold = at(-15);
-  assert.equal(cold.temp, 23); assert.ok(cold.defrost && cold.wheel && cold.rear); assert.equal(cold.seats, 'high');
+  assert.equal(cold.temp, 26); assert.ok(cold.defrost && cold.wheel && cold.rear); assert.equal(cold.seats, 'high');
   assert.equal(at(2, 3, 2).defrost, true, 'frost likely at 2 °C');
   assert.equal(at(4, 3, 6).defrost, false);
   assert.equal(at(-8, 73).minutes, 8, 'snow adds 2 minutes');
@@ -26,7 +26,7 @@ test('the weather picks run time and heat, always 2 to 8 minutes', () => {
   assert.equal(P.plan({ ok: true, temp: -20, feels: -20, code: 0 }, { seats: false, wheel: false }).seats, 'off');
   assert.equal(P.plan({ ok: true, temp: -20, feels: -20, code: 0 }, { extra: 2 }).minutes, 8);
   assert.equal(P.plan({ ok: true, temp: 10, feels: 10, code: 0 }, { extra: -2 }).minutes, 2);
-  assert.equal(P.plan({ ok: true, temp: -20, feels: -20, code: 0 }, { warmer: 2 }).temp, 25);
+  assert.equal(P.plan({ ok: true, temp: -20, feels: -20, code: 0 }, { warmer: 2 }).temp, 28);
 });
 
 test('what the screen sends is kept in range', () => {
@@ -38,7 +38,7 @@ test('what the screen sends is kept in range', () => {
   assert.equal(P.tidy({ temp: 21.3 }, base).temp, 21.5);
   assert.equal(P.tidy({ seats: 'lava' }, base).seats, base.seats);
   assert.equal(P.tidy({ defrost: false }, base).defrost, false);
-  assert.match(P.words(base), /^6 min · 22° · defrost · heated wheel · your seat medium$/);
+  assert.match(P.words(base), /^6 min · 24° · defrost · heated wheel · your seat medium$/);
 });
 
 test('temperatures go to Bluelink as its hex steps', () => {
@@ -82,6 +82,7 @@ function bluelink(req, res) {
     if (p === 'rmtsts') return ok({ transaction: { apiResult: 'C' } });
     if (p === 'lstvhclsts') { hy.statusAsked++; return ok({ status: { doorLock: hy.locked, doorOpen: { frontLeft: 0, frontRight: 1, backLeft: 0, backRight: 0 }, trunkOpen: false, hoodOpen: false, engine: false,
       fuelLevel: 22, dte: { value: 61.4, unit: 1 }, lowFuelLight: true, tirePressureLamp: { tirePressureLampAll: 0 }, washerFluidStatus: false, lastStatusDate: '20261111203000' } }); }
+    if (p === 'sltvhcl') { if (req.headers.pauth !== 'pa-1') return no('7313'); hy.odoAsked = (hy.odoAsked || 0) + 1; return hy.noOdo ? ok({ vehicle: {} }) : ok({ vehicle: { odometer: hy.odo || 41235.4, odometerUnit: hy.odoUnit || 1 } }); }
     if (p === 'drlck' || p === 'drulck') { if (req.headers.pauth !== 'pa-1') return no('7313'); hy.locked = p === 'drlck'; return ok({}, { transactionId: 'tx-lock' }); }
     no('9999');
   });
@@ -259,6 +260,24 @@ test('by voice: lock and turn off really reach the car, unlock and start never d
   assert.deepEqual([sent('drlck'), sent('rmtstp'), hy.started], [locks, stops + 1, starts], 'nothing reached the car');
 });
 
+test('car_report gives the odometer, fuel and range for Drive it, without touching the car', async () => {
+  const key = execFileSync('node', [SERVER, 'mcp-key', 'Sherry'], { env, encoding: 'utf8' }).match(/[A-Za-z0-9_-]{30,}/)[0];
+  const ask = async args => (await (await fetch(BASE + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'car_report', arguments: args } }) })).json()).result;
+  const sent = p => seen.filter(x => x.p === p).length;
+  const starts = hy.started, locks = sent('drlck') + sent('drulck'), stops = sent('rmtstp');
+  const r = await ask({ fresh: true });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.match(r.content[0].text, /Odometer 41,235 km/); assert.match(r.content[0].text, /Fuel 22%/); assert.match(r.content[0].text, /low fuel/);
+  assert.equal(r.structuredContent.odometer, 41235); assert.equal(r.structuredContent.fuel, 22); assert.equal(r.structuredContent.range, 61); assert.equal(r.structuredContent.lowFuel, true);
+  assert.ok(r.structuredContent.at > Date.now() - 60e3);
+  // asked again right away: answered from memory, Hyundai is not asked twice
+  const asked = hy.odoAsked; await ask({ fresh: true }); await ask({});
+  assert.equal(hy.odoAsked, asked);
+  assert.deepEqual([hy.started, sent('drlck') + sent('drulck'), sent('rmtstp')], [starts, locks, stops], 'nothing was started, locked or stopped');
+  assert.ok(!JSON.stringify(r).includes('car pw') && !JSON.stringify(r).includes('acc-1'), 'no sign-in leaves Home it');
+});
+
 // car.js by itself: Hyundai can't be reached for a moment while Home it waits to hear that the car started
 test('a network blip while waiting isn’t taken as "the car didn’t start"', async () => {
   const BL = require('../bluelink'), keep = [BL.start, BL.status], was = process.env.CAR_POLL_MS;
@@ -286,21 +305,33 @@ test('removing the car forgets the sign-in', async () => {
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(DATA, 'car.json'), 'utf8')), {});
 });
 
-test('a cold night makes the warm-up longer, but nothing starts the car by itself', () => {
-  const now = { ok: true, temp: 4, feels: 3, code: 0 };
-  const plain = P.plan(now), cold = P.plan({ ...now, nightLo: -9 });
-  assert.strictEqual(plain.minutes, 4); assert.strictEqual(plain.defrost, false);
-  assert.strictEqual(cold.minutes, 6, 'two more minutes after a night at -9');
+test('the cabin temperature follows how cold it is now and how cold the car got overnight', () => {
+  const at = (temp, feels, nightLo, nightLoAgo) => P.plan({ ok: true, temp, feels, code: 0, nightLo, nightLoAgo });
+  // colder outside: a warmer cabin, never past what the car accepts
+  const temps = [20, 12, 7, 3, -3, -8, -15, -25, -40].map(f => at(f, f).temp);
+  assert.deepStrictEqual(temps, [21, 21, 22, 23, 24, 25, 26, 27, 27]);
+  for (let i = 1; i < temps.length; i++) assert.ok(temps[i] >= temps[i - 1], 'never cooler when it is colder');
+  // Dec 4: a cold morning used to get 22°. It now aims higher.
+  assert.ok(at(-2, -6).temp >= 24);
+  // same air now, colder night: the car is colder, so warmer and longer
+  const plain = at(4, 3), cold = at(4, 3, -9, 1);
+  assert.strictEqual(plain.temp, 23); assert.strictEqual(plain.minutes, 5); assert.strictEqual(plain.defrost, false);
+  assert.ok(cold.temp > plain.temp && cold.minutes > plain.minutes, 'a -9° night means more heat and time');
   assert.ok(cold.defrost && cold.rear && cold.wheel, 'defrost and the wheel are on');
   assert.match(cold.why, /-9° overnight/);
-  // a mild morning after a frosty night: the mild plan would skip defrost
-  const mild = P.plan({ ok: true, temp: 8, feels: 7, code: 0, nightLo: -2 });
-  assert.strictEqual(mild.minutes, 4); assert.strictEqual(mild.defrost, true); assert.strictEqual(mild.seats, 'low');
-  // no change when the night was no colder than now, when it never got near freezing, or in summer
-  assert.deepStrictEqual(P.plan({ ...now, nightLo: 1 }), plain);
-  assert.deepStrictEqual(P.plan({ ok: true, temp: 14, feels: 14, code: 0, nightLo: 6 }), P.plan({ ok: true, temp: 14, feels: 14, code: 0 }));
-  assert.strictEqual(P.plan({ ok: true, temp: 28, feels: 29, code: 0, nightLo: 2 }).cool, true);
-  assert.ok(P.plan({ ...now, nightLo: -30 }).minutes <= P.MAX, 'never past the longest run');
+  // the car warms back up with the day: a cold night that ended hours ago counts for less, then not at all
+  assert.ok(at(10, 10, -5, 1).temp > at(10, 10, -5, 4).temp);
+  assert.deepStrictEqual(at(10, 10, -5, 8), at(10, 10));
+  // a mild morning after a frosty night still gets defrost
+  const mild = at(8, 7, -2, 1);
+  assert.strictEqual(mild.defrost, true); assert.ok(mild.temp >= 23);
+  // no change when the night was no colder than now, and summer stays cooling
+  assert.deepStrictEqual(at(14, 14, 15, 2), at(14, 14));
+  const hot = at(28, 29, 2, 1); assert.strictEqual(hot.cool, true); assert.strictEqual(hot.temp, 21); assert.doesNotMatch(hot.why, /overnight/);
+  assert.ok(at(4, 3, -30, 0).minutes <= P.MAX && at(-40, -45, -45, 0).temp <= P.HIGH, 'never past the longest run or the hottest setting');
+  // you still have the last word: warmer/cooler in Your car, and any start can be changed before it goes
+  assert.strictEqual(P.plan({ ok: true, temp: -2, feels: -6, code: 0 }, { warmer: -2 }).temp, 23);
+  assert.strictEqual(P.tidy({ temp: 22 }, at(-2, -6, -8, 1)).temp, 22);
   // the plan is only a plan: car.js has no clock, schedule or timer that could start the car
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'car.js'), 'utf8');
   assert.ok(!/setInterval|schedule/i.test(src.replace(/\/\/.*$/gm, '')), 'car.js has nothing that runs on a schedule');
@@ -323,4 +354,25 @@ test('a car sign-in saved by an older version is locked the first time it loads,
     fs.rmSync(path.join(dir, 'secret.key'));
     assert.equal((await make()()).linked, false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('summer: a car in the sun gets hotter than the air, so it cools harder and longer', () => {
+  const at = (temp, feels, code, day) => P.plan({ ok: true, temp, feels, code, day });
+  // the hotter it is (or the car is), the colder the cabin aims and the longer it runs
+  const shade = [26, 31, 36, 41, 46].map(f => at(f - 1, f, 3, true));
+  assert.deepStrictEqual(shade.map(r => r.temp), [21, 20, 19, 18, 17]);
+  assert.deepStrictEqual(shade.map(r => r.minutes), [4, 5, 6, 7, 8]);
+  assert.ok(shade.every(r => r.cool && !r.defrost && !r.wheel));
+  // full sun on a 22° afternoon: the car is about 37° inside, so it gets air conditioning, not fan only
+  const sun = at(22, 22, 0, true);
+  assert.ok(sun.cool); assert.strictEqual(sun.temp, 19); assert.match(sun.why, /37° in the sun/);
+  // the same 22° at night, or under cloud, stays fan only; sun never turns on cooling when it is under 15°
+  assert.strictEqual(at(22, 22, 0, false).cool, false);
+  assert.strictEqual(at(22, 22, 3, true).cool, false);
+  assert.strictEqual(at(12, 12, 0, true).cool, false);
+  // some cloud counts for less than full sun
+  assert.ok(at(28, 29, 2, true).temp > at(28, 29, 0, true).temp);
+  // never below the coldest setting, and Cooler/Warmer still applies
+  assert.strictEqual(P.plan({ ok: true, temp: 40, feels: 48, code: 0, day: true }, { warmer: -3 }).temp, P.LOW);
+  assert.strictEqual(P.plan({ ok: true, temp: 28, feels: 29, code: 3, day: true }, { warmer: 2 }).temp, 23);
 });

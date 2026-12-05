@@ -315,8 +315,8 @@ test('only my voice: learns a voice print from five sentences, then ignores othe
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
   const base = Array.from({ length: 256 }, rnd), other = Array.from({ length: 256 }, rnd);
   const me = () => base.map(x => x + rnd() * 0.3), them = () => other.map(x => x + rnd() * 0.3);
-  let r = await heard({ text: 'Jar, learn my voice.', woke: true, via: 'vosk' }); assert.match(r.say, /needs the laptop’s microphone/);   // no print sent: no model on this laptop
-  r = await heard({ text: 'Jar, learn my voice.', woke: true, via: 'vosk', print: me() }); assert.match(r.say, /^Okay, I’ll learn your voice/); assert.equal(r.listen, true);
+  let r = await heard({ text: 'Jar, only listen to me.', woke: true, via: 'vosk' }); assert.match(r.say, /needs the laptop’s microphone/);   // no print sent: no model on this laptop
+  r = await heard({ text: 'Jar, only listen to me.', woke: true, via: 'vosk', print: me() }); assert.match(r.say, /^Okay, I’ll learn your voice/); assert.equal(r.listen, true);
   r = await heard({ text: 'What time is it?', woke: true, via: 'answer' }); assert.match(r.say, /didn’t hear enough/);
   for (const [i, t] of ['What time is it?', 'Turn on the lights.', 'What’s the weather?', 'Play some music.'].entries()) {
     r = await heard({ text: t, woke: true, via: 'answer', print: me() });
@@ -350,7 +350,7 @@ test('an assistant needs a key, and gets the tools with one', async () => {
   const init = await mcpCall('initialize', { protocolVersion: '2025-06-18' });
   assert.equal(init.json.result.serverInfo.name, 'home-it');
   const names = (await mcpCall('tools/list')).json.result.tools.map(t => t.name);
-  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'add_update', 'list_updates', 'finish_update', 'snooze_update', 'remove_update', 'whats_due', 'money_today', 'run_scene', 'night_check', 'who_is_home', 'check_home_pin']);
+  assert.deepEqual(names, ['get_today', 'list_todos', 'add_todo', 'complete_todo', 'change_todo', 'remove_todo', 'list_shifts', 'add_shift', 'change_shift', 'hours_by_month', 'remove_shift', 'list_events', 'add_event', 'change_event', 'complete_event', 'remove_event', 'home_status', 'set_lights', 'control_tv', 'control_ps5', 'set_away', 'home_command', 'add_update', 'list_updates', 'prioritize_update', 'finish_update', 'snooze_update', 'remove_update', 'whats_due', 'money_today', 'run_scene', 'night_check', 'car_report', 'who_is_home', 'check_home_pin']);
   assert.equal((await call('/api/assistant')).json.connected, 1);
 });
 

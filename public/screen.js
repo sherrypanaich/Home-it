@@ -178,9 +178,14 @@
     return '<div class="hi-agenda' + (r.next ? ' is-next' : '') + (r.done ? ' is-done' : '') + '"><span class="hi-agenda__time">' + (r.time ? timeHtml(r.time) : 'All<small>day</small>') + '</span><div><p class="hi-agenda__title">' + esc(r.title) + '</p>'
       + (r.where ? '<p class="hi-agenda__where">' + (r.color ? '<span class="cal__dot cal__dot--' + esc(r.color) + '"></span>' : '') + esc(r.where) + '</p>' : '') + '</div>' + (r.next ? pill('glow', '', 'Next') : '') + '</div>';
   }
+  // Priority: High and Low show a small tag on the row; Medium shows nothing
+  function prioTag(x){ var p = H.prio(x); return p === 'med' ? '' : '<span class="pri pri--' + p + '">' + H.PRIO_NAMES[p] + '</span>'; }
+  function prioSeg(act, cur){
+    return '<div class="hi-seg hi-seg--block" role="group" aria-label="Priority">' + [['low', 'Low'], ['med', 'Medium'], ['high', 'High']].map(function(o){ return '<button class="hi-seg__item" type="button" data-act="' + act + '" data-k="prio" data-v="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+  }
   function todoRow(x, list){
     return '<button class="hi-check' + (x.d ? ' is-done' : '') + '" aria-pressed="' + !!x.d + '" data-todo="' + esc(x.id) + '" data-list="' + list + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
-      + (x.due ? '<span class="hi-check__meta">' + esc(H.fmtTime(x.due)) + '</span>' : '') + '</button>';
+      + (x.due || prioTag(x) ? '<span class="hi-check__meta">' + prioTag(x) + (x.due ? esc(H.fmtTime(x.due)) : '') + '</span>' : '') + '</button>';
   }
   // What Split it and Budget it say is waiting on you (a payment to confirm, a bill amount, your chore, new charges).
   // It comes with the money cards, so company mode hides it, and "Hide amounts" turns its figures into dots.
@@ -189,7 +194,8 @@
   function earlierAsk(){ var e = WX && WX.earlier; return e && level() === 'open' ? e : null; }
   function needsYou(){
     var e = earlierAsk(), first = e ? [{ ask: 'earlier', t: e.why + ' before you leave. Wake ' + e.min + ' min earlier?' }] : [];
-    return first.concat(S.inbox ? H.inboxView(S, Date.now(), V.date).open : []).concat(appNeeds());
+    // high priority first, then medium (things waiting in Split it and Budget it count as medium), then low
+    return first.concat(H.byPrio((S.inbox ? H.inboxView(S, Date.now(), V.date).open : []).concat(appNeeds())));
   }
   // Weather warnings in effect for your place (Environment Canada). Statements are listed on the Weather page only.
   function alertsNow(){ return S.settings.alerts === 'off' ? [] : ((WX && WX.alerts) || []); }
@@ -205,7 +211,7 @@
       + '<span class="hi-check__meta">' + esc(H.APP_NAMES[x.app]) + '</span></button>';
     var due = x.due ? H.dueLabel(x.due, V.date) : '';
     return '<button class="hi-check' + (due === 'late' ? ' is-late' : '') + '" aria-pressed="false" data-inbox="' + esc(x.id) + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
-      + (due ? '<span class="hi-check__meta">' + esc(due === 'late' ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + '</span>' : '') + '</button>';
+      + (due || prioTag(x) ? '<span class="hi-check__meta">' + prioTag(x) + esc(!due ? '' : due === 'late' ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + '</span>' : '') + '</button>';
   }
 
   // The leave card: when to go, the shift, and the car
@@ -319,7 +325,7 @@
 
   // ---------- the display's screens ----------
   function dToday(){
-    var rows = agenda(), list = S.lists.today || [], open = list.filter(function(x){ return !x.d; }), need = needsYou();
+    var rows = agenda(), list = H.byPrio(S.lists.today), open = list.filter(function(x){ return !x.d; }), need = needsYou();
     var c = clockText(), w = WX && WX.ok ? WX : null, s = w ? sky(w.code, w.day) : null;
     var pills = [];
     if (need.length) pills.push(pill(need.some(function(x){ return x.due && x.due < V.date; }) ? 'alert' : '', 'bell-ringing', need.length + ' need' + (need.length === 1 ? 's' : '') + ' you'));
@@ -458,7 +464,7 @@
   }
   function pTodoCard(){
     if (!shown('todo')) return '';
-    var list = S.lists.today || [], left = list.filter(function(x){ return !x.d; }).length;
+    var list = H.byPrio(S.lists.today), left = list.filter(function(x){ return !x.d; }).length;
     return '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">To-do</p><p class="hi-caption">' + (list.length ? (left ? left + ' left' : 'All done') : '') + '</p></div>'
       + (list.length ? list.map(function(x){ return todoRow(x, 'today'); }).join('') : '<p class="p__quiet">Nothing on the list.</p>')
       + '<button class="hi-btn hi-btn--quiet hi-btn--block" type="button" data-sheet="todo">' + ico('plus', 'bold') + 'Add a to-do</button></div>';
@@ -563,11 +569,12 @@
     var keys = H.listKeys(S), all = 0, done = 0;
     keys.forEach(function(k){ (S.lists[k] || []).forEach(function(x){ all++; if (x.d) done++; }); });
     var body = keys.map(function(k){
-      var l = S.lists[k] || [], d = l.filter(function(x){ return x.d; }).length, mine = (S.myLists || []).some(function(x){ return x.id === k; }), typed = fv('add_' + k, '');
+      var l = H.byPrio(S.lists[k]), d = l.filter(function(x){ return x.d; }).length, mine = (S.myLists || []).some(function(x){ return x.id === k; }), typed = fv('add_' + k, '');
       var right = '<span class="pg__headr">' + cap(l.length ? d + ' of ' + l.length : 'Empty') + (mine ? iconBtn(armed('ldel' + k) ? 'warning' : 'trash', armed('ldel' + k) ? 'Tap again to remove ' + H.listName(S, k) : 'Remove the ' + H.listName(S, k) + ' list', 'data-act="ldel" data-v="' + k + '"', true) : '') + '</span>';
       var rows = l.map(function(x){
         return '<div class="pg__li">' + '<button class="hi-check' + (x.d ? ' is-done' : '') + '" type="button" aria-pressed="' + !!x.d + '" data-todo="' + esc(x.id) + '" data-list="' + k + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
           + ((x.rep || x.due) ? '<span class="hi-check__meta">' + esc(x.rep ? repName(x.rep) : H.fmtTime(x.due)) + '</span>' : '') + '</button>'
+          + '<button class="pri pri--btn pri--' + H.prio(x) + '" type="button" data-act="tprio" data-k="' + k + '" data-v="' + esc(x.id) + '" aria-label="' + esc(H.PRIO_NAMES[H.prio(x)] + ' priority for ' + x.t + ', tap to change') + '">' + (H.prio(x) === 'med' ? 'Med' : H.PRIO_NAMES[H.prio(x)]) + '</button>'
           + iconBtn('pencil-simple', 'Edit ' + x.t, 'data-act="tedit" data-k="' + k + '" data-v="' + esc(x.id) + '"', true) + '</div>';
       }).join('') || '<p class="pg__quiet">Nothing here yet.</p>';
       var foot = '<form class="pg__add" data-addto="' + k + '"><label class="hi-field"><input class="hi-field__input" data-f="add_' + k + '" value="' + esc(typed) + '" placeholder="Add to ' + esc(H.listName(S, k)) + '" aria-label="Add to ' + esc(H.listName(S, k)) + '" maxlength="80" autocomplete="off"></label>'
@@ -651,7 +658,7 @@
     var items = open.map(function(x){
       var due = x.due ? H.dueLabel(x.due, V.date) : '', late = due === 'late';
       var note = [x.note, due ? (late ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + (x.time ? ' at ' + H.fmtTime(x.time) : '') : '', x.amt != null ? H.cents(x.amt) : '', x.from ? 'From ' + x.from : ''].filter(Boolean).join(' · ');
-      return '<div class="hi-notice"><span class="hi-disc' + (late || x.hi ? ' hi-disc--alert' : '') + '">' + ico({ bill: 'receipt', reply: 'arrow-clockwise', remind: 'bell-ringing', info: 'sparkle' }[x.kind] || 'check') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(x.t) + '</p>' + (note ? '<p class="hi-notice__note">' + esc(note) + '</p>' : '') + '</div>'
+      return '<div class="hi-notice"><span class="hi-disc' + (late || H.prio(x) === 'high' ? ' hi-disc--alert' : '') + '">' + ico({ bill: 'receipt', reply: 'arrow-clockwise', remind: 'bell-ringing', info: 'sparkle' }[x.kind] || 'check') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(x.t) + '</p>' + (note || prioTag(x) ? '<p class="hi-notice__note">' + prioTag(x) + esc(note) + '</p>' : '') + '</div>'
         + '<span class="pg__nkeys">' + (x.url ? '<a class="hi-btn hi-btn--quiet hi-btn--sm" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open</a>' : '') + iconBtn('pencil-simple', 'More for ' + x.t, 'data-act="sheet" data-v="ib" data-k="' + esc(x.id) + '"', true) + btn('quiet', 'Later', 'data-act="snooze" data-v="' + esc(x.id) + '"', '', true) + btn('secondary', x.kind === 'bill' ? 'Paid' : 'Done', 'data-inbox="' + esc(x.id) + '"', 'check', true) + '</span></div>';
     }).join('');
     var addf = '<form class="pg__add" data-act-form="ibadd"><label class="hi-field"><input class="hi-field__input" data-f="ibt" value="' + esc(fv('ibt', '')) + '" placeholder="Add something that needs you" aria-label="Add to the Inbox" maxlength="80" autocomplete="off"></label><button class="hi-btn hi-btn--secondary hi-btn--icon" aria-label="Add">' + ico('plus', 'bold') + '</button></form>';
@@ -870,11 +877,51 @@
       + '<div class="hi-field"><span class="hi-field__label">Wake word</span>' + segHtml('wake', [['jar', 'Jar'], ['jarvis', 'Jarvis'], ['oye', 'Oye'], ['computer', 'Computer']], wake, 'Wake word') + '</div>'
       + setting('Speak replies', 'Answers out loud after a command', swHtml(S.settings.talk !== 'off', 'Speak replies', 'data-talk'))
       + setting('Turn the TV down', 'While you talk to Jar, then back up', swHtml(S.settings.tvDuck !== 'off', 'Turn the TV down', 'data-tvduck'))
-      + setting('Only my voice', S.settings.onlyMe === 'on' ? 'Jar answers only the voice it learned. Say “Jar, listen to everyone” to undo' : 'Say “Jar, learn my voice” to set it up', swHtml(S.settings.onlyMe === 'on', 'Only my voice', 'data-onlyme')));
+      + setting('Only my voice', S.settings.onlyMe === 'on' ? 'Jar answers only the voice it learned. Say “Jar, listen to everyone” to undo' : 'Say “Jar, only listen to me” to set it up', swHtml(S.settings.onlyMe === 'on', 'Only my voice', 'data-onlyme')));
     var c2 = card('Look', '', '<div class="hi-field"><span class="hi-field__label">Colours</span><div class="hi-seg hi-seg--block" role="group" aria-label="Colours">' + [['auto', 'Auto'], ['dark', 'Night'], ['light', 'Day']].map(function(o){ return '<button class="hi-seg__item" type="button" data-look="' + o[0] + '" aria-pressed="' + (look === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div><span class="hi-field__hint">Auto is Day from sunrise and Night from sunset</span></div>'
       + setting('Hide amounts', 'Money shows as dots until you turn it off', swHtml(ui.priv, 'Hide amounts', 'data-private'))
       + setting('Company', 'Hides money and pay until tomorrow', swHtml(company(), 'Company', 'data-company')));
-    return cols('1fr 1fr', c1 + c2);
+    return cols('1fr 1fr', '<div class="set__col">' + c1 + trainCard() + '</div><div class="set__col">' + wordsCard() + c2 + '</div>');
+  }
+  // Voice training: read twelve sentences, Jar learns from how it heard you (nothing is recorded)
+  function trainCard(){
+    var t = (S.voice || {}).trained, wk = wakeWord();
+    var last = t ? 'Last time: ' + t.right + ' of ' + t.said + ' heard just right, ' + t.learned + ' new word' + (t.learned === 1 ? '' : 's') + ' learned, ' + whenText(t.at).toLowerCase() : '';
+    return card('Learn my voice', '', '<p class="pg__quiet">Read twelve short sentences out loud, the way you normally talk. Jar compares what it heard with what each sentence says and learns the words it gets wrong, so your accent stops tripping it up. Nothing is recorded; it keeps only the words. You can also say “' + esc(wk) + ', learn my voice”.</p>'
+      + (last ? '<p class="pg__quiet">' + esc(last) + '</p>' : '')
+      + '<div class="hi-card__foot">' + btn('primary hi-btn--block', t ? 'Train again' : 'Start voice training', 'data-act="vtrain"', 'microphone') + '</div>');
+  }
+  // My words: what Jar learned, by kind (Call, Where, Action, Other), and the words it heard and didn't know
+  var ROLE_LABEL = { call: 'Call', where: 'Where', action: 'Action', other: 'Other' };
+  function wordsCard(){
+    var v = S.voice || { words: [], unknown: [] }, wk = wakeWord(), rows = '';
+    (v.unknown || []).slice(0, 8).forEach(function(u){
+      var k = 'wm_' + u.w, g = window.MYWORDS && window.CMD && CMD.candidates ? MYWORDS.soundsLike(u.w, CMD.candidates({ rooms: (LIGHTS && LIGHTS.rooms) || [], lights: ((LIGHTS && LIGHTS.bulbs) || []).map(function(b){ return { name: b.name }; }) })) : '';
+      rows += '<div class="hi-setting"><span>“' + esc(u.w) + '”<span class="hi-setting__note">' + esc((u.said ? 'In “' + u.said + '”' : '') + (u.n > 1 ? ' · heard ' + u.n + ' times' : '')) + '</span></span>'
+        + '<span class="pg__headr">' + (g ? btn('secondary', '“' + g + '”', 'data-act="wyes" data-v="' + esc(u.w) + '" data-g="' + esc(g) + '" aria-label="It means ' + esc(g) + '"', 'check', true) : '') + btn('quiet', 'Ignore', 'data-act="wskip" data-v="' + esc(u.w) + '"', '', true) + '</span></div>'
+        + '<form class="pg__inline" data-act-form="wteach" data-w="' + esc(u.w) + '">' + input(k, g ? 'Or it means' : 'It means', fv(k, ''), 'maxlength="40" placeholder="lights, off, bedroom…"') + '<button class="hi-btn hi-btn--secondary">Teach</button></form>';
+    });
+    var unk = rows ? '<p class="hi-caption">Words Jar didn’t know</p>' + rows : '';
+    var known = ['call', 'where', 'action', 'other'].map(function(r){
+      var l = (v.words || []).filter(function(x){ return x.role === r; });
+      if (!l.length) return '';
+      return '<p class="hi-caption">' + ROLE_LABEL[r] + '</p>' + l.map(function(x){
+        return '<div class="hi-setting"><span>“' + esc(x.heard) + '”<span class="hi-setting__note">' + esc(r === 'call' ? 'wakes ' + wk : 'means ' + x.means) + (x.from === 'training' ? ' · from training' : x.from === 'jar' ? ' · you told Jar' : '') + '</span></span>'
+          + iconBtn('trash', 'Forget ' + x.heard, 'data-act="wforget" data-v="' + esc(x.id) + '"', true) + '</div>';
+      }).join('');
+    }).join('');
+    var role = fv('wrole', 'auto');
+    var add = '<form class="set__form" data-act-form="wadd"><p class="hi-caption">Teach a word</p>' + input('wheard', 'When Jar hears', fv('wheard', ''), 'maxlength="30" placeholder="lite"')
+      + (role === 'call' ? '' : input('wmeans', 'It means', fv('wmeans', ''), 'maxlength="40" placeholder="lights"'))
+      + '<div class="hi-field"><span class="hi-field__label">Kind of word</span>' + segHtml('wrole', [['auto', 'Guess'], ['call', 'Call'], ['where', 'Where'], ['action', 'Action'], ['other', 'Other']], role, 'Kind of word') + '<span class="hi-field__hint">Call wakes ' + esc(wk) + '. Where is a light, room or device. Action is on, off, dim and the like.</span></div>'
+      + '<button class="hi-btn hi-btn--secondary">Teach</button></form>';
+    return card('My words', cap((v.words || []).length + ' learned'), '<p class="pg__quiet">When ' + esc(wk) + ' hears a word it doesn’t know, it asks you what it means and puts it here and in your Inbox. Or say “' + esc(wk) + ', lite means lights”.</p>' + unk + (known || '<p class="pg__quiet">No words learned yet.</p>') + add, '', 'sw');
+  }
+  function teachWord(heard, means, role){
+    heard = String(heard || '').trim(); means = String(means || '').trim();
+    if (!heard){ toast('Type the word Jar hears.'); return Promise.resolve(); }
+    if (role === 'auto' || !role) role = window.MYWORDS ? MYWORDS.roleOf(means, { rooms: (LIGHTS && LIGHTS.rooms) || [], lights: [] }) : 'other';
+    return op('words.teach', { heard: heard, means: means, role: role, from: 'you' });
   }
   // ---------- music (Spotify) ----------
   function musicNow(){ return MUSIC && MUSIC.linked && MUSIC.now && MUSIC.now.title ? MUSIC.now : null; }
@@ -1269,6 +1316,7 @@
       return '<div class="hi-scrim" data-close></div><form class="hi-sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t" data-form="todo"><div><h2 class="hi-sheet__title" id="sh-t">New to-do</h2><p class="hi-sheet__note">It stays on your to-do list until you tick it</p></div>'
         + '<label class="hi-field"><span class="hi-field__label">What needs doing</span><input class="hi-field__input" name="t" data-f="t" value="' + esc(fv('t', '')) + '" autocomplete="off" maxlength="80" required></label>'
         + '<div class="hi-field"><span class="hi-field__label">Which list</span>' + segHtml('list', lists.map(function(k){ return [k, H.listName(S, k)]; }), fv('list', 'today'), 'Which list') + '</div>'
+        + '<div class="hi-field"><span class="hi-field__label">Priority</span>' + prioSeg('f', fv('prio', 'med')) + '</div>'
         + '<div class="hi-sheet__keys"><button type="button" class="hi-btn hi-btn--secondary" data-close>Cancel</button><button class="hi-btn hi-btn--primary">' + ico('plus', 'bold') + 'Add to-do</button></div></form>';
     }
     if (sh === 'more') return '<div class="hi-scrim" data-close></div><div class="hi-sheet hi-sheet--more" role="dialog" aria-modal="true" aria-labelledby="sh-m"><div class="more__headrow"><h2 class="hi-sheet__title" id="sh-m">More</h2><button class="hi-btn hi-btn--quiet hi-btn--icon" data-close aria-label="Close">' + ico('check', 'bold') + '</button></div>' + moreHtml() + '</div>';
@@ -1331,7 +1379,8 @@
       var x = findTodo(ui.f.ek, ui.f.eid); if (!x) return '';
       return sheetWrap('te', 'Edit to-do', 'In ' + H.listName(S, ui.f.ek), input('et', 'What', fv('et', x.t), 'maxlength="80"')
         + '<div class="hi-field"><span class="hi-field__label">List</span>' + chipsHtml('elist', H.listKeys(S).map(function(k){ return [k, H.listName(S, k)]; }), fv('elist', ui.f.ek), 'List') + '</div>'
-        + '<div class="hi-field"><span class="hi-field__label">Repeats</span>' + segHtml('erep', [['', 'Once'], ['daily', 'Every day'], ['weekly', 'Every week']], fv('erep', x.rep || ''), 'Repeats') + '</div>',
+        + '<div class="hi-field"><span class="hi-field__label">Repeats</span>' + segHtml('erep', [['', 'Once'], ['daily', 'Every day'], ['weekly', 'Every week']], fv('erep', x.rep || ''), 'Repeats') + '</div>'
+        + '<div class="hi-field"><span class="hi-field__label">Priority</span>' + prioSeg('f', fv('prio', H.prio(x))) + '</div>',
         btn(armed('tdel') ? 'danger' : 'quiet', armed('tdel') ? 'Tap again' : 'Remove', 'data-act="tdel"', 'trash') + btn('primary', 'Save', 'data-act="tsave"', 'check'));
     }
     if (sh === 'shift'){
@@ -1353,7 +1402,7 @@
     if (sh === 'carstart'){
       var plan = Object.assign({}, CAR && CAR.plan || {}), p = CAR && CAR.prefs || {};
       var v = function(k){ return fv('c_' + k, plan[k]); };
-      return sheetWrap('cs', 'Change this start', 'For this start only. After it, the weather picks again.',
+      return sheetWrap('cs', 'Change this start', (plan.why ? plan.why + ' ' : '') + 'Changes here are for this start only. After it, the weather picks again.',
         '<div>' + setting('Run for', '', stepperHtml('c_minutes', v('minutes') || 5, 'min', 2, 8, 1, 'Run for')) + setting('Heat to', '', stepperHtml('c_temp', v('temp') || 21, '°', 16, 28, 1, 'Heat to'))
         + setting('Front defrost', '', swHtml(v('defrost'), 'Front defrost', 'data-act="f" data-k="c_defrost" data-v="' + !v('defrost') + '"'))
         + setting('Rear window', '', swHtml(v('rear'), 'Rear window', 'data-act="f" data-k="c_rear" data-v="' + !v('rear') + '"'))
@@ -1385,8 +1434,8 @@
     }
     if (sh === 'ib'){
       var it = (S.inbox || []).filter(function(y){ return y.id === ui.f.ib; })[0]; if (!it) return '';
-      return sheetWrap('ibs', it.t, it.note || '', '',
-        btn(armed('ibdel') ? 'danger' : 'quiet', armed('ibdel') ? 'Tap again' : 'Remove', 'data-act="ibdel"', 'trash') + btn('secondary', 'Make it a to-do', 'data-act="ibtodo"', 'check-circle') + btn('primary', 'Close', 'data-close'));
+      return sheetWrap('ibs', it.t, it.note || '', '<div class="hi-field"><span class="hi-field__label">Priority</span>' + prioSeg('ibprio', H.prio(it)) + '</div>',
+        btn(armed('ibdel') ? 'danger' : 'quiet', armed('ibdel') ? 'Tap again' : 'Remove', 'data-act="ibdel"', 'trash') + btn('secondary', 'Make it a to-do', 'data-act="ibtodo"', 'check-circle') + btn('primary', 'Close', 'data-close'), 'ibs');
     }
     if (sh === 'bulb'){
       var b = bulbs().filter(function(y){ return y.mac === ui.f.mac; })[0]; if (!b) return '';
@@ -1443,6 +1492,10 @@
   function refreshCar(j){ if (j && 'linked' in j) { CAR = j; render(); } else loadCar(); return j; }
   function setSetting(key, value){ return op('settings.set', { key: key, value: value }); }
   var ACT = {
+    vtrain: function(){ post('api/voice/train', { act: 'start' }).then(function(){ toast('Voice training started. Read the sentence at the bottom.'); }, oops); },
+    wskip: function(t, d){ op('words.skip', { w: d.v }); },
+    wyes: function(t, d){ teachWord(d.v, d.g, 'auto'); },
+    wforget: function(t, d){ op('words.forget', { id: d.v }); },
     f: function(t, d){
       if (d.k === 'wake') return setSetting('wake', d.v);   // settings that save as soon as they're picked
       if (d.k === 'mudev') return post('api/music/setup', { device: d.v }).then(function(j){ MUSIC = j; render(); }, oops);
@@ -1532,13 +1585,15 @@
     ldel: function(t, d){ if (!armed('ldel' + d.v)) return arm('ldel' + d.v); ui.arm = ''; op('list.del', { id: d.v }); },
     lclear: function(){ H.listKeys(S).forEach(function(k){ if ((S.lists[k] || []).some(function(x){ return x.d && !x.rep; })) op('todo.clear', { list: k }); }); },
     lnew: function(){ var n = String(fv('lname', '')).trim(); if (!n) return toast('Give the list a name.'); ui.sheet = null; op('list.add', { name: n }); },
-    tedit: function(t, d){ ui.f.ek = d.k; ui.f.eid = d.v; delete ui.f.et; delete ui.f.elist; delete ui.f.erep; ui.sheet = 'tedit'; ui.arm = ''; render(); },
+    tedit: function(t, d){ ui.f.ek = d.k; ui.f.eid = d.v; delete ui.f.et; delete ui.f.elist; delete ui.f.erep; delete ui.f.prio; ui.sheet = 'tedit'; ui.arm = ''; render(); },
+    tprio: function(t, d){ op('todo.prio', { list: d.k, id: d.v }); },   // a tap steps it on: medium, high, low
+    ibprio: function(t, d){ op('inbox.prio', { id: ui.f.ib, p: d.v }); },
     tdel: function(){ if (!armed('tdel')) return arm('tdel'); ui.arm = ''; ui.sheet = null; op('todo.del', { list: ui.f.ek, id: ui.f.eid }); },
     tsave: function(){
       var x = findTodo(ui.f.ek, ui.f.eid); if (!x) return;
-      var t = String(fv('et', x.t)).trim(), to = fv('elist', ui.f.ek), rep = fv('erep', x.rep || ''), from = ui.f.ek, id = ui.f.eid;
+      var t = String(fv('et', x.t)).trim(), to = fv('elist', ui.f.ek), rep = fv('erep', x.rep || ''), from = ui.f.ek, id = ui.f.eid, pr = fv('prio', H.prio(x));
       ui.sheet = null;
-      op('todo.edit', { list: from, id: id, t: t, rep: rep }).then(function(j){ if (j && to !== from) op('todo.move', { list: from, to: to, id: id }); });
+      op('todo.edit', { list: from, id: id, t: t, rep: rep, p: pr }).then(function(j){ if (j && to !== from) op('todo.move', { list: from, to: to, id: id }); });
     },
     // week and shifts
     wk: function(t, d){ ui.week = +d.d === 0 ? 0 : (ui.week || 0) + +d.d; render(); },
@@ -1751,12 +1806,14 @@
     if (f.dataset.actForm === 'ibadd'){ var it = String(fv('ibt', '')).trim(); if (!it) return; ui.f.ibt = ''; return op('inbox.add', { t: it, kind: 'todo', from: '' }); }
     if (f.dataset.actForm === 'cpass') return post('api/car/passenger', { name: fv('cpname', CAR && CAR.passenger ? CAR.passenger.name : ''), mac: fv('cpmac', CAR && CAR.passenger ? CAR.passenger.mac : '') }).then(function(j){ ui.f.cpname = undefined; ui.f.cpmac = undefined; if (j && j.msg) toast(j.msg); refreshCar(); }, oops);
     if (f.dataset.actForm === 'scsave'){ var sn = String(fv('scname', '')).trim(); if (!sn) return toast('Give the scene a name.'); return post('api/lights/scene-save', { name: sn }).then(function(){ ui.f.scname = ''; loadLights(); }, oops); }
+    if (f.dataset.actForm === 'wteach'){ var ww = f.dataset.w, wm = String(fv('wm_' + ww, '')).trim(); if (!wm) return toast('Type what “' + ww + '” means.'); return teachWord(ww, wm, 'auto').then(function(){ ui.f['wm_' + ww] = ''; }); }
+    if (f.dataset.actForm === 'wadd'){ var wr = fv('wrole', 'auto'); return teachWord(fv('wheard', ''), wr === 'call' ? '' : fv('wmeans', ''), wr).then(function(j){ if (j){ ui.f.wheard = ''; ui.f.wmeans = ''; render(); } }); }
     if (f.dataset.actForm === 'mac') return post('api/away/settings', { mac: fv('mac', ''), phone: 'your phone' }).then(function(){ ui.f.mac = ''; loadDevices(); }, oops);
     if (f.dataset.form === 'todo'){
       var tt = String(fv('t', '')).trim(); if (!tt) return;
-      var list = fv('list', 'today');
+      var list = fv('list', 'today'), pr = fv('prio', 'med');
       ui.sheet = null; ui.f = {};
-      op('todo.add', { list: list, t: tt }).then(function(j){ var l = j && j.state.lists[list]; if (l && l.length){ ui.added = l[l.length - 1].id; render(); } });
+      op('todo.add', { list: list, t: tt, p: pr }).then(function(j){ var l = j && j.state.lists[list]; if (l && l.length){ ui.added = l[l.length - 1].id; render(); } });
     }
   });
   document.addEventListener('keydown', function(e){

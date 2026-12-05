@@ -11,6 +11,15 @@
   const LISTS = ['today', 'shop'];
   const LIST_NAMES = { today: 'To-do', shop: 'Shopping' };
   // every list this person has: the three built-in ones, then their own
+  // ---------- priorities: low, medium (nothing saved), high; on to-dos and on inbox items ----------
+  const PRIOS = ['high', 'med', 'low'], PRIO_NAMES = { high: 'High', med: 'Medium', low: 'Low' };
+  const prio = x => x && x.p === 'high' ? 'high' : x && x.p === 'low' ? 'low' : 'med';
+  const prioRank = x => PRIOS.indexOf(prio(x));
+  // "high", "Medium", "low", and the words people use for them; null when it is none of those
+  const prioOf = v => { const t = String(v == null ? '' : v).toLowerCase().trim();
+    return /^(high|urgent|important|top|highest|3)$/.test(t) ? 'high' : /^(med|medium|normal|middle|regular|none|2)$/.test(t) ? 'med' : /^(low|lowest|minor|1)$/.test(t) ? 'low' : null; };
+  // High first, then medium, then low; inside each the order they were added in stays
+  const byPrio = l => (l || []).map((x, i) => [x, i]).sort((a, b) => prioRank(a[0]) - prioRank(b[0]) || a[1] - b[1]).map(a => a[0]);
   const listKeys = s => LISTS.concat((s.myLists || []).map(l => l.id));
   const listName = (s, k) => LIST_NAMES[k] || ((s.myLists || []).find(l => l.id === k) || {}).name || '';
   const KEEP_DAYS = 730;   // how long past shifts and plans stay
@@ -32,6 +41,9 @@
       // minutes on snowy or icy mornings, the two spoken heads-ups, weather warnings and Ontario's public holidays
       wakeWork: 'off', ready: 45, wakeLight: 'on', snowExtra: 10, sayLeave: 'off', sayMorning: 'off', alerts: 'on', holidays: 'on' },
     cals: [],       // more calendar links: { id, name, url, color }
+    // Jar learning how you talk (mywords.js): words: [{ id, heard, means, role, from: 'you' | 'jar' | 'training', at }],
+    // unknown: words it heard and didn't know [{ w, said, n, at }], skip: words you said to ignore, trained: the last voice training
+    voice: { words: [], unknown: [], skip: [], trained: null },
     plan: {},       // the work alarm's one-morning answers: { skip: the shift day you cancelled its alarm for, earlier: { date, min, yes } }
     day: ''         // the last day the lists were tidied for
   });
@@ -290,7 +302,7 @@
 
   // ---------- inbox: things that need the person, mostly sent by their assistant (Muse, Claude...) ----------
   // { id, t, note, kind, from, who, url, due?: date, time?, amt?: bill amount, key?: the sender's own id for it,
-  //   hi?: urgent, at: added (ms), upd: last changed (ms), snooze?: hidden until (ms), done?: when it was finished (ms) }
+  //   p?: 'high' | 'low' (medium when left out), at: added (ms), upd: last changed (ms), snooze?: hidden until (ms), done?: when it was finished (ms) }
   // Home it does no thinking here: the assistant decides what is worth sending, the person ticks it off or snoozes it.
   const KINDS = ['reply', 'todo', 'remind', 'bill', 'info'];
   const KIND_NAMES = { reply: 'Reply', todo: 'To do', remind: 'Reminder', bill: 'Bill', info: 'FYI' };
@@ -303,10 +315,10 @@
     if (due === addDays(today, 1)) return 'tomorrow';
     return due <= addDays(today, 6) ? DAYS_LONG[dow(due)] : fmtDate(due).replace(/^\S+ /, '');
   }
-  // Open items first (urgent, then by due day, then newest), then snoozed (soonest back first), then finished.
+  // Open items first (high priority, then medium, then low; in each by due day, then newest), then snoozed (soonest back first), then finished.
   function inboxView(s, now, today) {
     // a due day counts when it is within the week (or late); further off it waits its turn with the rest
-    const soon = addDays(today, 7), all = s.inbox || [], rank = x => (x.hi ? '0' : '1') + (x.due && x.due <= soon ? x.due + (x.time || '99:99') : '9999');
+    const soon = addDays(today, 7), all = s.inbox || [], rank = x => prioRank(x) + (x.due && x.due <= soon ? x.due + (x.time || '99:99') : '9999');
     const open = all.filter(x => !x.done && !(x.snooze > now)).sort((a, b) => rank(a).localeCompare(rank(b)) || b.at - a.at);
     const snoozed = all.filter(x => !x.done && x.snooze > now).sort((a, b) => a.snooze - b.snooze);
     const done = all.filter(x => x.done).sort((a, b) => b.done - a.done);
@@ -334,11 +346,14 @@
   // ---------- bills: what Budget it found (sent along by the server, never saved here) plus bills sent to the inbox ----------
   // budget: [{ name, amount, due, paid, sub, every, varies }] as Budget it's list_bills gives them.
   // Each row: { n, a, due, days, paid, sub, every, varies, src: 'budget' | 'inbox', id? }, soonest first, up to `ahead` days out.
+  // How often a Budget it bill comes: month (the default), year, week or 2weeks (biweekly), and how many times a year
+  const okEvery = e => ['month', 'year', 'week', '2weeks'].includes(e) ? e : 'month';
+  const perYear = b => ({ year: 1, '2weeks': 26, week: 52 })[b && b.every] || 12;
   function billList(s, budget, today, ahead = 35) {
     const out = [], num = v => typeof v === 'number' && isFinite(v), last = addDays(today, ahead), daysTo = d => Math.round((utc(d) - utc(today)) / 864e5);
     for (const b of Array.isArray(budget) ? budget : []) {
       if (!b || !okDate(b.due) || !num(b.amount) || !text(b.name)) continue;
-      out.push({ n: text(b.name, 40), a: b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: b.every === 'year' ? 'year' : 'month', varies: !!b.varies, src: 'budget' });
+      out.push({ n: text(b.name, 40), a: b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: okEvery(b.every), varies: !!b.varies, src: 'budget' });
     }
     const near = (a, b) => Math.abs(utc(a.due) - utc(b.due)) <= 3 * 864e5;
     const first = n => (n.toLowerCase().match(/[a-z0-9]{3,}/) || [''])[0];
@@ -354,20 +369,20 @@
   // older ones only sentences like: "Rent": $1,200.00 a month, due 2026-12-01 (subscription)
   function parseBills(textIn, data) {
     if (data && Array.isArray(data.bills)) return data.bills.filter(b => b && typeof b === 'object').slice(0, 60)
-      .map(b => ({ name: text(b.name, 40), amount: +b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: b.every === 'year' ? 'year' : 'month', varies: !!b.varies }))
+      .map(b => ({ name: text(b.name, 40), amount: +b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: okEvery(b.every), varies: !!b.varies }))
       .filter(b => b.name && isFinite(b.amount) && okDate(b.due));
     const out = [];
     for (const l of String(textIn || '').split('\n')) {
-      const m = /^"((?:[^"\\]|\\.)*)": (about )?-?[^\d\s-]*([\d,]+(?:\.\d+)?) (a month|a year), (paid this month, next|due) (\d{4}-\d\d-\d\d)( \(subscription\))?$/.exec(l.trim());
+      const m = /^"((?:[^"\\]|\\.)*)": (about )?-?[^\d\s-]*([\d,]+(?:\.\d+)?) (a month|a year|a week|every 2 weeks), (paid this month, next|just paid, next|late, was due|due) (\d{4}-\d\d-\d\d)( \(subscription\))?$/.exec(l.trim());
       if (!m || !okDate(m[6])) continue;
       let name = m[1]; try { name = JSON.parse('"' + m[1] + '"'); } catch {}
-      out.push({ name: text(name, 40), amount: +m[3].replace(/,/g, ''), due: m[6], paid: m[5] !== 'due', sub: !!m[7], every: m[4] === 'a year' ? 'year' : 'month', varies: !!m[2] });
+      out.push({ name: text(name, 40), amount: +m[3].replace(/,/g, ''), due: m[6], paid: /paid/.test(m[5]), sub: !!m[7], every: { 'a year': 'year', 'a week': 'week', 'every 2 weeks': '2weeks' }[m[4]] || 'month', varies: !!m[2] });
     }
     return out.slice(0, 60);
   }
-  // Subscriptions in Budget it's list, a month: yearly ones spread over twelve.
+  // Subscriptions in Budget it's list, a month: yearly, weekly and every-2-weeks ones spread over the year.
   const subsMonthly = budget => (Array.isArray(budget) ? budget : []).filter(b => b && b.sub && typeof b.amount === 'number')
-    .reduce((t, b) => t + (b.every === 'year' ? b.amount / 12 : b.amount), 0);
+    .reduce((t, b) => t + b.amount * perYear(b) / 12, 0);
   // The one line Home shows: "Rent $1,200 due Friday" for the next unpaid bill this week, or null.
   function billNext(rows, within = 6) {
     const b = (rows || []).find(r => !r.paid && r.days <= within);
@@ -422,6 +437,8 @@
   class Bad extends Error { constructor(m) { super(m); this.status = 400; } }
   const bad = m => { throw new Bad(m); };
   const text = (v, max = 80) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  const NEXT_PRIO = { med: 'high', high: 'low', low: 'med' };
+  const setPrio = (x, v) => { const p = prioOf(v) || bad('Priority is low, medium or high.'); if (p === 'med') delete x.p; else x.p = p; return p; };
   const listOf = (s, k) => { if (k === 'later') k = 'today'; return listKeys(s).includes(k) ? s.lists[k] : bad('No such list.'); };
   const need = (ok, m) => ok || bad(m);
   const shiftArgs = a => {
@@ -463,6 +480,7 @@
       const x = { id: this.rid('t'), t, d: false };
       if (a.due) { need(okTime(a.due), 'Pick a time.'); x.due = a.due; }
       if (a.rep) { need(['daily', 'weekly'].includes(a.rep), 'Repeat daily or weekly.'); x.rep = a.rep; }
+      if (a.p != null && a.p !== '') setPrio(x, a.p);
       l.push(x); return 'Added';
     },
     'todo.toggle'(s, a) {
@@ -474,7 +492,13 @@
       const x = listOf(s, a.list).find(y => y.id === a.id) || bad('That one is gone.');
       const t = text(a.t); need(t, 'Type something first.'); x.t = t;
       if (a.rep != null) { need(['', 'daily', 'weekly'].includes(a.rep), 'Repeat daily or weekly.'); if (a.rep) x.rep = a.rep; else delete x.rep; }
+      if (a.p != null && a.p !== '') setPrio(x, a.p);
       return 'Saved';
+    },
+    // Set a to-do's priority (p: low, medium or high). Without p a tap steps it on: medium, high, low, medium.
+    'todo.prio'(s, a) {
+      const x = listOf(s, a.list || 'today').find(y => y.id === a.id) || bad('That one is gone.');
+      return PRIO_NAMES[setPrio(x, a.p == null || a.p === '' ? NEXT_PRIO[prio(x)] : a.p)] + ' priority';
     },
     'todo.del'(s, a) { const l = listOf(s, a.list), i = l.findIndex(y => y.id === a.id); need(i >= 0, 'That one is gone.'); l.splice(i, 1); return 'Removed'; },
     'todo.clear'(s, a) { const k = a.list === 'later' ? 'today' : a.list, l = listOf(s, k), n = l.filter(x => x.d && !x.rep).length; s.lists[k] = l.filter(x => !x.d || x.rep); return n ? 'Cleared ' + n : 'Nothing to clear'; },
@@ -511,8 +535,10 @@
         from: a.from == null ? undefined : text(a.from, 30), who: a.who == null ? undefined : text(a.who, 40), url: a.url == null ? undefined : url };
       for (const k of Object.keys(f)) if (f[k] !== undefined) x[k] = f[k];
       x.upd = now;
-      for (const [k, v, given] of [['due', a.due, a.due != null], ['time', a.time, a.time != null], ['amt', amt, a.amt != null], ['key', key, !!key], ['hi', a.hi ? true : null, a.hi != null]])
+      for (const [k, v, given] of [['due', a.due, a.due != null], ['time', a.time, a.time != null], ['amt', amt, a.amt != null], ['key', key, !!key]])
         if (!given && old) continue; else if (v == null || v === '') delete x[k]; else x[k] = v;
+      // priority: p is low, medium or high; the older "urgent" switch (hi) still means high
+      if (a.p != null && a.p !== '') setPrio(x, a.p); else if (a.hi != null) setPrio(x, a.hi ? 'high' : 'med');
       if (old) { if (a.reopen) { delete x.done; delete x.snooze; } return 'Updated in your inbox'; }
       if (s.inbox.length >= INBOX_MAX) {   // make room by dropping the oldest finished one
         const i = s.inbox.reduce((b, y, j) => y.done && (b < 0 || y.done < s.inbox[b].done) ? j : b, -1);
@@ -530,6 +556,11 @@
       if (!a.until) { delete x.snooze; return 'Back in your inbox'; }
       x.snooze = snoozeUntil(a.until, now); delete x.done; return 'Back ' + whenBack(x.snooze, now);
     },
+    // Set an inbox item's priority (p: low, medium or high). Without p a tap steps it on: medium, high, low, medium.
+    'inbox.prio'(s, a) {
+      const x = (s.inbox || []).find(y => y.id === a.id) || bad('That one is gone.');
+      return PRIO_NAMES[setPrio(x, a.p == null || a.p === '' ? NEXT_PRIO[prio(x)] : a.p)] + ' priority';
+    },
     'inbox.del'(s, a) { const i = (s.inbox || []).findIndex(y => y.id === a.id); need(i >= 0, 'That one is gone.'); s.inbox.splice(i, 1); return 'Removed'; },
     'inbox.clear'(s) { const n = (s.inbox || []).filter(x => x.done).length; s.inbox = (s.inbox || []).filter(x => !x.done); return n ? 'Cleared ' + n : 'Nothing to clear'; },
     // Turn an inbox item into a to-do on one of the lists (today when left out); the item counts as done.
@@ -537,6 +568,7 @@
       const x = (s.inbox || []).find(y => y.id === a.id) || bad('That one is gone.'), l = listOf(s, a.list || 'today');
       need(l.length < 200, 'That list is full. Clear some finished ones first.');
       const td = { id: this.rid('t'), t: text(x.t, 80), d: false }; if (x.time && (!x.due || x.due === this.today)) td.due = x.time;
+      if (x.p) td.p = x.p;   // it keeps its priority
       l.push(td); x.done = this.now || Date.now(); delete x.snooze; return 'Moved to ' + listName(s, a.list || 'today');
     },
     'todo.move'(s, a) {
@@ -652,9 +684,55 @@
       return 'Saved';
     },
     'cal.del'(s, a) { const i = (s.cals || []).findIndex(x => x.id === a.id); need(i >= 0, 'That calendar is gone.'); s.cals.splice(i, 1); return 'Calendar removed'; },
+    // ---------- Jar learning your words ----------
+    // heard: what the recogniser writes; means: what to read instead ('' for the wake word); role: call, where, action or other
+    'words.teach'(s, a) {
+      const heard = word(a.heard), role = VOICE_ROLES.includes(a.role) ? a.role : 'other', means = role === 'call' ? '' : word(a.means, 40);
+      need(heard && heard.split(' ').length <= 3, 'Type the word Jar hears, up to three words.');
+      need(role === 'call' || means, 'Say what it means.');
+      need(heard !== means, 'That word already means itself.');
+      const v = s.voice, old = v.words.find(x => x.heard === heard);
+      if (old && old.from === 'you' && a.from === 'training') return 'Kept your own meaning for “' + heard + '”';
+      need(old || v.words.length < 300, 'That is a lot of words. Remove some first.');
+      const x = old || { id: this.rid('w') };
+      Object.assign(x, { heard, means, role, from: ['jar', 'training'].includes(a.from) ? a.from : 'you', at: this.now || Date.now() });
+      if (!old) v.words.push(x);
+      v.unknown = v.unknown.filter(u => u.w !== heard && !heard.split(' ').includes(u.w));
+      v.skip = v.skip.filter(w => w !== heard);
+      doneAsk(s, heard, this.now);
+      return role === 'call' ? '“' + heard + '” wakes Jar now' : '“' + heard + '” means ' + means + ' now';
+    },
+    'words.forget'(s, a) { const v = s.voice, i = v.words.findIndex(x => x.id === a.id || (a.heard && x.heard === word(a.heard))); need(i >= 0, 'That word is gone.'); const w = v.words.splice(i, 1)[0]; return 'Forgot “' + w.heard + '”'; },
+    // a word not worth learning (a name on the TV, a cough): never asked about again
+    'words.skip'(s, a) {
+      const w = word(a.w); need(w, 'Which word?');
+      const v = s.voice; v.unknown = v.unknown.filter(u => u.w !== w);
+      if (!v.skip.includes(w)) { v.skip.push(w); if (v.skip.length > 300) v.skip.shift(); }
+      doneAsk(s, w, this.now);
+      return 'Okay, Jar will ignore “' + w + '”';
+    },
+    'words.unskip'(s, a) { const w = word(a.w); s.voice.skip = s.voice.skip.filter(x => x !== w); return 'Jar will ask about “' + w + '” again'; },
+    // the server notes a word Jar heard and didn't know; said is the sentence it came in
+    'words.heard'(s, a) {
+      const w = word(a.w), v = s.voice; need(w && !w.includes(' '), 'One word.');
+      if (v.skip.includes(w) || v.words.some(x => x.heard === w)) return '';
+      const now = this.now || Date.now(), old = v.unknown.find(u => u.w === w);
+      if (old) { old.n++; old.at = now; old.said = text(a.said, 120) || old.said; return 'seen'; }
+      v.unknown.unshift({ w, said: text(a.said, 120), n: 1, at: now });
+      v.unknown = v.unknown.slice(0, 40);
+      return 'new';
+    },
+    'words.trained'(s, a) {
+      s.voice.trained = { at: this.now || Date.now(), said: Math.max(0, Math.min(50, +a.said || 0)), right: Math.max(0, Math.min(50, +a.right || 0)), learned: Math.max(0, Math.min(200, +a.learned || 0)) };
+      return 'Saved';
+    },
     // Company mode hides the money cards until tomorrow morning.
     'company.set'(s, a) { s.settings.company = a.on ? this.today : ''; return a.on ? 'Money and pay hidden until tomorrow' : 'Money and pay are showing again'; }
   };
+  const VOICE_ROLES = ['call', 'where', 'action', 'other'];
+  const word = (v, max) => String(v == null ? '' : v).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 30).trim();
+  // the Inbox question about a word ("What does “lite” mean?") is done once the word is taught or skipped
+  function doneAsk(s, w, now) { for (const x of s.inbox || []) if (x.key === 'jar-word:' + w && !x.done) x.done = now || Date.now(); }
   function apply(s, op, args, ctx) {
     const fn = Object.prototype.hasOwnProperty.call(OPS, op) ? OPS[op] : bad('Unknown change: ' + op);
     return fn.call(ctx, s, args && typeof args === 'object' ? args : {});
@@ -668,20 +746,30 @@
     // Today and Later became one to-do list (v2.7.0): Later's items go to the end of it, nothing is lost
     if (s.lists && Array.isArray(s.lists.later)) { s.lists.today = (Array.isArray(s.lists.today) ? s.lists.today : []).concat(s.lists.later); delete s.lists.later; }
     for (const k of listKeys(s)) if (!Array.isArray(s.lists[k])) s.lists[k] = [];
+    for (const k of listKeys(s)) for (const x of s.lists[k]) if (x && x.p !== 'high' && x.p !== 'low') delete x.p;
     delete s.picks; delete s.settings.newsUrl;   // the News page is gone (v1.6.0); the Inbox took its place
     s.inbox = (Array.isArray(s.inbox) ? s.inbox : []).filter(x => x && typeof x.id === 'string' && typeof x.t === 'string' && x.t && typeof x.at === 'number')
-      .map(x => { if (!KINDS.includes(x.kind)) x.kind = 'todo'; if (x.url && !/^https:\/\/[^\s]+$/.test(x.url)) x.url = ''; if (x.due && !okDate(x.due)) delete x.due; return x; }).slice(0, INBOX_MAX);
+      .map(x => { if (!KINDS.includes(x.kind)) x.kind = 'todo'; if (x.url && !/^https:\/\/[^\s]+$/.test(x.url)) x.url = ''; if (x.due && !okDate(x.due)) delete x.due;
+        if (x.hi) { if (!x.p) x.p = 'high'; } delete x.hi;   // "urgent" became High priority (v2.10.0)
+        if (x.p !== 'high' && x.p !== 'low') delete x.p; return x; }).slice(0, INBOX_MAX);
     for (const k of Object.keys(b.settings)) if (s.settings[k] === undefined) s.settings[k] = b.settings[k];
     s.cals = (Array.isArray(s.cals) ? s.cals : []).filter(c => c && typeof c.id === 'string' && typeof c.url === 'string' && /^https?:\/\/[^\s]+$/.test(c.url) && typeof c.name === 'string' && c.name).slice(0, 6);
     if (!s.plan || typeof s.plan !== 'object' || Array.isArray(s.plan)) s.plan = {};
+    const v = s.voice && typeof s.voice === 'object' && !Array.isArray(s.voice) ? s.voice : {};
+    s.voice = {
+      words: (Array.isArray(v.words) ? v.words : []).filter(x => x && typeof x.id === 'string' && typeof x.heard === 'string' && x.heard && typeof x.means === 'string' && VOICE_ROLES.includes(x.role)).slice(0, 300),
+      unknown: (Array.isArray(v.unknown) ? v.unknown : []).filter(x => x && typeof x.w === 'string' && x.w).slice(0, 40),
+      skip: (Array.isArray(v.skip) ? v.skip : []).filter(x => typeof x === 'string' && x).slice(-300),
+      trained: v.trained && typeof v.trained === 'object' ? v.trained : null
+    };
     return s;
   }
   // Made-up data to try things out (and for the preview page).
   function sample(today) {
     const s = blank(), mon = weekStart(today), id = (p, i) => p + 'sample' + i;
-    s.lists.today = [{ id: id('t', 1), t: 'Laundry', d: false }, { id: id('t', 2), t: 'Email the landlord', d: false, due: '12:00' },
+    s.lists.today = [{ id: id('t', 1), t: 'Laundry', d: false }, { id: id('t', 2), t: 'Email the landlord', d: false, due: '12:00', p: 'high' },
       { id: id('t', 3), t: 'Pack lunch for work', d: false, rep: 'daily' }, { id: id('t', 4), t: 'Take out recycling', d: true, on: today }];
-    s.lists.today.push({ id: id('t', 5), t: 'Book oil change', d: false }, { id: id('t', 6), t: 'Return the hoodie', d: false });
+    s.lists.today.push({ id: id('t', 5), t: 'Book oil change', d: false }, { id: id('t', 6), t: 'Return the hoodie', d: false, p: 'low' });
     s.lists.shop = [{ id: id('t', 7), t: 'Rice', d: false }, { id: id('t', 8), t: 'Eggs', d: false }, { id: id('t', 9), t: 'Coffee', d: false }];
     [[0, '09:00', '17:00'], [1, '14:00', '22:00'], [3, '14:00', '22:00'], [4, '14:00', '22:00']].forEach(([d, a, b], i) =>
       s.shifts.push({ id: id('s', i), date: addDays(mon, d), start: a, end: b, place: 'Work' }));
@@ -690,7 +778,7 @@
       { id: id('e', 3), date: addDays(today, 2), time: '19:00', t: 'Dinner with Maya' }, { id: id('e', 4), date: addDays(today, 4), t: 'Rent due' }];
     const ago = m => Date.now() - m * 60e3;
     s.inbox = [
-      { id: id('i', 1), t: 'Reply to Maya about Saturday dinner', note: 'She asked if 7 PM at Tony’s works and whether to book for four.', kind: 'reply', from: 'Muse', who: 'Maya', due: today, at: ago(40), upd: ago(40), hi: true },
+      { id: id('i', 1), t: 'Reply to Maya about Saturday dinner', note: 'She asked if 7 PM at Tony’s works and whether to book for four.', kind: 'reply', from: 'Muse', who: 'Maya', due: today, at: ago(40), upd: ago(40), p: 'high' },
       { id: id('i', 2), t: 'Hydro bill', note: 'Elexicon e-bill came in. Auto-pay is off, so pay it by the due day.', kind: 'bill', from: 'Muse', amt: 84.12, due: addDays(today, 5), at: ago(90), upd: ago(90) },
       { id: id('i', 3), t: 'Book a dentist cleaning', note: 'Last one was in May. They have openings next Tuesday and Thursday mornings.', kind: 'todo', from: 'Muse', at: ago(180), upd: ago(180) },
       { id: id('i', 4), t: 'Answer the landlord’s email about the furnace check', kind: 'reply', from: 'Muse', who: 'Landlord', due: addDays(today, 1), at: ago(300), upd: ago(300) },
@@ -724,6 +812,6 @@
     return out;
   }
 
-  return { lightGroups, KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, appNeeds, APP_NAMES, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
+  return { PRIOS, PRIO_NAMES, prio, prioRank, prioOf, byPrio, lightGroups, KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, appNeeds, APP_NAMES, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
     shiftMins, shiftsOn, week, months, nextShift, KEEP_DAYS, normalize, roadRisk, wakePlan, holiday, holidays, CAL_COLORS, SNOWY, ICY, dayView, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
 });

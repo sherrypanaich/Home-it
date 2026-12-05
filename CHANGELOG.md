@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.11.0 · not released yet
+## v2.11.0 · December 5, 2026
 
 **A simpler phone.** The phone is now a small remote for leaving, being out and coming home. The bedroom screen keeps everything else. Each phone picks its own layout.
 
@@ -11,6 +11,52 @@
 
 ### Changed
 - On the phone, Money, the week, hours and pay, adding an event, the weather page, the kitchen timer, the other lists, light colours and scenes, the TV remote, music and the other settings no longer show. They are still on the bedroom screen, and your assistant can still use them. Nothing was removed from Home it.
+
+## v2.10.0 · December 4, 2026
+
+**Priorities, and the odometer for Drive it.** Every to-do and everything under "Needs you" can be Low, Medium or High, with High shown first everywhere. Drive it, the new delivery-driving app, reads the car's odometer through Home it, so the logbook fills itself in and Home it keeps the Hyundai sign-in to itself.
+
+### New
+- **Low, Medium and High on to-dos.** A new to-do is Medium. On the Lists page each to-do has a small priority button: tap it to step through Medium, High and Low. The "New to-do" and "Edit to-do" sheets have a Low / Medium / High row too. High and Low show a small tag on the row; Medium shows nothing, so the list stays quiet.
+- **The same on "Needs you".** Tap the pencil on an Inbox item and pick Low, Medium or High. What was "urgent" before is now High. Things waiting in Split it and Budget it count as Medium. An item you turn into a to-do keeps its priority.
+- **Sorted by priority.** The To-do list, Shopping, your own lists and "Needs you" show High first, then Medium, then Low. Inside each, the order stays as it was (to-dos in the order you added them; Inbox items by due day, then newest).
+- **By voice.** "Jar, add call the bank, high priority", "Jar, add milk to the shopping list, low priority", "Jar, remind me to call mom, it's urgent". To change one that is there: "Jar, make laundry low priority" or "Jar, mark call the bank as urgent". "Jar, what's in my inbox" reads High first.
+- **For your assistant.** `add_todo` and `change_todo` take `priority`; `add_update` takes `priority` (the older `urgent` still works); the new `prioritize_update` sets it on an Inbox item. `list_todos`, `get_today` and `list_updates` are sorted by priority and say which items are High or Low. When an assistant sends an Inbox item again, the priority you set stays unless it sends a new one.
+- **The odometer for Drive it.** Drive it, the new app for delivery driving, asks Home it for the car's odometer, fuel and range at the start and end of every shift. Home it reads them from Hyundai as the car last reported them: it never wakes, starts or locks the car to do it, and asks Hyundai at most every two minutes.
+- Assistants can read the odometer too (`car_report`).
+- `./apps link YOURNAME` links Drive it as well when it's on the same computer, and Your apps opens it.
+
+### Fixed
+- **The Inbox item sheet on a phone** ran past the right edge of the screen. Its buttons now stack.
+- "Add a to-do call the bank" by voice no longer keeps the words "a to do" in the to-do.
+
+### Security
+- Drive it never sees your Bluelink email, password or PIN. It gets the reading through its own Home it key, which you can take back any time with `node server.js mcp-revoke YOURNAME`.
+
+## v2.9.0 · December 4, 2026
+
+**Jar learns your words, and Start car follows the weather.** When Jar hears a word it doesn't know, it asks what it means and remembers the answer, and a short voice training teaches it the words it gets wrong with your accent. Start car now picks the cabin temperature from the weather now, how cold (or hot) the car got overnight or in the sun, and says why. Everything stays on the laptop, with no AI behind it.
+
+### New
+- **Jar asks about words it doesn't know.** "Jar, turn the lite off": "I don't know the word lite. Did you mean light? Say yes, or say the word you meant." Say yes, say another word ("lamp"), or say skip, and Jar remembers it and turns the light off. A word it can't place is put on a list and asked about once in your Inbox too, so you can answer later.
+- **My words** (Settings, Voice). Every word Jar has learned, by kind: **Call** (another way you say the wake word), **Where** (a light, a room or a device), **Action** (on, off, dim and the like) and **Other**. Teach a word yourself, answer the words Jar didn't know with one tap ("It means light"), ignore ones that don't matter, and forget any of them. By voice: "Jar, lite means lights", "Jar, when I say tubelight I mean lights", "Jar, forget the word lite".
+- **Learn my voice.** Settings, Voice, Start voice training, or "Jar, learn my voice". Read twelve everyday sentences out loud the way you normally talk. Jar compares what whisper wrote with what each sentence says, and every word it got wrong becomes one of your words ("vether" means weather, "jor" wakes Jar). A word Jar already knows, like "of" heard for "off", is only swapped next to the word it came with ("lights of"), so other sentences still read right. "Stop training" ends it early. Nothing is recorded: only the words whisper wrote are kept, and, when the voice print model is installed, a fresh voice print for Only my voice (which stays on or off as you had it).
+
+### Improved
+- **A warmer cabin on cold mornings.** Start car used to aim for 21 to 23°. It now goes from 21° on a mild day up to 27° in bitter cold: 23° just above freezing, 24° just below, 25° below -5, 26° below -10. The run time follows the same steps (5 to 8 minutes in the cold).
+- **The night counts.** Home it works out how cold your car got overnight. A car outside sinks to the night's low and warms back up with the air over about six hours, so a -9° night on a 3° morning is treated like a -9° morning. By the afternoon the night no longer counts.
+- **Summer too.** A car parked in full sun gets about 15° hotter inside than the air (8° with some cloud), so a sunny 22° afternoon now gets air conditioning instead of fan only. Cooling goes from 21° (car around 25 to 30°) down to the coldest setting when the car is baking above 45°, running 4 to 8 minutes. The sun only counts in the day and when it is at least 15° out.
+- **It says why.** Change this start now begins with the reason, for example, "Freezing (feels -6°, car about -7° after -8° overnight, so 25°)".
+- **You still decide.** "Warmth" in the car settings (Cooler, Normal, Warmer) moves every start by 2°, and Change this start sets any temperature for one start. Home it still never starts the car by itself.
+- **A sentence with a word Jar doesn't know is answered**, instead of Jar waiting for you to say it again.
+- "Jar, only listen to me" sets up Only my voice. "Jar, learn my voice" now starts voice training.
+
+## v2.8.1 · December 4, 2026
+
+**Bills every 2 weeks add up right.** Budget it can now have bills that come every 2 weeks (biweekly) or every week.
+
+### Fixed
+- Budget it's bills every 2 weeks or every week keep how often they come, so subscriptions a month count them 26 or 52 times a year instead of 12.
 
 ## v2.8.0 · December 4, 2026
 
