@@ -5,7 +5,8 @@
 #   ./apps stop | restart     the same, the other way
 #   ./apps status             which are running, and where to open them
 #   ./apps link YOURNAME      link them for you: Home it shows your Split it and Budget it money and opens them
-#                             already signed in, and Budget it can send charges to Split it. Run it again any time.
+#                             already signed in, and Budget it can send charges to Split it. If Drive it is on this
+#                             computer too, it gets the car's odometer through Home it. Run it again any time.
 #   ./apps update             get the newest version of each and restart it
 #   ./apps logs split-it      the app's latest messages (Ctrl+C to stop watching)
 #   ./apps install            first time only: build and start all three in Docker from compose.yaml
@@ -20,11 +21,11 @@ ALL="split-it budget-it home-it"
 COMPOSE="$HERE/compose.yaml"
 
 say() { printf '%s\n' "$@"; }
-nice() { case "$1" in split-it) echo "Split it";; budget-it) echo "Budget it";; home-it) echo "Home it";; esac; }
+nice() { case "$1" in split-it) echo "Split it";; budget-it) echo "Budget it";; home-it) echo "Home it";; drive-it) echo "Drive it";; esac; }
 var() { echo "$1" | tr 'a-z-' 'A-Z_'; }                      # split-it -> SPLIT_IT
 conf() { eval "printf '%s' \"\${$1:-}\""; }                  # the value of a setting from apps.conf, or nothing
 port() { local p; p="$(conf "$(var "$1")_PORT")"; [ -n "$p" ] && { echo "$p"; return; }
-  case "$1" in split-it) echo 8080;; budget-it) echo 8090;; home-it) echo 8100;; esac; }
+  case "$1" in split-it) echo 8080;; budget-it) echo 8090;; home-it) echo 8100;; drive-it) echo 8110;; esac; }
 # Where people open it (shown by status, and what Home it is linked to): apps.conf's SPLIT_IT_URL..., or this computer
 url() { local u; u="$(conf "$(var "$1")_URL")"; [ -n "$u" ] && { echo "${u%/}"; return; }; echo "http://localhost:$(port "$1")"; }
 known() { case " $ALL " in *" $1 "*) return 0;; esac; say "No app called $1. The apps are: $ALL"; exit 1; }
@@ -53,7 +54,7 @@ where() {
   [ "$1" = home-it ] && [ -f "$HERE/../server.js" ] && { echo "folder:$(cd "$HERE/.." && pwd)"; return; }
   echo none
 }
-repo() { case "$1" in budget-it) echo Budget-it;; home-it) echo Home-it;; *) echo "$1";; esac; }
+repo() { case "$1" in budget-it) echo Budget-it;; home-it) echo Home-it;; drive-it) echo Drive-it;; *) echo "$1";; esac; }
 # The folder a service or folder install runs from (for its commands and for updates)
 dir() {
   local w d; w="$(where "$1")"
@@ -145,6 +146,13 @@ case "$cmd" in
     RUN_ENV="APP_URL=$sl APP_KEY=$ks" run home-it link-split "$who" </dev/null
     RUN_ENV="APP_URL=$bl APP_KEY=$kb" run home-it link-budget "$who" </dev/null
     printf '%s\n' "$ks" | run budget-it link-split "$who" | sed 's/^.*): //'
+    # Drive it, when it's on this computer too: it reads the car's odometer through Home it (never the Hyundai sign-in itself)
+    if [ "$(where drive-it)" != none ] && up drive-it; then
+      kh="$(run home-it mcp-key "$who" </dev/null | grep -o '[A-Za-z0-9_-]\{30,\}' | head -n1)"
+      hl="$(conf HOME_IT_LOCAL)"; hl="${hl:-http://localhost:$(port home-it)}"
+      if [ -n "$kh" ]; then RUN_ENV="APP_URL=$hl APP_KEY=$kh" run drive-it link-home "$who" </dev/null
+      else say "Couldn’t make a Home it key for Drive it. Is “$who” a person in Home it?"; fi
+    fi
     say "" "Done. Open Home it: your Split it and Budget it cards fill in within a minute, and Your apps (the four squares) opens them signed in.";;
   install)
     have docker || { say "This needs Docker (docker.com). Without it, install each app by its README instead."; exit 1; }
@@ -154,5 +162,5 @@ case "$cmd" in
       "  docker exec -it budget-it node server.js add-user YOURNAME" \
       "  docker exec -it home-it node server.js add-user YOURNAME" \
       "  ./apps link YOURNAME";;
-  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//';;
+  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//';;
 esac

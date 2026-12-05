@@ -1,8 +1,8 @@
 # What's new in Home it
 
-## v2.10.0 · not released yet
+## v2.10.0 · December 4, 2026
 
-**Priorities.** Every to-do and everything under "Needs you" can be Low, Medium or High. High shows first and Low last, on the bedroom screen, on your phone and for your assistant.
+**Priorities, and the odometer for Drive it.** Every to-do and everything under "Needs you" can be Low, Medium or High, with High shown first everywhere. Drive it, the new delivery-driving app, reads the car's odometer through Home it, so the logbook fills itself in and Home it keeps the Hyundai sign-in to itself.
 
 ### New
 - **Low, Medium and High on to-dos.** A new to-do is Medium. On the Lists page each to-do has a small priority button: tap it to step through Medium, High and Low. The "New to-do" and "Edit to-do" sheets have a Low / Medium / High row too. High and Low show a small tag on the row; Medium shows nothing, so the list stays quiet.
@@ -10,10 +10,17 @@
 - **Sorted by priority.** The To-do list, Shopping, your own lists and "Needs you" show High first, then Medium, then Low. Inside each, the order stays as it was (to-dos in the order you added them; Inbox items by due day, then newest).
 - **By voice.** "Jar, add call the bank, high priority", "Jar, add milk to the shopping list, low priority", "Jar, remind me to call mom, it's urgent". To change one that is there: "Jar, make laundry low priority" or "Jar, mark call the bank as urgent". "Jar, what's in my inbox" reads High first.
 - **For your assistant.** `add_todo` and `change_todo` take `priority`; `add_update` takes `priority` (the older `urgent` still works); the new `prioritize_update` sets it on an Inbox item. `list_todos`, `get_today` and `list_updates` are sorted by priority and say which items are High or Low. When an assistant sends an Inbox item again, the priority you set stays unless it sends a new one.
+- **The odometer for Drive it.** Drive it, the new app for delivery driving, asks Home it for the car's odometer, fuel and range at the start and end of every shift. Home it reads them from Hyundai as the car last reported them: it never wakes, starts or locks the car to do it, and asks Hyundai at most every two minutes.
+- Assistants can read the odometer too (`car_report`).
+- `./apps link YOURNAME` links Drive it as well when it's on the same computer, and Your apps opens it.
 
 ### Fixed
 - **The Inbox item sheet on a phone** ran past the right edge of the screen. Its buttons now stack.
 - "Add a to-do call the bank" by voice no longer keeps the words "a to do" in the to-do.
+
+### Security
+- Drive it never sees your Bluelink email, password or PIN. It gets the reading through its own Home it key, which you can take back any time with `node server.js mcp-revoke YOURNAME`.
+
 
 ## v2.8.0 · December 4, 2026
 

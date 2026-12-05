@@ -648,6 +648,15 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         const c = await h.nightCheck(uid);
         return c.rows.map(r => `${r.ok === true ? 'OK' : r.ok === false ? 'CHECK' : '?'}: ${r.t}${r.sub ? ' (' + r.sub + ')' : ''}`).join('\n') || 'Nothing to check.';
       } },
+    { name: 'car_report', title: 'The car’s odometer and fuel', annotations: { readOnlyHint: true },
+      description: 'The car’s odometer in km, with its fuel level and range, as Hyundai last heard them from the car. Read-only: it never starts, locks or wakes the car. Drive it uses this for the mileage logbook. Set fresh to true for a reading no older than two minutes.',
+      inputSchema: { type: 'object', properties: { fresh: { type: 'boolean', description: 'Ask Hyundai again unless the last answer is under two minutes old.' } } },
+      async run(uid, a) {
+        const r = await h.carReading(uid, a.fresh === true);
+        if (!r) throw new Error('No car is linked in Home it yet. Link it on the Car page first.');
+        if (!r.odometer) return { text: `The car’s odometer couldn’t be read. ${r.why || ''}`.trim(), data: r };
+        return { text: `Odometer ${r.odometer.toLocaleString('en-CA')} km.` + (r.fuel != null ? ` Fuel ${r.fuel}%` + (r.range != null ? `, about ${r.range} km of range` : '') + (r.lowFuel ? ', low fuel light on' : '') + '.' : ''), data: r };
+      } },
     { name: 'who_is_home', title: 'Who is home', annotations: { readOnlyHint: true },
       description: 'Whether the person’s phone and their partner’s phone are on the home Wi-Fi right now, and what their at-home rule says about it: level "open" (the person is home: everything works), "house" (only the partner is home: private things need the PIN) or "locked" (nobody is home). rule "off" means the rule isn’t set up, so nothing is held back. For the person’s other apps and for an assistant deciding how much to say out loud; it changes nothing.',
       inputSchema: { type: 'object', properties: {} },
