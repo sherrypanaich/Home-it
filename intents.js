@@ -311,5 +311,14 @@
     return [...best.values()].sort((a, b) => b.score - a.score);
   }
 
-  return { match, RULES, compile, count: () => I.reduce((n, it) => n + it.sentences.length, 0) };
+  // Every plain word the sentences use ("turn", "alarms", "brightness"): words Home it understands
+  let known = null;
+  function words() {
+    if (known) return known;
+    known = new Set();
+    for (const t of Object.values(RULES).concat(...I.map(it => it.sentences))) for (const w of t.replace(/\{[^}]*\}|<[^>]*>/g, ' ').match(/[a-z0-9]+/g) || []) known.add(w);
+    return known;
+  }
+
+  return { match, RULES, compile, words, count: () => I.reduce((n, it) => n + it.sentences.length, 0) };
 });

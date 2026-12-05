@@ -315,8 +315,8 @@ test('only my voice: learns a voice print from five sentences, then ignores othe
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
   const base = Array.from({ length: 256 }, rnd), other = Array.from({ length: 256 }, rnd);
   const me = () => base.map(x => x + rnd() * 0.3), them = () => other.map(x => x + rnd() * 0.3);
-  let r = await heard({ text: 'Jar, learn my voice.', woke: true, via: 'vosk' }); assert.match(r.say, /needs the laptop’s microphone/);   // no print sent: no model on this laptop
-  r = await heard({ text: 'Jar, learn my voice.', woke: true, via: 'vosk', print: me() }); assert.match(r.say, /^Okay, I’ll learn your voice/); assert.equal(r.listen, true);
+  let r = await heard({ text: 'Jar, only listen to me.', woke: true, via: 'vosk' }); assert.match(r.say, /needs the laptop’s microphone/);   // no print sent: no model on this laptop
+  r = await heard({ text: 'Jar, only listen to me.', woke: true, via: 'vosk', print: me() }); assert.match(r.say, /^Okay, I’ll learn your voice/); assert.equal(r.listen, true);
   r = await heard({ text: 'What time is it?', woke: true, via: 'answer' }); assert.match(r.say, /didn’t hear enough/);
   for (const [i, t] of ['What time is it?', 'Turn on the lights.', 'What’s the weather?', 'Play some music.'].entries()) {
     r = await heard({ text: t, woke: true, via: 'answer', print: me() });

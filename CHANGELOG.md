@@ -1,5 +1,23 @@
 # What's new in Home it
 
+## v2.9.0 · December 4, 2026
+
+**Jar learns your words, and Start car follows the weather.** When Jar hears a word it doesn't know, it asks what it means and remembers the answer, and a short voice training teaches it the words it gets wrong with your accent. Start car now picks the cabin temperature from the weather now, how cold (or hot) the car got overnight or in the sun, and says why. Everything stays on the laptop, with no AI behind it.
+
+### New
+- **Jar asks about words it doesn't know.** "Jar, turn the lite off": "I don't know the word lite. Did you mean light? Say yes, or say the word you meant." Say yes, say another word ("lamp"), or say skip, and Jar remembers it and turns the light off. A word it can't place is put on a list and asked about once in your Inbox too, so you can answer later.
+- **My words** (Settings, Voice). Every word Jar has learned, by kind: **Call** (another way you say the wake word), **Where** (a light, a room or a device), **Action** (on, off, dim and the like) and **Other**. Teach a word yourself, answer the words Jar didn't know with one tap ("It means light"), ignore ones that don't matter, and forget any of them. By voice: "Jar, lite means lights", "Jar, when I say tubelight I mean lights", "Jar, forget the word lite".
+- **Learn my voice.** Settings, Voice, Start voice training, or "Jar, learn my voice". Read twelve everyday sentences out loud the way you normally talk. Jar compares what whisper wrote with what each sentence says, and every word it got wrong becomes one of your words ("vether" means weather, "jor" wakes Jar). A word Jar already knows, like "of" heard for "off", is only swapped next to the word it came with ("lights of"), so other sentences still read right. "Stop training" ends it early. Nothing is recorded: only the words whisper wrote are kept, and, when the voice print model is installed, a fresh voice print for Only my voice (which stays on or off as you had it).
+
+### Improved
+- **A warmer cabin on cold mornings.** Start car used to aim for 21 to 23°. It now goes from 21° on a mild day up to 27° in bitter cold: 23° just above freezing, 24° just below, 25° below -5, 26° below -10. The run time follows the same steps (5 to 8 minutes in the cold).
+- **The night counts.** Home it works out how cold your car got overnight. A car outside sinks to the night's low and warms back up with the air over about six hours, so a -9° night on a 3° morning is treated like a -9° morning. By the afternoon the night no longer counts.
+- **Summer too.** A car parked in full sun gets about 15° hotter inside than the air (8° with some cloud), so a sunny 22° afternoon now gets air conditioning instead of fan only. Cooling goes from 21° (car around 25 to 30°) down to the coldest setting when the car is baking above 45°, running 4 to 8 minutes. The sun only counts in the day and when it is at least 15° out.
+- **It says why.** Change this start now begins with the reason, for example, "Freezing (feels -6°, car about -7° after -8° overnight, so 25°)".
+- **You still decide.** "Warmth" in the car settings (Cooler, Normal, Warmer) moves every start by 2°, and Change this start sets any temperature for one start. Home it still never starts the car by itself.
+- **A sentence with a word Jar doesn't know is answered**, instead of Jar waiting for you to say it again.
+- "Jar, only listen to me" sets up Only my voice. "Jar, learn my voice" now starts voice training.
+
 ## v2.8.1 · December 4, 2026
 
 **Bills every 2 weeks add up right.** Budget it can now have bills that come every 2 weeks (biweekly) or every week.
