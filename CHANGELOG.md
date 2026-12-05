@@ -1,5 +1,14 @@
 # What's new in Home it
 
+## v2.11.3 · December 5, 2026
+
+**Start car fits the weather better.** Rain or fog on a mild evening no longer turns on the defrosters or a longer run.
+
+### Fixed
+- **Rain or fog alone doesn’t turn on defrost.** Drizzle, rain or fog used to switch on the front defrost at any temperature. Now they only turn on both defrosters when it is 3° or colder, when they can ice the glass.
+- **Wind counts half.** The plan went by the wind-chill “feels like” alone, so a drizzly 7° evening that felt like 4.5° got the “Cold” plan. It now goes by halfway between the real temperature and how it feels, because wind doesn’t make a parked car colder than the air. That evening now gets 3 minutes at 22° with your seat on low.
+- **Rear defrost only when frost is likely.** In the 0 to 5° band the rear defrost came on every time with the heated wheel. It now comes on only at 3° or colder.
+
 ## v2.11.1 · December 5, 2026
 
 **Feels like an app on your phone.** Screens stay put when you drag them.
