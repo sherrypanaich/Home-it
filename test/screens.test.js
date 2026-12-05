@@ -41,13 +41,14 @@ const look = display => {
 test('every screen fits: the bedroom display and the phone', { skip: why, timeout: 240000 }, async () => {
   const b = spawnSync(process.execPath, [path.join(ROOT, 'build-preview.js')], { cwd: ROOT });
   assert.strictEqual(b.status, 0, 'the preview builds: ' + b.stderr);
-  const browser = await pw.chromium.launch(), bad = [], seen = { d: new Set(), p: new Set() };
+  const browser = await pw.chromium.launch(), bad = [], seen = { d: new Set(), pa: new Set(), pb: new Set() };
   try {
-    for (const [m, viewport, file] of [['d', { width: 1280, height: 720 }, 'index.html'], ['p', { width: 390, height: 844 }, 'phone.html']]) {
+    // the phone twice: its one-screen layout (a) and its two-tab layout (b)
+    for (const [m, viewport, file] of [['d', { width: 1280, height: 720 }, 'index.html'], ['pa', { width: 390, height: 844 }, 'phone.html'], ['pb', { width: 390, height: 844 }, 'phone.html']]) {
       for (const at of [[13, 5], [2, 15]]) {   // an afternoon, and the middle of the night
         const page = await (await browser.newContext({ viewport })).newPage();
         page.on('pageerror', e => bad.push(`${m}: the page threw: ${e.message}`));
-        await page.addInitScript(([h, mi]) => { const d = new Date(); d.setHours(h, mi, 0, 0); window.HI_FAKE_NOW = d.getTime(); }, at);
+        await page.addInitScript(([h, mi, lay]) => { const d = new Date(); d.setHours(h, mi, 0, 0); window.HI_FAKE_NOW = d.getTime(); if (lay) localStorage.setItem('homeit2.playout', lay); }, [...at, m === 'pb' ? 'b' : m === 'pa' ? 'a' : '']);
         await page.goto(pathToFileURL(path.join(ROOT, 'preview', file)).href);
         await page.waitForSelector('#stage > *'); await page.waitForTimeout(400);
         await page.evaluate(() => { const p = document.getElementById('pv'); if (p) p.remove(); });   // the preview's own little bar
@@ -56,7 +57,8 @@ test('every screen fits: the bedroom display and the phone', { skip: why, timeou
         // the night screen is a clock: wake it first
         if (at[0] < 6) { await check('night clock'); await click('[data-wake]'); }
         const tabs = await page.evaluate(() => [...document.querySelectorAll('.hi-nav__item[data-go]')].map(e => e.dataset.go));
-        assert.ok(tabs.length >= 3, `${m}: the tabs are there (${tabs})`);
+        if (m === 'pa') assert.strictEqual(tabs.length, 0, 'the one-screen phone has no tabs');
+        else assert.ok(tabs.length >= 2, `${m}: the tabs are there (${tabs})`);
         const visit = async (back, depth) => {   // every page and sheet that can be opened from what is showing
           const sheets = await page.evaluate(() => [...new Set([...document.querySelectorAll('#stage [data-act="sheet"]')].map(e => e.dataset.v))]);
           for (const v of sheets) { if (seen[m].has(at[0] + 'sheet ' + v)) continue; seen[m].add(at[0] + 'sheet ' + v);
@@ -68,9 +70,11 @@ test('every screen fits: the bedroom display and the phone', { skip: why, timeou
             if (depth < 2) await visit(async () => { await back(); await click(`#stage [data-page="${p}"]`); }, depth + 1);
             await back(); }
         };
+        if (m === 'pa') { const home = async () => { if (await page.evaluate(() => !!document.querySelector('[data-back]'))) await click('[data-back]'); }; await check('home'); await visit(home, 0); await page.context().close(); continue; }
         for (const t of tabs) { const go = () => click(`.hi-nav__item[data-go="${t}"]`); await go(); await check('tab ' + t); await visit(go, 0); }
-        // Settings opens from More: a sheet on the display, a tab on the phone
-        if (m === 'd') { assert.ok(await click('[data-sheet="more"]'), 'More opens'); await check('sheet more'); } else await click('.hi-nav__item[data-go="more"]');
+        if (m === 'pb') { await page.context().close(); continue; }   // Settings stay on the bedroom screen
+        // Settings opens from More, a sheet on the display
+        assert.ok(await click('[data-sheet="more"]'), 'More opens'); await check('sheet more');
         assert.ok(await click('[data-act="set"]'), `${m}: Settings opens`);
         const sets = await page.evaluate(() => [...document.querySelectorAll('.hi-pick[data-act="set"]')].map(e => e.dataset.v));
         for (const s of sets) { await click(`.hi-pick[data-act="set"][data-v="${s}"]`); await check('settings ' + s); }
@@ -78,7 +82,8 @@ test('every screen fits: the bedroom display and the phone', { skip: why, timeou
       }
     }
   } finally { await browser.close(); }
-  for (const m of ['d', 'p']) for (const must of ['tab today', 'tab room', 'tab money', 'page week', 'page weather', 'page car', 'settings lights', 'settings health'])
-    assert.ok(seen[m].has(must), `${m === 'd' ? 'display' : 'phone'}: the walk reached "${must}" (it reached: ${[...seen[m]].filter(x => !/^\d/.test(x)).join(', ')})`);
+  const must = { d: ['tab today', 'tab room', 'tab money', 'page week', 'page weather', 'page car', 'settings lights', 'settings health'], pa: ['home', 'page phone'], pb: ['tab today', 'tab house', 'page phone'] };
+  for (const m in must) for (const x of must[m])
+    assert.ok(seen[m].has(x), `${m}: the walk reached "${x}" (it reached: ${[...seen[m]].filter(y => !/^\d/.test(y)).join(', ')})`);
   assert.deepStrictEqual(bad, [], 'something on a screen is cut off, overlapping or broken');
 });
