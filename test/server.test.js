@@ -153,9 +153,12 @@ test('the bedroom screen link works once and stays signed in', async () => {
   assert.equal((await call('/api/state', null, { cookie: kiosk })).json.me.kiosk, true);
   assert.equal((await call(link, null, { anon: true })).status, 404);
   assert.equal((await call('/kiosk?t=guess', null, { anon: true })).status, 404);
-  // an ordinary screen can be switched over, and back
-  assert.equal((await call('/api/kiosk', { on: true })).json.me.kiosk, true);
-  assert.equal((await call('/api/kiosk', { on: false })).json.me.kiosk, false);
+  // an ordinary screen on this computer can be switched over; switching back needs your phone home (HI-1)
+  const other = cookieOf(await call('/api/login', { name: 'Sherry', password: 'correct horse' }, { anon: true }));
+  assert.equal((await call('/api/kiosk', { on: true }, { cookie: other })).json.me.kiosk, true);
+  const off = await call('/api/kiosk', { on: false }, { cookie: other });
+  assert.equal(off.status, 403); assert.match(off.json.error, /phone/i);
+  assert.equal((await call('/api/state', null, { cookie: other })).json.me.kiosk, true, 'still the bedroom screen');
 });
 
 test('a new password signs every screen out, the bedroom one included', async () => {
@@ -449,17 +452,29 @@ test('an assistant can sign in the way a person does (OAuth)', async () => {
   assert.ok(tok.access_token && tok.refresh_token);
   assert.equal((await mcpCall('tools/list', {}, tok.access_token)).status, 200);
   assert.equal((await mcpCall('tools/list', {}, tok.refresh_token)).status, 401);   // a refresh token is not a key
+  oauthToken = tok.access_token;
 });
+let oauthToken;
 
-test('signing assistants out really does', async () => {
+test('signing assistants out really does, and leaves the keys made on the laptop (HI-16)', async () => {
+  assert.equal((await mcpCall('tools/list', {}, oauthToken)).status, 200);
   assert.equal((await call('/api/assistant/signout', {})).json.ok, true);
-  assert.equal((await mcpCall('tools/list')).status, 401);
+  assert.equal((await mcpCall('tools/list', {}, oauthToken)).status, 401, 'the assistant is signed out');
+  assert.equal((await mcpCall('tools/list')).status, 200, 'the key Split it and Budget it use still works');
+  assert.match(cli(['mcp-revoke', 'Sherry']), /./);
+  assert.equal((await mcpCall('tools/list')).status, 401, 'the laptop command removes it');
 });
 
 test('too many wrong passwords means a wait', async () => {
   let last;
-  for (let i = 0; i < 6; i++) last = await call('/api/login', { name: 'Sherry', password: 'nope' + i }, { anon: true });
+  // from an address of its own, so the tests after this one can still sign in from here
+  const from = { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.7' };
+  for (let i = 0; i < 6; i++) last = await fetch(BASE + '/api/login', { method: 'POST', headers: from, body: JSON.stringify({ name: 'Sherry', password: 'nope' + i }) });
   assert.equal(last.status, 429);
+  // HI-4: wrong passwords for the account from many addresses slow it down but never lock it
+  for (let i = 0; i < 6; i++) await fetch(BASE + '/api/login', { method: 'POST', headers: { ...from, 'X-Forwarded-For': '198.51.100.' + (20 + i) }, body: JSON.stringify({ name: 'Sherry', password: 'nope' }) });
+  const ok = await fetch(BASE + '/api/login', { method: 'POST', headers: { ...from, 'X-Forwarded-For': '198.51.100.8' }, body: JSON.stringify({ name: 'Sherry', password: 'another horse' }) });
+  assert.equal(ok.status, 200);
 });
 
 test('the app says it is up, and the day’s backup also lands in the second folder', async () => {
@@ -494,13 +509,19 @@ test('one address can’t fill the list of assistants', async () => {
 });
 
 test('the bedroom screen needs your phone home to start or unlock the car', async () => {
-  assert.equal((await call('/api/kiosk', { on: true })).json.me.kiosk, true);   // straight from this computer
-  const start = await call('/api/car/start', {});
+  // a bedroom screen of its own (the wrong passwords above make this address wait, so not through /api/login)
+  const link = cli(['kiosk-link', 'Sherry']).match(/http:\/\/localhost:\d+(\/kiosk\?t=\S+)/)[1];
+  const bed = cookieOf(await call(link, null, { anon: true }));
+  assert.ok(bed);
+  assert.equal((await call('/api/state', null, { cookie: bed })).json.me.kiosk, true);
+  const start = await call('/api/car/start', {}, { cookie: bed });
   assert.equal(start.status, 403); assert.match(start.json.error, /Save your phone/);
-  const unlock = await call('/api/car/lock', { on: false });
+  const unlock = await call('/api/car/lock', { on: false }, { cookie: bed });
   assert.equal(unlock.status, 403);
-  const lock = await call('/api/car/lock', { on: true });
+  const lock = await call('/api/car/lock', { on: true }, { cookie: bed });
   assert.notEqual(lock.status, 403, 'locking always works');
-  assert.equal((await call('/api/kiosk', { on: false })).json.me.kiosk, false);
-  assert.notEqual((await call('/api/car/start', {})).status, 403, 'other screens aren’t asked');
+  // HI-1: the screen can't drop its own mark to get around this
+  assert.equal((await call('/api/kiosk', { on: false }, { cookie: bed })).status, 403);
+  assert.equal((await call('/api/car/start', {}, { cookie: bed })).status, 403, 'still asked');
+  const plain = await call('/api/car/start', {}); assert.notEqual(plain.status, 403, 'other screens aren’t asked: ' + plain.text);
 });

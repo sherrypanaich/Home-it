@@ -7,7 +7,8 @@
 //
 // It is off until you choose a PIN and switch it on, and it needs your phone saved in Away mode (that is how Home it
 // knows you are home). The PIN is 4 to 8 digits, kept only as a salted scrypt hash in data/lock.json. Five wrong tries
-// in a row mean a 15 minute wait. A right PIN opens the screen for 15 minutes.
+// in a row mean a wait that grows each time (15 minutes, an hour, 6 hours, then a day) until a right PIN, and each
+// wait puts a note in your Inbox. A right PIN opens the screen for 15 minutes.
 //
 // Only the bedroom screen and the laptop's own voice are held back. Your phone and other browsers sign in with your
 // password as before, and starting or unlocking the car on the bedroom screen still needs your phone at home, PIN or not.
@@ -16,12 +17,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const OPEN_MS = 15 * 60e3, WAIT_MS = 15 * 60e3, TRIES = 5;
+const OPEN_MS = 15 * 60e3, WAITS = [15, 60, 360, 1440].map(m => m * 60e3), TRIES = 5;
 
-module.exports = function lock({ DATA_DIR, who, changed = () => {}, now = () => Date.now() }) {
+module.exports = function lock({ DATA_DIR, who, changed = () => {}, lockedOut = () => {}, now = () => Date.now() }) {
   const FILE = path.join(DATA_DIR, 'lock.json');
   let all = {};
-  try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+  all = require('./sidefile').readJson(FILE, () => ({}));   // a damaged file is kept aside and its copy put back
   const save = () => { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all), { mode: 0o600 }); fs.renameSync(tmp, FILE); };
   const mine = uid => (all[uid] = all[uid] || { on: false, salt: '', hash: '', misses: 0, until: 0 });
   const bad = (msg, status = 400) => { throw Object.assign(new Error(msg), { status }); };
@@ -49,9 +50,13 @@ module.exports = function lock({ DATA_DIR, who, changed = () => {}, now = () => 
     if (!me.hash) return { ok: false, wait_minutes: 0, why: 'No PIN has been chosen yet.' };
     if (me.until > t) return { ok: false, wait_minutes: Math.ceil((me.until - t) / 60e3), why: 'Too many wrong tries.' };
     const a = Buffer.from(hashOf(String(pin == null ? '' : pin), me.salt)), b = Buffer.from(me.hash);
-    if (a.length === b.length && crypto.timingSafeEqual(a, b)) { if (me.misses) { me.misses = 0; save(); } return { ok: true, wait_minutes: 0 }; }
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) { if (me.misses || me.lockouts) { me.misses = 0; me.lockouts = 0; save(); } return { ok: true, wait_minutes: 0 }; }
     me.misses = (me.misses || 0) + 1;
-    if (me.misses >= TRIES) { me.misses = 0; me.until = t + WAIT_MS; }
+    if (me.misses >= TRIES) {
+      const ms = WAITS[Math.min(me.lockouts || 0, WAITS.length - 1)];
+      me.misses = 0; me.until = t + ms; me.lockouts = (me.lockouts || 0) + 1;
+      try { lockedOut(uid, Math.round(ms / 60e3)); } catch {}
+    }
     save();
     return { ok: false, wait_minutes: me.until > t ? Math.ceil((me.until - t) / 60e3) : 0, why: me.until > t ? 'Too many wrong tries.' : 'That PIN isn’t right.' };
   }

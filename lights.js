@@ -15,7 +15,7 @@ const ROOM_MAX = 12, BULB_MAX = 40, SCHED_MAX = 20, SAVED_MAX = 12;
 module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = require('./wiz'), now = () => new Date(), extras = async () => [], tvApps = () => [] }) {
   const FILE = path.join(DATA_DIR, 'lights.json');
   let all = {};
-  try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+  all = require('./sidefile').readJson(FILE, () => ({}));   // a damaged file is kept aside and its copy put back
   const save = () => { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all, null, 1), { mode: 0o600 }); fs.renameSync(tmp, FILE); };
   const mine = uid => { const me = (all[uid] = all[uid] || { bulbs: [], schedules: [], sleep: null }); me.saved = me.saved || []; return me; };   // saved: your own scenes
   const live = new Map();   // mac -> { at, now, gone }

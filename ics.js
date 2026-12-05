@@ -37,7 +37,7 @@ function parse(text) {
     if (!cur) continue;
     if (line.startsWith('BEGIN:')) { depth++; continue; }      // alarms inside an event
     if (line.startsWith('END:') && depth) { depth--; continue; }
-    if (line === 'END:VEVENT') { if (cur.start) events.push(cur); cur = null; continue; }
+    if (line === 'END:VEVENT') { if (cur.start) events.push(cur); cur = null; if (events.length >= MAX_EVENTS) break; continue; }
     if (depth) continue;
     const i = line.indexOf(':'); if (i < 0) continue;
     const [name, ...ps] = line.slice(0, i).split(';'), value = line.slice(i + 1);
@@ -54,6 +54,8 @@ function parse(text) {
   }
   return events;
 }
+const MAX_EVENTS = 5000;   // a feed bigger than this is read up to here
+const between = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
 const DOW = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 // Every day an event lands on between from and to (both YYYY-MM-DD, inclusive).
 function days(ev, from, to, skip) {
@@ -69,8 +71,17 @@ function days(ev, from, to, skip) {
   const until = !u ? null : u.time && ev.start.time && u.time < ev.start.time ? addDays(u.date, -1) : u.date;   // an UNTIL earlier in the day than the event leaves that day out
   const stop = until && until < to ? until : to, [y0, m0, d0] = first.split('-').map(Number);
   const byday = r.FREQ === 'WEEKLY' && r.BYDAY ? r.BYDAY.split(',').map(x => DOW.indexOf(x.slice(-2))).filter(x => x >= 0) : null;
-  let made = 0;
-  for (let i = 0; i < 4000 && made < count; i++) {
+  // Jump straight to the steps just before the window instead of counting from the first day, so an event that
+  // started years ago costs as little as a new one (and a daily one from 2014 still shows). With COUNT every step has
+  // to be counted, except for a daily repeat, where each step is exactly one.
+  let made = 0, i0 = 0;
+  if (from > first && (count === Infinity || r.FREQ === 'DAILY')) {
+    const gap = between(first, from), [y1, m1] = from.split('-').map(Number), months = (y1 - y0) * 12 + (m1 - m0);
+    i0 = Math.max(0, r.FREQ === 'DAILY' ? Math.floor(gap / every) - 1 : r.FREQ === 'WEEKLY' ? Math.floor(gap / (7 * every)) - 1
+      : r.FREQ === 'MONTHLY' ? Math.floor(months / every) - 1 : r.FREQ === 'YEARLY' ? Math.floor(months / 12 / every) - 1 : 0);
+    if (r.FREQ === 'DAILY') made = i0;
+  }
+  for (let i = i0; i < i0 + 4000 && made < count; i++) {
     let batch;
     if (r.FREQ === 'DAILY') batch = [addDays(first, i * every)];
     else if (r.FREQ === 'WEEKLY') {

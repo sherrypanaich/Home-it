@@ -2,7 +2,9 @@
 # Keeps Home it up to date from GitHub. A timer runs this every 10 minutes (install.sh sets it up).
 # It only moves to a version that has been released (a tag like v1.1.0 on the main branch), never to work in progress.
 # The new version is checked twice: its own tests first, then, after the restart, that the app answers.
-# If either check fails, the old version comes back and the bad one is not tried again.
+# If either check fails, the old version comes back and the bad one is not tried again, and a note goes in your Inbox.
+# The tests run in a separate copy (a git worktree), so the running app never sees untested files, and a failed check
+# is tried once more before the version is skipped (one flaky test shouldn't skip a release).
 # Your data/ folder and home-it.env are never touched.
 # To follow a branch instead (for trying things out): HOME_IT_BRANCH=main in home-it.env.
 set -euo pipefail
@@ -39,6 +41,7 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "This copy has changes of its own, so it can't update by itself. Run: git status"; exit 1
 fi
 
+note() { node server.js update-note "$1" >/dev/null 2>&1 || true; }   # a note in the owner's Inbox
 goback() { git checkout --quiet --detach "$OLD"; echo "$NEW" > .git/home-it-skip; }
 answers() {   # true once the app says it is up, waiting up to 30 seconds
   for _ in $(seq 1 30); do
@@ -48,14 +51,23 @@ answers() {   # true once the app says it is up, waiting up to 30 seconds
   return 1
 }
 
-git checkout --quiet --detach "$NEW"
-if ! node --test test/*.test.js >/dev/null 2>&1; then
-  goback; echo "The new version ($NAME) failed its self-check. Staying on the old one."; exit 1
+# The self-check, in a copy of the new version beside this one
+WT="$(mktemp -d)"; trap 'git worktree remove --force "$WT/check" >/dev/null 2>&1 || true; rm -rf "$WT"' EXIT
+git worktree add --quiet --detach "$WT/check" "$NEW"
+selfcheck() { ( cd "$WT/check" && node --test test/*.test.js >/dev/null 2>&1 ); }
+if ! selfcheck && ! selfcheck; then
+  echo "$NEW" > .git/home-it-skip
+  note "Home it $NAME wasn’t installed: it failed its self-check twice. You’re still on the version you had."
+  echo "The new version ($NAME) failed its self-check. Staying on the old one."; exit 1
 fi
+# A copy of the data files as they were, in case the new version changes them in a way you want undone
+mkdir -p data/before-update && cp -p data/*.json data/before-update/ 2>/dev/null || true
+git checkout --quiet --detach "$NEW"
 [ "${HOME_IT_NO_RESTART:-}" = 1 ] && { echo "Home it is now on $NAME (not restarted)"; exit 0; }
 systemctl --user restart home-it
 if ! answers; then
   goback; systemctl --user restart home-it
+  answers && note "Home it $NAME didn’t start properly, so it went back to the version you had."
   echo "The new version ($NAME) didn't start properly. Went back to the old one."; exit 1
 fi
 echo "Home it updated to $NAME ($(git log -1 --format='%h %s'))"
