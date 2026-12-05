@@ -34,6 +34,7 @@ button:disabled{opacity:.6;cursor:default}
 .by{margin:0 0 18px;font-weight:600;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-muted)}
 [hidden]{display:none!important}
 </style>
+<script>/* signed out: the phone forgets the last screen it kept for offline use */try { navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage('clear-data'); } catch (e) {}</script>
 <script>if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "night";</script>
 <script>/* feels like an app: no pinch zoom on iPhone (Safari ignores user-scalable=no) */document.addEventListener("gesturestart",function(e){e.preventDefault()},{passive:false});</script>
 </head>

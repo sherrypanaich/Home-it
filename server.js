@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.11.1';
+const VERSION = '2.11.2';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -66,6 +66,17 @@ function load(file, empty, fallbacks = []) {
     process.exit(1);
   }
 }
+// The smaller files: a daily .bak next to each (put back by sidefile.js when one is damaged) and a dated copy of all of
+// them in data/backups (side-YYYY-MM-DD.json), 30 kept, like db.json's
+const SIDE = require('./sidefile');
+const SIDE_FILES = ['lock.json', 'devices.json', 'lights.json', 'routines.json', 'alarms.json', 'spotify.json', 'car.json', 'oauth.json', 'backlight.json', 'voice-print.json'];
+const sideBackups = () => { try { return fs.readdirSync(BACKUP_DIR).filter(f => /^side-\d{4}-\d\d-\d\d\.json$/.test(f)).sort().reverse().map(f => path.join(BACKUP_DIR, f)); } catch { return []; } };
+function backupSide() {
+  const day = H.ymd(new Date()), f = path.join(BACKUP_DIR, `side-${day}.json`), all = {};
+  for (const n of SIDE_FILES) { const fp = path.join(DATA_DIR, n); if (!fs.existsSync(fp)) continue; SIDE.refreshBak(fp); try { all[n] = JSON.parse(fs.readFileSync(fp, 'utf8')); } catch {} }
+  if (!fs.existsSync(f)) fs.writeFileSync(f, JSON.stringify(all), { mode: 0o600 });
+  for (const old of sideBackups().slice(KEEP_BACKUPS)) fs.rmSync(old, { force: true });
+}
 const backups = () => { try { return fs.readdirSync(BACKUP_DIR).filter(f => /^db-\d{4}-\d\d-\d\d\.json$/.test(f)).sort().reverse().map(f => path.join(BACKUP_DIR, f)); } catch { return []; } };
 const save = (file, obj) => {
   const tmp = file + '.tmp', fd = fs.openSync(tmp, 'w', 0o600);
@@ -87,6 +98,9 @@ const saveDb = () => { dbDirty = true; if (!dbTimer) dbTimer = setTimeout(flushD
 const saveUsers = () => save(USERS_FILE, users);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { flushDb(); process.exit(0); });
 process.on('beforeExit', flushDb);
+// The last resort: something nobody expected went wrong. Save what is in memory and stop cleanly; systemd starts
+// Home it again in a few seconds, instead of it running on in an unknown state.
+process.on('uncaughtException', e => { console.error('Home it stopped after an unexpected error:', e && e.stack || e); try { flushDb(); } catch {} process.exit(1); });
 // One copy of the data a day, the last 30 kept. The users file gets a single spare.
 function backup() {
   try {
@@ -95,6 +109,7 @@ function backup() {
     if (fs.existsSync(DB_FILE) && !fs.existsSync(f)) fs.copyFileSync(DB_FILE, f);
     if (fs.existsSync(USERS_FILE)) { JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')); fs.copyFileSync(USERS_FILE, USERS_FILE + '.bak'); }
     for (const old of backups().slice(KEEP_BACKUPS)) fs.rmSync(old, { force: true });
+    try { backupSide(); } catch (e) { console.error('Backup of the smaller files:', e.message); }
     lastBackup = { day: H.ymd(new Date()), copy: COPY_DIR ? copyBackups() : '' };
   } catch (e) { console.error('Backup:', e.message); }
 }
@@ -103,10 +118,10 @@ function backup() {
 function copyBackups() {
   try {
     fs.mkdirSync(COPY_DIR, { recursive: true, mode: 0o700 });
-    const mine = backups();
+    const mine = [...backups(), ...sideBackups()];
     for (const f of mine) { const to = path.join(COPY_DIR, path.basename(f)); if (!fs.existsSync(to)) fs.copyFileSync(f, to); }
     const keep = new Set(mine.map(f => path.basename(f)));
-    for (const f of fs.readdirSync(COPY_DIR)) if (/^db-\d{4}-\d\d-\d\d\.json$/.test(f) && !keep.has(f)) fs.rmSync(path.join(COPY_DIR, f), { force: true });
+    for (const f of fs.readdirSync(COPY_DIR)) if (/^(db|side)-\d{4}-\d\d-\d\d\.json$/.test(f) && !keep.has(f)) fs.rmSync(path.join(COPY_DIR, f), { force: true });
     return 'ok';
   } catch (e) { console.error('Backup copy to ' + COPY_DIR + ':', e.message); return 'fail'; }
 }
@@ -170,17 +185,22 @@ const newSession = (req, res, uid, days, extra = {}) => {
   sessionPut(users, token, { uid, exp: Date.now() + days * 864e5, at: Date.now(), ...extra }); saveUsers();
   setCookie(req, res, token, days * 86400);
 };
-const misses = new Map();
 const isLocal = a => /^(127\.|::1$|::ffff:127\.)/.test(a || '');
 const clientIp = req => { const a = req.socket.remoteAddress || '', fwd = req.headers['x-forwarded-for']; if (!fwd || !isLocal(a)) return a; return String(fwd).split(',').map(x => x.trim()).filter(Boolean).pop() || a; };
-// Slow down guessing: 5 misses from one address, or 10 for one account from anywhere, then a 15 minute wait.
-const recent = k => { const m = misses.get(k); return m && Date.now() - m.at < 15 * 60e3 ? m.n : 0; };
-const bump = k => { misses.set(k, { n: recent(k) + 1, at: Date.now() }); if (misses.size > 5000) for (const [key, m] of misses) if (Date.now() - m.at > 15 * 60e3) misses.delete(key); };
-const noteMiss = (req, uid) => { bump(clientIp(req)); if (uid) bump('acct:' + uid); };
-const tooManyTries = (req, uid) => recent(clientIp(req)) >= 5 || (uid && recent('acct:' + uid) >= 10) ? 'Too many tries. Wait 15 minutes.' : null;
-function checkLogin(req, name, password) {   // returns the uid, or null (and counts the miss)
+// Wrong sign-in tries, the same way as Split it and Budget it (tries.js): 5 misses from one address and it waits
+// 15 minutes; misses aimed at one account slow that account down, one try at a time, but never lock it, so nobody
+// can keep you out by typing your name; 10 wrong codes in an hour pause codes for that account.
+const TRIES = require('./tries')(), misses = TRIES.misses, recent = TRIES.recent, bump = TRIES.bump;
+const noteMiss = (req, uid) => TRIES.noteMiss(clientIp(req), uid);
+const tooManyTries = req => TRIES.tooManyTries(clientIp(req));
+const slowDown = uid => TRIES.slowDown(uid);
+const signedIn = (req, uid) => TRIES.signedIn(clientIp(req), uid);
+async function checkLogin(req, name, password) {   // returns the uid, or null (and counts the miss)
   const found = findUser(name || '');
-  if (found && !tooManyTries(req, found[0]) && checkPw(String(password || ''), found[1])) { misses.delete(clientIp(req)); return found[0]; }
+  if (found && !tooManyTries(req)) {
+    if (await slowDown(found[0]) === false) return null;   // too many tries already waiting for this account
+    if (checkPw(String(password || ''), found[1])) return found[0];
+  }
   noteMiss(req, found && found[0]);
   return null;
 }
@@ -215,6 +235,8 @@ async function kioskNeedsPhone(req, p, m, url) {
   if (p.startsWith('/api/account/') || p === '/api/invite') return true;
   if (p === '/api/away/settings') return (await readBody(req)).mac != null;
   if (p === '/api/lock/set' || p === '/api/away/partner') return true;   // the PIN and whose phones count: changed from your phone, or here while it is home
+  if (p === '/api/kiosk') return !(await readBody(req)).on;   // turning the bedroom-screen mark off would drop every check on this list
+  if (p === '/api/assistant/signout') return true;   // signing your assistants out is done from your phone, or here while it is home
   if (p === '/api/car/lock') return (await readBody(req)).on === false;
   return /^\/api\/car\/(start|link|code-send|code|pick|forget|passenger)$/.test(p);
 }
@@ -228,10 +250,13 @@ function endSessions(uid, { keep = null, assistants = false } = {}) {
   if (users.kiosk) for (const [k, v] of Object.entries(users.kiosk)) if (v.uid === uid) delete users.kiosk[k];
   saveUsers();
   for (const [res, who] of listeners) if (who === uid && streamToken.get(res) !== keep) { try { res.end(); } catch {} listeners.delete(res); streamToken.delete(res); }
-  if (assistants) mcp.revoke(uid);
+  if (assistants) mcp.revoke(uid, { keepKeys: assistants === 'keep-keys' });
   return n;
 }
-function tell(uid, event, data) { for (const [res, id] of listeners) if (id === uid) res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'); }
+// A bedroom screen that the at-home rule holds back gets the event without its words (a reminder's text, what was said)
+const quiet = d => { if (!d || typeof d !== 'object') return d; const { t, say, heard, ...rest } = d; return rest; };
+function heldScreen(res, uid) { const k = streamToken.get(res), ses = k && users.sessions && Object.hasOwn(users.sessions, k) ? users.sessions[k] : null; return !!(ses && ses.kiosk) && lock.level(uid) !== 'open'; }
+function tell(uid, event, data) { for (const [res, id] of listeners) if (id === uid) res.write('event: ' + event + '\ndata: ' + JSON.stringify(heldScreen(res, uid) ? quiet(data) : data) + '\n\n'); }
 function screensOf(uid) { let n = 0; for (const id of listeners.values()) if (id === uid) n++; return n; }
 function changed(uid) { for (const [res, id] of listeners) if (id === uid) res.write('event: changed\ndata: {}\n\n'); }
 
@@ -284,7 +309,7 @@ function file(res, name, type, cache, dir) {
 }
 const PUBLIC_FILES = new Set(['/manifest.webmanifest', '/sw.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png', '/logo-on-dark.svg', '/logo-on-light.svg']);
 
-const mcp = require('./mcp')({ DATA_DIR, users: () => users, findUser, checkLogin, tooManyTries, noteMiss, secure, clientIp, H, stateOf: uid => withCal(uid), today, version: VERSION,
+const mcp = require('./mcp')({ DATA_DIR, users: () => users, findUser, checkLogin, tooManyTries, noteMiss, slowDown, signedIn, codeMiss: TRIES.codeMiss, codesBlocked: TRIES.codesBlocked, secure, clientIp, H, stateOf: uid => withCal(uid), today, version: VERSION,
   applyOp: (uid, op, args) => { const msg = applyOp(uid, op, args); changed(uid); return msg; },   // the screen updates as the assistant works
   weather: uid => weatherFor(stateOf(uid).settings), money: uid => moneyFor(uid),
   lights: new Proxy({}, { get: (_, k) => lights[k] }), devices: new Proxy({}, { get: (_, k) => devices[k] }), voice: (uid, t) => runVoice(uid, t),
@@ -292,7 +317,7 @@ const mcp = require('./mcp')({ DATA_DIR, users: () => users, findUser, checkLogi
   dayNow: uid => dayNow(uid), alerts: uid => alertsFor(uid), nightCheck: uid => plans.nightCheck(uid), carReading: (uid, fresh) => car.reading(uid, fresh), lock: new Proxy({}, { get: (_, k) => lock[k] }) });
 const accounts = require('./accounts')({ appName: 'Home it', envFile: 'home-it.env', cookieName: 'hi', tagline: '',
   users: () => users, saveUsers, endSessions, docs: () => ({}), saveDb: () => {}, broadcast: () => {}, hashPw, findUser, setCookie, cookies, clientIp, misses,
-  noteMiss, tooManyTries, nameFor, readBody, send, file, secure, SESSION_DAYS });
+  noteMiss, tooManyTries, slowDown, signedIn, codeMiss: TRIES.codeMiss, codesBlocked: TRIES.codesBlocked, nameFor, readBody, send, file, secure, SESSION_DAYS });
 
 // ---------- the keys Home it keeps: locked with this computer's key (vault.js) ----------
 const vault = require('./vault')(DATA_DIR);
@@ -398,7 +423,9 @@ const devices = require('./devices')({ DATA_DIR, readBody, send, changed, lights
   onAway: (uid, k) => { routines.fire(uid, k).catch(() => {}); }, onWho: uid => changed(uid) });
 // The at-home rule (lock.js): open when your phone is home, a PIN when it isn't, a little lighter when your partner is home
 const LOCK = require('./lock');
-const lock = LOCK({ DATA_DIR, who: uid => devices.who(uid), changed: uid => changed(uid) });
+const lock = LOCK({ DATA_DIR, who: uid => devices.who(uid), changed: uid => changed(uid),
+  // every lockout after five wrong PINs leaves a note, so slow guessing doesn't go unseen
+  lockedOut: (uid, mins) => { try { applyOp(uid, 'inbox.add', { t: `Five wrong PINs in a row. The PIN waits ${mins >= 120 ? Math.round(mins / 60) + ' hours' : mins + ' minutes'} now. If that wasn’t you, change the PIN in Settings.`, kind: 'info', from: 'Home it', key: 'pin-lockout:' + Date.now() }); changed(uid); } catch (e) { console.error('PIN note:', e.message); } } });
 // Sleep sounds through the laptop's speakers (sounds.js) and battery care (battery.js)
 const sounds = require('./sounds')({ changed: () => { const uid = ownerUid(); if (uid) changed(uid); } });
 const battery = require('./battery')();
@@ -935,6 +962,9 @@ function readings(uid, text, grammar, set, woke, lastSaid, plain) {
 }
 
 // woke: openWakeWord already heard the wake word ("Hey Jarvis"), so the whole sentence is the command.
+// What the microphone heard stays out of the system log unless VOICE_DEBUG=1: only the outcome is logged
+const VOICE_DEBUG = /^(1|yes|true|on)$/i.test(process.env.VOICE_DEBUG || '');
+const heardWords = text => VOICE_DEBUG ? ' ' + JSON.stringify(text) : '';
 // ---------- only my voice: a voice print from five sentences (speaker.py makes the prints on the laptop) ----------
 // Only the numbers are kept, in data/voice-print.json, never a recording. VOICE_MATCH sets how alike a voice must be.
 const PRINT_FILE = path.join(DATA_DIR, 'voice-print.json'), MATCH = +process.env.VOICE_MATCH || 0;
@@ -972,14 +1002,14 @@ async function heard(uid, text, free, woke, grammar, via, print) {
   // Only my voice: a sentence that doesn't sound like the voice Home it learned is ignored (not while learning it)
   if (set.onlyMe === 'on' && print && !(w.follow && w.follow.k === 'enroll' && w.follow.until > now)) {
     const m = voiceMatch(uid, print);
-    if (m != null && m < (MATCH || voicePrints[uid].need || 0.5)) { console.log('voice: ignored, not your voice (' + m.toFixed(2) + ')', JSON.stringify(text)); return { ok: true, ignored: true, why: 'voice' }; }
+    if (m != null && m < (MATCH || voicePrints[uid].need || 0.5)) { console.log('voice: ignored, not your voice (' + m.toFixed(2) + ')' + heardWords(text)); return { ok: true, ignored: true, why: 'voice' }; }
   }
   // An answer to a question nobody asked any more (or the TV talking after it): needs the wake word like anything else
   if (via === 'answer' && !(w.follow && w.follow.until > now) && !(w.confirm > now)) { woke = false; via = ''; }
   // The listener woke on "Jar": whisper must have heard it too, at the very start. The TV saying "far" or "jaw"
   // in the middle of a sentence wakes Vosk now and then; whisper hearing the whole clip catches that.
   if (woke && (via === 'vosk' || via === 'oww') && !wakeHeard(uid, text, set)) {
-    console.log('voice: ignored, no wake word in', JSON.stringify(text), tv ? '(TV on)' : '');
+    console.log('voice: ignored, no wake word' + heardWords(text) + (tv ? ' (TV on)' : ''));
     return { ok: true, ignored: true, why: 'wake' };
   }
   if (w.confirm > now) {   // "Start the car?" waits for a yes, no wake word needed
@@ -1079,13 +1109,13 @@ async function heard(uid, text, free, woke, grammar, via, print) {
   let words = best.words, parsed = best.c;
   // With the TV on, only a clear, whole command counts: no guesses and no "did you mean" from TV talk
   if (tv && woke && via && !(parsed && parsed.score != null) && !(parsed && ['car', 'yes', 'no', 'cancel', 'music', 'todo', 'remind'].includes(parsed.kind))) {
-    console.log('voice: ignored with the TV on', JSON.stringify(text));
+    console.log('voice: ignored with the TV on' + heardWords(text));
     return { ok: true, ignored: true, why: 'tv' };
   }
   if (best.src === 'vosk') free = free || text;
   // The car never starts from a guess: both hearings must say so
   if (woke && grammar && parsed && parsed.kind === 'car' && parsed.act === 'start' && ![text, grammar].every(t => /\b(car|engine|elantra|hyundai)\b/.test(CMD.norm(t)))) { words = ''; parsed = null; }
-  console.log('voice:', JSON.stringify({ whisper: text, vosk: grammar || '', used: words, from: best.src, kind: parsed ? parsed.intent || parsed.kind : '' }));
+  console.log('voice:', JSON.stringify(VOICE_DEBUG ? { whisper: text, vosk: grammar || '', used: words, from: best.src, kind: parsed ? parsed.intent || parsed.kind : '' } : { from: best.src, kind: parsed ? parsed.intent || parsed.kind : 'none' }));
   const r = await runVoice(uid, words, free, { laptop: true, parsed: parsed && parsed.kind !== 'unknown' ? parsed : null, print });
   return finish(uid, w, { heard: words, say: r.say || '', do: r.do || {}, follow: r.follow });
 }
@@ -1136,7 +1166,7 @@ async function refreshCal(uid, hit, key) {
   const before = JSON.stringify(hit.rows) + hit.state;
   try {
     // A typed link is never followed to this computer or the home network (safefetch.js), unless CAL_PRIVATE=yes says the calendar lives there
-    const r = await SAFE.getText(hit.url, { timeout: 15000, max: 8e6, allowPrivate: CAL_PRIVATE, headers: { 'User-Agent': 'home-it' } });
+    const r = await SAFE.getText(hit.url, { timeout: 15000, max: 2e6, allowPrivate: CAL_PRIVATE, headers: { 'User-Agent': 'home-it' } });
     if (!r.ok) throw new Error('calendar ' + r.status);
     const text = r.text;
     if (!/BEGIN:VCALENDAR/.test(text)) throw new Error('not a calendar');
@@ -1245,18 +1275,22 @@ async function handle(req, res) {
   if (p === '/login' && m === 'GET') return file(res, 'login.html');
   if (p === '/api/login' && m === 'POST') {
     const { name, password } = await readBody(req);
-    const found = findUser(name || '');
-    const wait = tooManyTries(req, found && found[0]); if (wait) return send(res, 429, { error: wait });
-    const id = checkLogin(req, name, password);
+    const wait = tooManyTries(req); if (wait) return send(res, 429, { error: wait });
+    const id = await checkLogin(req, name, password);
     if (!id) return send(res, 401, { error: 'That name and password don’t match.' });
     // a sign-in code is on for this person: the password was step one, the code is step two (accounts.js)
     if (accounts.needsCode(id)) return send(res, 200, { need: 'code', ticket: accounts.codeTicket(id) });
+    signedIn(req, id);
     newSession(req, res, id, SESSION_DAYS);
     return send(res, 200, { ok: true });
   }
   if (p === '/api/logout') {
-    if (sessionDrop(users, cookies(req).hi)) saveUsers();
-    setCookie(req, res, '', 0); res.writeHead(302, { Location: '/login' }); return res.end();
+    const was = cookies(req).hi;
+    if (sessionDrop(users, was)) saveUsers();
+    // this sign-in's live streams end with it
+    if (was) { const k = sessionKey(was); for (const [r2] of listeners) if (streamToken.get(r2) === k) { try { r2.end(); } catch {} listeners.delete(r2); streamToken.delete(r2); } }
+    // the phone's offline copy of the screen goes too (Clear-Site-Data, and login.html tells the service worker)
+    setCookie(req, res, '', 0); res.writeHead(302, { Location: '/login', 'Clear-Site-Data': '"cache"' }); return res.end();
   }
   if (p === '/kiosk' && m === 'GET') {
     const k = sha(String(url.searchParams.get('t') || '')), hit = users.kiosk && users.kiosk[k];
@@ -1413,15 +1447,21 @@ async function handle(req, res) {
     const { on } = await readBody(req), t = cookies(req).hi;
     // A bedroom screen stays signed in for ten years, so only the screen on this computer can become one.
     if (on && !isDirect(req)) return send(res, 403, { error: 'Only the screen on the Home it computer itself can be the bedroom screen.' });
+    // Turning it off is done on the screen itself too (and, from kioskNeedsPhone, only while your phone is home)
+    if (!on && ses.kiosk && !isDirect(req)) return send(res, 403, { error: 'Turn this off on the Home it computer itself.' });
     if (on) { ses.kiosk = true; ses.exp = Date.now() + KIOSK_DAYS * 864e5; setCookie(req, res, t, KIOSK_DAYS * 86400); }
     else { delete ses.kiosk; ses.exp = Date.now() + SESSION_DAYS * 864e5; setCookie(req, res, t, SESSION_DAYS * 86400); }
     saveUsers();
     return send(res, 200, { ok: true, msg: on ? 'This is now the bedroom screen' : 'This is an ordinary screen again', ...viewFor(uid, req) });
   }
   if (p === '/api/assistant' && m === 'GET') return send(res, 200, { connected: mcp.connected(uid), prompts: mcp.prompts(), address: mcp.address(req) });
-  if (p === '/api/assistant/signout' && m === 'POST') return send(res, 200, { ok: true, signedOut: mcp.revoke(uid) });
+  // Your assistants only: the keys Split it and Budget it use to reach Home it stay (they are made on the laptop: node server.js mcp-revoke removes them)
+  if (p === '/api/assistant/signout' && m === 'POST') return send(res, 200, { ok: true, signedOut: mcp.revoke(uid, { keepKeys: true }) });
   if (p === '/api/events' && m === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+    // at most 20 open screens a person: the oldest closes when one more opens
+    const open = [...listeners].filter(([, who]) => who === uid).map(([r2]) => r2);
+    for (const old of open.slice(0, Math.max(0, open.length - 19))) { try { old.end(); } catch {} listeners.delete(old); streamToken.delete(old); }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff' });
     res.write('retry: 5000\n\n'); listeners.set(res, uid); streamToken.set(res, cookies(req).hi ? sessionKey(cookies(req).hi) : null);
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
     req.on('close', () => { clearInterval(ping); listeners.delete(res); streamToken.delete(res); });
@@ -1436,6 +1476,8 @@ const ask = q => new Promise(res => { const rl = readline.createInterface({ inpu
 async function cli([cmd, ...rest]) {
   const name = rest.join(' ').trim();
   if (mcp.cli(cmd, name)) return;
+  // update.sh: a note in the owner's Inbox (a release that was skipped, and why)
+  if (cmd === 'update-note') { const job = { cmd, text: name.slice(0, 200) }; const a = await askServer(job); if (a && a.text) return; localCommand(job); flushDb(); return; }
   if (cmd === 'list-users') { for (const [id, u] of Object.entries(users.users)) console.log(`${u.name}${u.owner ? ' (owner)' : ''}  ${id}`); return; }
   const link = /^(un)?link-(split|budget)$/.exec(cmd || '');
   if (!link && !['add-user', 'set-password', 'kiosk-link', 'sample'].includes(cmd)) return console.log('Commands: add-user NAME, set-password NAME, kiosk-link NAME, sample NAME, list-users, link-split NAME, link-budget NAME, unlink-split NAME, unlink-budget NAME, mcp-key NAME, mcp-revoke NAME');
@@ -1460,8 +1502,13 @@ async function cli([cmd, ...rest]) {
   console.log(r.text + (answer ? ' The app is running but didn’t answer, so restart it to pick this up.' : ''));
 }
 // What those commands do. Used here when the app is stopped, and by the running app when it is asked (see /api/local/cli).
-function localCommand({ cmd, name, password, url, key }) {
+function localCommand({ cmd, name, password, url, key, text }) {
   if (cmd === 'ping') return { text: 'running' };
+  if (cmd === 'update-note') {
+    const uid = ownerUid(); if (!uid || !text) return { text: 'Nobody to tell.' };
+    try { applyOp(uid, 'inbox.add', { t: String(text).slice(0, 200), kind: 'info', from: 'Home it', key: 'update:' + H.ymd(new Date()) + ':' + String(text).slice(0, 40) }); changed(uid); } catch (e) { return { text: e.message }; }
+    return { text: 'Noted' };
+  }
   const found = findUser(name || '');
   const link = /^(un)?link-(split|budget)$/.exec(cmd || '');
   if (link) {

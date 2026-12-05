@@ -54,7 +54,7 @@ function whenWords(w, fmt = t => t) {
 module.exports = function routines({ DATA_DIR, readBody, send, changed = () => {}, run, isHome = () => true, now = () => new Date() }) {
   const FILE = path.join(DATA_DIR, 'routines.json');
   let all = {};
-  try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+  all = require('./sidefile').readJson(FILE, () => ({}));   // a damaged file is kept aside and its copy put back
   const save = () => { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all, null, 1), { mode: 0o600 }); fs.renameSync(tmp, FILE); };
   const mine = uid => (all[uid] = all[uid] || []);
   const ran = new Set();   // routine + the minute it ran for, so a minute looked at twice runs it once
@@ -67,8 +67,17 @@ module.exports = function routines({ DATA_DIR, readBody, send, changed = () => {
     return r.last.msg;
   }
   // Every minute. ctx: { sunset: minutes after midnight or null, shifts: [start times in ms] }
+  // The timer can drift or the app can be busy for a moment, so every minute since the last look is checked (up to 10
+  // back): a routine set for 7:00 still runs when the look comes at 7:01.
+  const lastLook = new Map();   // uid -> the minute (ms) last looked at
   async function tick(uid, ctx = {}) {
-    const d = now(), nowM = d.getHours() * 60 + d.getMinutes(), stamp = d.toDateString() + ' ' + nowM;
+    const cur = Math.floor(now().getTime() / 60e3) * 60e3, last = lastLook.get(uid);
+    lastLook.set(uid, cur);
+    const from = last == null || last >= cur ? cur : Math.max(last + 60e3, cur - 9 * 60e3);   // the clock went back: just now
+    for (let t = from; t <= cur; t += 60e3) await tickAt(uid, ctx, new Date(t));
+  }
+  async function tickAt(uid, ctx, d) {
+    const nowM = d.getHours() * 60 + d.getMinutes(), stamp = d.toDateString() + ' ' + nowM;
     for (const r of mine(uid)) {
       if (!r.on) continue;
       const w = r.when; let hit = false;

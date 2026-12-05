@@ -12,6 +12,19 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 VOSK_URL="https://registry.npmjs.org/vosk-browser/-/vosk-browser-0.0.8.tgz"
 VOSK_SHA="fd16fc7e64c935d7a79cf07c8f67d84232b6485376a59144af8a234979a9a4b4"
 MODEL_URL="https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+# The two model files are checked against these fingerprints when they are set (VOICE_MODEL_SHA, VOICE_SPEAKER_SHA in
+# home-it.env, or here). Either way, the fingerprint of what was downloaded is written to data/voice/FINGERPRINTS,
+# and a later download that differs from it is refused.
+MODEL_SHA="${VOICE_MODEL_SHA:-}"
+SPK_SHA="${VOICE_SPEAKER_SHA:-}"
+# check FILE NAME WANT: the file matches WANT (when given) and what this laptop got last time (when it has a record)
+check() {
+  local got; got="$(sha256sum "$1" | cut -d' ' -f1)"
+  if [ -n "$3" ] && [ "$got" != "$3" ]; then echo "The $2 download didn’t match its fingerprint. Nothing changed."; return 1; fi
+  local was; was="$(grep -s "^$2 " "$DIR/FINGERPRINTS" | cut -d' ' -f2 || true)"
+  if [ -n "$was" ] && [ "$got" != "$was" ]; then echo "The $2 download isn’t the one this laptop had before. Nothing changed."; return 1; fi
+  [ -n "$was" ] || echo "$2 $got" >> "$DIR/FINGERPRINTS"
+}
 
 if [ ! -s "$DIR/vosk.js" ]; then
   echo "Getting the speech recogniser…"
@@ -24,6 +37,7 @@ fi
 if [ ! -s "$DIR/model.tar.gz" ]; then
   echo "Getting the English speech model (about 40 MB)…"
   curl -fsSL --retry 3 -o "$TMP/model.zip" "$MODEL_URL"
+  check "$TMP/model.zip" model "$MODEL_SHA" || exit 1
   # the browser side wants a .tar.gz with one folder inside
   python3 - "$TMP/model.zip" "$TMP/model.tar.gz" <<'PY'
 import sys, zipfile, tarfile, io, os
@@ -57,7 +71,7 @@ fi
 if [ -x "$DIR/venv/bin/python" ] && ! "$DIR/venv/bin/python" -c "import openwakeword, onnxruntime" 2>/dev/null; then
   echo "Getting openWakeWord (Hey Jarvis)…"
   # openWakeWord 0.6.0 without its tflite extra, which has no build for new Pythons; it runs on ONNX instead
-  { "$DIR/venv/bin/pip" install --quiet --disable-pip-version-check onnxruntime numpy scipy scikit-learn tqdm requests &&
+  { "$DIR/venv/bin/pip" install --quiet --disable-pip-version-check "onnxruntime==1.20.1" "numpy==2.1.3" "scipy==1.14.1" "scikit-learn==1.5.2" "tqdm==4.67.1" "requests==2.32.3" &&
     "$DIR/venv/bin/pip" install --quiet --disable-pip-version-check --no-deps "openwakeword==0.6.0" &&
     "$DIR/venv/bin/python" -c "import openwakeword.utils as u; u.download_models(['hey_jarvis'])" >/dev/null; } ||
     echo "Couldn’t get openWakeWord. “Jar” still works."
@@ -70,7 +84,7 @@ if [ -x "$DIR/venv/bin/python" ] && "$DIR/venv/bin/python" -c "import onnxruntim
     "$DIR/venv/bin/pip" install --quiet --disable-pip-version-check "kaldi-native-fbank==1.23.3" || echo "Couldn’t get the voice print helper. Voice answers anyone."
   if [ ! -s "$DIR/speaker.onnx" ]; then
     echo "Getting the voice print model (about 26 MB)…"
-    curl -fsSL --retry 3 -o "$DIR/speaker.onnx.part" "$SPK_URL" && mv "$DIR/speaker.onnx.part" "$DIR/speaker.onnx" || { rm -f "$DIR/speaker.onnx.part"; echo "Couldn’t get the voice print model. Voice answers anyone."; }
+    curl -fsSL --retry 3 -o "$DIR/speaker.onnx.part" "$SPK_URL" && check "$DIR/speaker.onnx.part" speaker "$SPK_SHA" && mv "$DIR/speaker.onnx.part" "$DIR/speaker.onnx" || { rm -f "$DIR/speaker.onnx.part"; echo "Couldn’t get the voice print model. Voice answers anyone."; }
   fi
 fi
 for part in whisper piper; do

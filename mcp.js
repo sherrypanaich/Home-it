@@ -40,7 +40,7 @@ module.exports = function makeMcp(h) {
   let store = {}, loadedAt = -1;
   const fresh = () => {
     let m = 0; try { m = fs.statSync(FILE).mtimeMs; } catch {}
-    if (m !== loadedAt) { try { store = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { store = {}; } loadedAt = m; }
+    if (m !== loadedAt) { try { store = require('./sidefile').readJson(FILE, () => ({})); } catch { store = {}; } loadedAt = m; }
     store.clients = store.clients || {}; store.codes = store.codes || {}; store.tokens = store.tokens || {};
   };
   // The file holds who each key belongs to, so only this computer's user may read it.
@@ -75,16 +75,27 @@ module.exports = function makeMcp(h) {
   const docs = new Map();   // address -> { c: { name, redirect_uris, secret: null, doc: true }, exp }
   const CIMD_PRIVATE = /^(1|yes|true|on)$/i.test((process.env.CIMD_PRIVATE || '').trim());
   const isDocId = id => { try { const u = new URL(String(id)); return (u.protocol === 'https:' || (CIMD_PRIVATE && u.protocol === 'http:')) && u.pathname.length > 1 && !u.hash && !u.username && !u.password; } catch { return false; } };
-  async function clientFor(id) {
+  // An address that didn't work isn't asked again for 10 minutes, and one visitor gets at most 20 lookups an hour,
+  // so the sign-in page can't be used to make Home it fetch addresses over and over.
+  const failed = new Map(), lookups = new Map();   // address -> until; visitor -> { n, at }
+  async function clientFor(id, req) {
     const known = clientOf(id); if (known || !isDocId(id)) return known;
+    if ((failed.get(id) || 0) > Date.now()) return null;
+    if (req) {
+      const who = h.clientIp(req), l = lookups.get(who), n = l && Date.now() - l.at < 3600e3 ? l.n : 0;
+      if (n >= 20) return null;
+      lookups.set(who, { n: n + 1, at: l && n ? l.at : Date.now() });
+      if (lookups.size > 2000) for (const [k, v] of lookups) if (Date.now() - v.at > 3600e3) lookups.delete(k);
+    }
+    const fail = () => { failed.set(id, Date.now() + 10 * 60e3); if (failed.size > 500) for (const [k, v] of failed) if (v < Date.now()) failed.delete(k); return null; };
     try {
       const r = await SAFE.getText(id, { timeout: 5000, max: 20000, allowPrivate: CIMD_PRIVATE, headers: { Accept: 'application/json', 'User-Agent': 'home-it' } });
       const d = r.ok ? JSON.parse(r.text) : null, uris = d && Array.isArray(d.redirect_uris) ? d.redirect_uris.map(String) : [];
-      if (!d || d.client_id !== id || !uris.length || uris.length > 10 || !uris.every(okRedirect)) return null;
+      if (!d || d.client_id !== id || !uris.length || uris.length > 10 || !uris.every(okRedirect)) return fail();
       const c = { name: String(d.client_name || '').slice(0, 60), redirect_uris: uris, secret: null, doc: true, at: Date.now() };
       docs.set(id, { c, exp: Date.now() + 3600e3 }); if (docs.size > 200) docs.delete(docs.keys().next().value);
       return c;
-    } catch { return null; }
+    } catch { return fail(); }
   }
   const regHits = new Map();   // address -> times it registered an app in the last hour
 
@@ -109,9 +120,9 @@ module.exports = function makeMcp(h) {
   };
 
   // ---------- keys and tokens ----------
-  function issue(uid, client, kind, days) {
+  function issue(uid, client, kind, days, chain) {
     const t = (kind === 'key' ? 'hik_' : '') + rand();
-    store.tokens[sha(t)] = { uid, client, kind, at: Date.now(), exp: days ? Date.now() + days * 864e5 : null };
+    store.tokens[sha(t)] = { uid, client, kind, at: Date.now(), exp: days ? Date.now() + days * 864e5 : null, ...(chain ? { chain } : {}) };
     return t;
   }
   function whoIs(req, url) {
@@ -125,7 +136,8 @@ module.exports = function makeMcp(h) {
   }
   // How many assistants act as this person, and a way to sign them all out (used by the owner's admin page).
   const connected = uid => { fresh(); const last = lastUse(); return Object.values(store.tokens).filter(t => t.uid === uid && t.kind !== 'refresh' && !(t.exp && t.exp < Date.now()) && !idle(t, last)).length; };
-  const revoke = uid => { fresh(); let n = 0; for (const [k, t] of Object.entries(store.tokens)) if (t.uid === uid) { delete store.tokens[k]; n++; } if (n) saveStore(); return n; };
+  // keepKeys: leave the keys made on the laptop (kind 'key', what Split it and Budget it use to reach Home it)
+  const revoke = (uid, { keepKeys = false } = {}) => { fresh(); let n = 0; for (const [k, t] of Object.entries(store.tokens)) if (t.uid === uid && !(keepKeys && t.kind === 'key')) { delete store.tokens[k]; n++; } if (n) saveStore(); return n; };
   function cli(cmd, name) {
     if (cmd !== 'mcp-key' && cmd !== 'mcp-revoke') return false;
     fresh();
@@ -210,7 +222,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
     }
     if (p === '/oauth/authorize') {
       const q = req.method === 'POST' ? await readForm(req) : Object.fromEntries(url.searchParams);
-      const c = await clientFor(q.client_id);
+      const c = await clientFor(q.client_id, req);
       if (!c) return page(res, 400, `<div class="box"><h1>Unknown app</h1><p>Try connecting Home it from your assistant again.</p></div>`);
       if (!c.redirect_uris.includes(q.redirect_uri)) return page(res, 400, `<div class="box"><h1>That link doesn’t match</h1><p>Try connecting again from your assistant.</p></div>`);
       const back = params => { const u = new URL(q.redirect_uri); for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v); res.writeHead(302, { Location: u.toString(), 'Cache-Control': 'no-store' }); res.end(); };
@@ -221,12 +233,14 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       if (req.method !== 'POST') return authorizeForm(res, q, c.name);
       const wait = h.tooManyTries(req);
       if (wait) return authorizeForm(res, q, c.name, wait);
-      const uid = h.checkLogin(req, q.name, q.password);
+      const uid = await h.checkLogin(req, q.name, q.password);
       if (!uid) return authorizeForm(res, q, c.name, 'That name and password don’t match.');
       if (h.needsCode && h.needsCode(uid)) {
-        const wait2 = h.tooManyTries(req, uid); if (wait2) return authorizeForm(res, q, c.name, wait2);
-        if (!h.checkCode(uid, q.code)) { h.noteMiss(req, uid); return authorizeForm(res, q, c.name, 'Enter the 6-digit code from your authenticator app.'); }
+        const blocked = h.codesBlocked && h.codesBlocked(uid); if (blocked) return authorizeForm(res, q, c.name, blocked);
+        if (h.slowDown && await h.slowDown(uid) === false) return authorizeForm(res, q, c.name, 'Too many tries for this account right now. Wait a minute and try again.');
+        if (!h.checkCode(uid, q.code)) { h.noteMiss(req, uid); if (h.codeMiss) h.codeMiss(uid); return authorizeForm(res, q, c.name, 'Enter the 6-digit code from your authenticator app.'); }
       }
+      if (h.signedIn) h.signedIn(req, uid);
       c.used = Date.now();   // someone signed in through it, so the tidy-up below keeps it
       tidy();
       const code = rand();
@@ -238,26 +252,28 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       const m = await readForm(req);
       const basic = /^Basic\s+(\S+)/i.exec(req.headers.authorization || '');
       if (basic) { const [i, s] = Buffer.from(basic[1], 'base64').toString().split(':').map(decodeURIComponent); m.client_id = m.client_id || i; m.client_secret = m.client_secret || s; }
-      const c = await clientFor(m.client_id);
+      const c = await clientFor(m.client_id, req);
       if (!c || (c.secret && sha(m.client_secret || '') !== c.secret)) return json(res, 401, { error: 'invalid_client' });
-      let uid;
+      let uid, chain;
       if (m.grant_type === 'authorization_code') {
         const k = sha(m.code || ''), rec = store.codes[k];
         delete store.codes[k];
         const challenge = crypto.createHash('sha256').update(String(m.code_verifier || '')).digest('base64url');
-        if (!rec || rec.exp < Date.now() || rec.client !== m.client_id || (m.redirect_uri && m.redirect_uri !== rec.redirect_uri) || challenge !== rec.challenge) {
+        if (!rec || rec.exp < Date.now() || rec.client !== m.client_id || m.redirect_uri !== rec.redirect_uri || challenge !== rec.challenge) {
           saveStore(); return json(res, 400, { error: 'invalid_grant' });
         }
-        uid = rec.uid;
+        uid = rec.uid; chain = rand().slice(0, 16);
       } else if (m.grant_type === 'refresh_token') {
         const k = sha(m.refresh_token || ''), rec = store.tokens[k];
         if (!rec || rec.kind !== 'refresh' || rec.client !== m.client_id || rec.exp < Date.now() || idle(rec, lastUse())) return json(res, 400, { error: 'invalid_grant' });
         delete store.tokens[k];
-        uid = rec.uid;
+        uid = rec.uid; chain = rec.chain;
+        // a refresh replaces the sign-in it came from: that sign-in's older access tokens stop working now
+        if (chain) for (const [x, t] of Object.entries(store.tokens)) if (t.chain === chain && t.kind === 'access') delete store.tokens[x];
       } else return json(res, 400, { error: 'unsupported_grant_type' });
       if (!h.users().users[uid]) return json(res, 400, { error: 'invalid_grant' });
       tidy();
-      const access = issue(uid, m.client_id, 'access', ACCESS_DAYS), refresh = issue(uid, m.client_id, 'refresh', REFRESH_DAYS);
+      const access = issue(uid, m.client_id, 'access', ACCESS_DAYS, chain), refresh = issue(uid, m.client_id, 'refresh', REFRESH_DAYS, chain);
       saveStore();
       return json(res, 200, { access_token: access, token_type: 'Bearer', expires_in: ACCESS_DAYS * 86400, refresh_token: refresh, scope: 'home-it' });
     }

@@ -60,6 +60,7 @@ function ask(bulb, method, params = {}, tries = 2) {
     const finish = (err, val) => { if (done) return; done = true; clearTimeout(t); try { s.close(); } catch {} err ? reject(err) : resolve(val); };
     s.on('message', buf => {
       let j; try { j = JSON.parse(buf.toString()); } catch { return; }
+      if (!isObj(j)) return;
       if (j.method && j.method !== method) return;
       if (j.error) return finish(new Error(j.error.message || 'The light said no.'));
       finish(null, j.result || {});
@@ -74,13 +75,15 @@ function ask(bulb, method, params = {}, tries = 2) {
   });
 }
 
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);   // a reply that isn't an object (the text null, say) is ignored
 // Ask the whole network who is a WiZ bulb. Bulbs answer "getPilot" sent to the broadcast address.
 function find(wait = +process.env.WIZ_FIND_MS || 2000) {
   return new Promise(resolve => {
     const s = socket(), seen = new Map();
     s.on('message', (buf, from) => {
       let j; try { j = JSON.parse(buf.toString()); } catch { return; }
-      const mac = j.result && j.result.mac;
+      if (!isObj(j) || !isObj(j.result)) return;
+      const mac = j.result.mac;
       if (!mac || seen.has(mac)) return;
       seen.set(mac, { mac: String(mac).toLowerCase(), ip: from.address, port: from.port === PORT ? undefined : from.port, now: pilot(j.result) });
     });

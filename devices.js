@@ -20,7 +20,7 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
   passengerOf = () => null, onAway = () => {}, onWho = () => {} }) {
   const FILE = path.join(DATA_DIR, 'devices.json');
   let all = {};
-  try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+  all = require('./sidefile').readJson(FILE, () => ({}));   // a damaged file is kept aside and its copy put back
   const save = () => { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all, null, 1), { mode: 0o600 }); fs.renameSync(tmp, FILE); try { fs.chmodSync(FILE, 0o600); } catch {} };
   const mine = uid => {
     const me = all[uid] = all[uid] || {};
