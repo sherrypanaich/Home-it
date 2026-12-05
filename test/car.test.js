@@ -82,6 +82,7 @@ function bluelink(req, res) {
     if (p === 'rmtsts') return ok({ transaction: { apiResult: 'C' } });
     if (p === 'lstvhclsts') { hy.statusAsked++; return ok({ status: { doorLock: hy.locked, doorOpen: { frontLeft: 0, frontRight: 1, backLeft: 0, backRight: 0 }, trunkOpen: false, hoodOpen: false, engine: false,
       fuelLevel: 22, dte: { value: 61.4, unit: 1 }, lowFuelLight: true, tirePressureLamp: { tirePressureLampAll: 0 }, washerFluidStatus: false, lastStatusDate: '20261111203000' } }); }
+    if (p === 'sltvhcl') { if (req.headers.pauth !== 'pa-1') return no('7313'); hy.odoAsked = (hy.odoAsked || 0) + 1; return hy.noOdo ? ok({ vehicle: {} }) : ok({ vehicle: { odometer: hy.odo || 41235.4, odometerUnit: hy.odoUnit || 1 } }); }
     if (p === 'drlck' || p === 'drulck') { if (req.headers.pauth !== 'pa-1') return no('7313'); hy.locked = p === 'drlck'; return ok({}, { transactionId: 'tx-lock' }); }
     no('9999');
   });
@@ -257,6 +258,24 @@ test('by voice: lock and turn off really reach the car, unlock and start never d
   assert.match(await tool('turn the car off'), /only be locked or turned off from the home screen or the phone/);
   assert.match(await tool('start the car'), /only be started from the home screen or the phone/);
   assert.deepEqual([sent('drlck'), sent('rmtstp'), hy.started], [locks, stops + 1, starts], 'nothing reached the car');
+});
+
+test('car_report gives the odometer, fuel and range for Drive it, without touching the car', async () => {
+  const key = execFileSync('node', [SERVER, 'mcp-key', 'Sherry'], { env, encoding: 'utf8' }).match(/[A-Za-z0-9_-]{30,}/)[0];
+  const ask = async args => (await (await fetch(BASE + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'car_report', arguments: args } }) })).json()).result;
+  const sent = p => seen.filter(x => x.p === p).length;
+  const starts = hy.started, locks = sent('drlck') + sent('drulck'), stops = sent('rmtstp');
+  const r = await ask({ fresh: true });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.match(r.content[0].text, /Odometer 41,235 km/); assert.match(r.content[0].text, /Fuel 22%/); assert.match(r.content[0].text, /low fuel/);
+  assert.equal(r.structuredContent.odometer, 41235); assert.equal(r.structuredContent.fuel, 22); assert.equal(r.structuredContent.range, 61); assert.equal(r.structuredContent.lowFuel, true);
+  assert.ok(r.structuredContent.at > Date.now() - 60e3);
+  // asked again right away: answered from memory, Hyundai is not asked twice
+  const asked = hy.odoAsked; await ask({ fresh: true }); await ask({});
+  assert.equal(hy.odoAsked, asked);
+  assert.deepEqual([hy.started, sent('drlck') + sent('drulck'), sent('rmtstp')], [starts, locks, stops], 'nothing was started, locked or stopped');
+  assert.ok(!JSON.stringify(r).includes('car pw') && !JSON.stringify(r).includes('acc-1'), 'no sign-in leaves Home it');
 });
 
 // car.js by itself: Hyundai can't be reached for a moment while Home it waits to hear that the car started

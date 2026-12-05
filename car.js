@@ -132,6 +132,21 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
     return now?.data ? { ...now.data, at: now.at } : null;
   }
 
+  // The odometer with the fuel and range, for Drive it's logbook (asked through the car_report tool).
+  // Asked of Hyundai at most every 2 minutes; never wakes, starts or locks the car.
+  const odos = new Map();   // uid -> { at, km }
+  async function reading(uid, fresh) {
+    const a = all[uid]; if (!a?.car || !a.pin) return null;
+    const hit = odos.get(uid);
+    let why = '';
+    if (!hit || Date.now() - hit.at > (fresh ? 2 * 60e3 : 15 * 60e3)) {
+      try { const km = await BL.odometer(a); if (km) odos.set(uid, { at: Date.now(), km }); else why = 'Hyundai gave no odometer for this car.'; }
+      catch (e) { why = e.message || 'Hyundai didn’t answer.'; }
+    }
+    const st = await report(uid, fresh ? 2 * 60e3 : 15 * 60e3).catch(() => null), o = odos.get(uid);
+    return { odometer: o ? o.km : null, at: o ? o.at : null, fuel: st ? st.fuel : null, range: st ? st.range : null, lowFuel: !!(st && st.lowFuel), seen: st ? st.seen : null, why: o ? '' : why };
+  }
+
   async function handle(req, res, uid, p, m) {
     if (!p.startsWith('/api/car')) return false;
     try {
@@ -242,5 +257,5 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
       return fail(res, e, e.status || (e instanceof BL.BluelinkError ? 502 : 400)), true;
     }
   }
-  return Object.assign(handle, { lock, stop, view, report, passengerOf: uid => (all[uid] && all[uid].passenger) || null, linked: uid => !!(all[uid] && all[uid].car && all[uid].pin) });
+  return Object.assign(handle, { lock, stop, view, report, reading, passengerOf: uid => (all[uid] && all[uid].passenger) || null, linked: uid => !!(all[uid] && all[uid].car && all[uid].pin) });
 };

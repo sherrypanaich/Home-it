@@ -192,6 +192,17 @@ html.is-offline [data-light], html.is-offline [data-tv], html.is-offline [data-p
 .pg__li .hi-check { flex: 1; min-width: 0; }
 .pg__li .hi-check__text { overflow: hidden; text-overflow: ellipsis; }
 .pg__rows { display: grid; }
+/* priority: a small tag on a row (High, Low), and the button on the Lists page that steps it on */
+.pri { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--space-2); margin-right: var(--space-2); border-radius: var(--radius-pill); background: var(--surface-200); color: var(--ink-muted); font: 600 12px/16px var(--font-sans); white-space: nowrap; vertical-align: middle; }
+.pri:last-child { margin-right: 0; }
+.pri--high { background: var(--alert-soft); color: var(--alert-ink); }
+.pri--btn { flex: none; box-sizing: border-box; justify-content: center; min-width: 56px; height: 40px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: transparent; cursor: pointer; font: 600 14px/20px var(--font-sans); }
+.pri--btn.pri--high { border-color: transparent; background: var(--alert-soft); }
+.pri--btn.pri--low { border-style: dashed; }
+.pri--btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.hi-check.is-done .pri { opacity: .55; }
+/* the Inbox item sheet on a phone: its three buttons stack, so nothing runs past the edge */
+@media (max-width: 520px) { .ibs { grid-template-columns: minmax(0, 1fr); } .ibs .hi-sheet__keys { grid-template-columns: minmax(0, 1fr); } }
 .pg__add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); }
 .pg__add .hi-field { min-width: 0; }
 .pg__rep { grid-column: 1 / -1; }
