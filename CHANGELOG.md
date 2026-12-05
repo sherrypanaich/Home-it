@@ -1,5 +1,13 @@
 # What's new in Home it
 
+## v2.11.1 · December 5, 2026
+
+**Feels like an app on your phone.** Screens stay put when you drag them.
+
+### Fixed
+- **Nothing slides sideways on the phone.** Sheets only move up and down, the page doesn’t bounce past its ends, and date and time boxes fit their column on iPhone.
+- **“Wake 10 minutes earlier?” fits on a phone.** Its two answers ran past the right edge of the screen; two answer buttons side by side now wrap their words.
+
 ## v2.11.0 · December 5, 2026
 
 **A simpler phone.** The phone is now a small remote for leaving, being out and coming home. The bedroom screen keeps everything else. Each phone picks its own layout.

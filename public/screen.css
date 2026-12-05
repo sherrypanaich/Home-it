@@ -420,3 +420,15 @@ html[data-mode="display"] .pg__pickfoot { gap: var(--space-1); padding-top: var(
 .nc .hi-ready { min-height: 56px; padding: var(--space-1) 0; }
 .nc { gap: var(--space-4); }
 .p--page .hi-setting:has(> .hi-stepper) { flex-wrap: wrap; }
+
+/* On a phone it feels like an app: nothing slides sideways, the page doesn't bounce past its ends,
+   a sheet only moves up and down, and iPhone date and time boxes fit their column
+   (iPhone draws them at their own width and ignores width:100%) */
+html[data-mode="phone"] { overflow-x: hidden; overflow-x: clip; overscroll-behavior: none; touch-action: pan-y; }
+html[data-mode="phone"] body { overflow-x: clip; max-width: 100%; }
+.hi-sheet { overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
+.hi-field__input:is([type=date], [type=time], [type=month], [type=datetime-local]) { -webkit-appearance: none; appearance: none; display: block; max-width: 100%; text-align: left; }
+.hi-field__input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.hi-field > *, .pg__two > * { min-width: 0; }
+/* two answer buttons side by side on a phone wrap their words instead of pushing the sheet past the edge */
+@media (max-width: 520px) { .hi-sheet__keys { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hi-sheet__keys > .hi-btn { min-width: 0; white-space: normal; text-align: center; line-height: 20px; padding-inline: var(--space-3); } }
