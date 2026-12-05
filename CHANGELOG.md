@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.8.1 · Draft
+## v2.8.1 · December 4, 2026
 
 **Bills every 2 weeks add up right.** Budget it can now have bills that come every 2 weeks (biweekly) or every week.
 
