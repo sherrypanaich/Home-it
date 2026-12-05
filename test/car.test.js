@@ -19,7 +19,9 @@ test('the weather picks run time and heat, always 2 to 8 minutes', () => {
   assert.equal(at(4, 3, 6).defrost, false);
   assert.equal(at(-8, 73).minutes, 8, 'snow adds 2 minutes');
   assert.equal(at(-15, 73).minutes, 8, 'never more than 8');
-  assert.equal(at(12, 61).defrost, true, 'rain turns defrost on');
+  assert.equal(at(12, 61).defrost, false, 'rain at 14° needs no defrost');
+  assert.equal(P.plan({ ok: true, temp: 8, feels: 6, code: 45 }).defrost, true, 'fog turns the front defrost on');
+  assert.equal(P.plan({ ok: true, temp: 2, feels: -1, code: 61 }).defrost, true, 'rain near freezing can ice the glass');
   assert.equal(at(28).seats, 'off', 'no cooled seats unless the car has them');
   assert.equal(P.plan({ ok: true, temp: 30, feels: 28, code: 0 }, { vented: true }).seats, 'medium cool');
   assert.equal(P.plan(null).minutes, 5, 'no weather: a normal start');
@@ -27,6 +29,27 @@ test('the weather picks run time and heat, always 2 to 8 minutes', () => {
   assert.equal(P.plan({ ok: true, temp: -20, feels: -20, code: 0 }, { extra: 2 }).minutes, 8);
   assert.equal(P.plan({ ok: true, temp: 10, feels: 10, code: 0 }, { extra: -2 }).minutes, 2);
   assert.equal(P.plan({ ok: true, temp: -20, feels: -20, code: 0 }, { warmer: 2 }).temp, 28);
+});
+
+test('Dec 4: rain on a mild, windy evening is no reason for defrost or a long run', () => {
+  // 9 PM in Belleville: drizzle, 7° but feeling like 4.5° in the wind. It got the "Cold" plan and both defrosters.
+  for (const code of [51, 61, 63, 80, 81]) {
+    const r = P.plan({ ok: true, temp: 7, feels: 4.5, code });
+    assert.equal(r.defrost, false, 'no front defrost for rain at 5°');
+    assert.equal(r.rear, false, 'no rear defrost either');
+    assert.equal(r.minutes, 3, 'a short run: wind doesn’t make a parked car colder than the air');
+    assert.equal(r.temp, 22, 'still warm inside'); assert.equal(r.seats, 'low');
+    assert.doesNotMatch(r.why, /defrost/);
+  }
+  // around 4° with no wind it is still the cold band, with the heated wheel, but no rear defrost unless frost is likely
+  const cold = P.plan({ ok: true, temp: 4, feels: 4, code: 61 });
+  assert.equal(cold.minutes, 5); assert.equal(cold.rear, false); assert.equal(cold.defrost, false); assert.equal(cold.wheel, true);
+  // near freezing the rain can ice the glass: both defrosters
+  const icy = P.plan({ ok: true, temp: 2, feels: -2, code: 61 });
+  assert.ok(icy.defrost && icy.rear); assert.match(icy.why, /rain near freezing/);
+  // real cold still counts the wind, half of it
+  assert.equal(P.plan({ ok: true, temp: -6, feels: -12, code: 0 }).temp, 25);
+  assert.equal(P.plan({ ok: true, temp: -10, feels: -18, code: 0 }).temp, 26);
 });
 
 test('what the screen sends is kept in range', () => {
@@ -113,7 +136,7 @@ test('the car pages need signing in', async () => {
 test('adding the car: email, password, PIN, then the code Hyundai sends', async () => {
   let r = await call('/api/car');
   assert.equal(r.json.linked, false);
-  assert.equal(r.json.plan.minutes, 6, 'feels -0.6° in the stand-in weather');
+  assert.equal(r.json.plan.minutes, 5, '3.4° air that feels -0.6° in the wind: wind counts half, so about 1.4°, the 0-5° band');
   assert.equal((await call('/api/car/link', { email: 'sherry@example.com', password: 'car pw', pin: '12' })).status, 400);
   assert.equal((await call('/api/car/link', { email: 'sherry@example.com', password: 'wrong', pin: '1234' })).json.error, 'That email and password don’t match.');
   r = await call('/api/car/link', { email: 'sherry@example.com', password: 'car pw', pin: '1234' });
@@ -330,7 +353,7 @@ test('the cabin temperature follows how cold it is now and how cold the car got 
   const hot = at(28, 29, 2, 1); assert.strictEqual(hot.cool, true); assert.strictEqual(hot.temp, 21); assert.doesNotMatch(hot.why, /overnight/);
   assert.ok(at(4, 3, -30, 0).minutes <= P.MAX && at(-40, -45, -45, 0).temp <= P.HIGH, 'never past the longest run or the hottest setting');
   // you still have the last word: warmer/cooler in Your car, and any start can be changed before it goes
-  assert.strictEqual(P.plan({ ok: true, temp: -2, feels: -6, code: 0 }, { warmer: -2 }).temp, 23);
+  assert.strictEqual(P.plan({ ok: true, temp: -4, feels: -8, code: 0 }, { warmer: -2 }).temp, 23);
   assert.strictEqual(P.tidy({ temp: 22 }, at(-2, -6, -8, 1)).temp, 22);
   // the plan is only a plan: car.js has no clock, schedule or timer that could start the car
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'car.js'), 'utf8');
