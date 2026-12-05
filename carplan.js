@@ -59,10 +59,9 @@
     else r = { minutes: 2, temp: 21, defrost: false, rear: false, wheel: false, seats: 'off', why: 'Mild, fan only' };
     const bits = [r.why + ' (feels ' + Math.round(f) + '°' + (windy ? ' in the wind, ' + Math.round(t) + '° air' : '') + (night ? ', car about ' + Math.round(soak) + '° after ' + Math.round(lo) + '° overnight' : r.cool && baked ? ', car about ' + Math.round(heat) + '° in the sun' : '') + ', so ' + r.temp + '°)'];
     if (snow) { r.minutes += 2; r.defrost = true; r.rear = true; bits.push('snow or ice, so extra time and defrost'); }
-    // Fog clouds the windshield, so it gets the front defrost. Rain alone doesn't need defrost or extra time:
-    // only rain near freezing (3° or less) can ice the glass, so only then do both defrosters come on.
-    else if (wet && !r.cool && (code === 45 || code === 48)) { r.defrost = true; bits.push('foggy, so defrost'); }
-    else if (wet && !r.cool && t <= 3) { r.defrost = true; r.rear = true; bits.push('rain near freezing, so defrost'); }
+    // Rain or fog alone doesn't need defrost (Dec 4: the wipers handle the outside, one tap on defrost while driving
+    // clears the inside). Only near freezing (3° or less) can they ice the glass, so only then do both defrosters come on.
+    else if (wet && !r.cool && t <= 3) { r.defrost = true; r.rear = true; bits.push((code === 45 || code === 48 ? 'fog' : 'rain') + ' near freezing, so defrost'); }
     // Frost on the glass after a night near freezing, until the morning has had a few hours to melt it.
     if (!r.cool && !snow && Number.isFinite(lo) && lo <= 2 && ago <= 5 && !r.defrost) {
       r.defrost = true; r.rear = true; bits.push('it was ' + Math.round(lo) + '° overnight, so defrost for frost');

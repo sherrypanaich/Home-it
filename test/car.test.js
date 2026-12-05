@@ -20,7 +20,8 @@ test('the weather picks run time and heat, always 2 to 8 minutes', () => {
   assert.equal(at(-8, 73).minutes, 8, 'snow adds 2 minutes');
   assert.equal(at(-15, 73).minutes, 8, 'never more than 8');
   assert.equal(at(12, 61).defrost, false, 'rain at 14° needs no defrost');
-  assert.equal(P.plan({ ok: true, temp: 8, feels: 6, code: 45 }).defrost, true, 'fog turns the front defrost on');
+  assert.equal(P.plan({ ok: true, temp: 8, feels: 6, code: 45 }).defrost, false, 'fog alone needs no defrost');
+  assert.equal(P.plan({ ok: true, temp: 1, feels: -2, code: 48 }).defrost, true, 'freezing fog can ice the glass');
   assert.equal(P.plan({ ok: true, temp: 2, feels: -1, code: 61 }).defrost, true, 'rain near freezing can ice the glass');
   assert.equal(at(28).seats, 'off', 'no cooled seats unless the car has them');
   assert.equal(P.plan({ ok: true, temp: 30, feels: 28, code: 0 }, { vented: true }).seats, 'medium cool');
