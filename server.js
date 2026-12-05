@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.11.4';
+const VERSION = '2.12.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -367,6 +367,39 @@ async function moneyFor(uid) {
   return res;
 }
 
+// ---------- your other apps, watched: a heads-up in the Inbox when one stops answering or stops taking the key ----------
+// Every 5 minutes Home it asks each linked app its usual question. An app that turns the key down (after a password
+// reset, or a key that was removed) gets a heads-up at once, since it won't come back by itself; one that doesn't
+// answer gets one after 15 minutes. The heads-up goes away by itself once the app answers again.
+const appHealth = new Map();   // uid:kind -> { since, state }
+const DOWN_MS = +process.env.APP_DOWN_MS || 15 * 60e3;
+function headsUp(uid, kind, state, since) {
+  const name = APPS[kind].name, key = 'app:' + kind;
+  if (state === 'ok') {
+    const x = (stateOf(uid).inbox || []).find(y => y.key === key);
+    if (x) { applyOp(uid, 'inbox.del', { id: x.id }); changed(uid); }
+    return;
+  }
+  const at = new Date(since).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
+  const card = state === 'key'
+    ? { t: name + ' stopped accepting Home it’s key', kind: 'todo', p: 'med', note: `This happens after a password reset in ${name}, or when the key is removed there. Your money cards and voice use it. To link again, run ./apps link YOURNAME on the laptop (or node server.js link-${kind} YOURNAME in the Home it folder).` }
+    : { t: name + ' isn’t answering', kind: 'info', note: `Home it hasn’t reached it since ${at}. The laptop may be busy, or the app stopped. ./apps status on the laptop shows it, and ./apps start starts it again.` };
+  try { applyOp(uid, 'inbox.add', Object.assign(card, { from: 'Home it', key, reopen: true })); changed(uid); } catch (e) { console.error('App heads-up:', e.message); }
+}
+async function watchApps() {
+  for (const [uid, u] of Object.entries(users.users)) for (const kind of Object.keys(APPS)) {
+    const link = u.apps && u.apps[kind], id = uid + ':' + kind, was = appHealth.get(id);
+    if (!link) { if (was) { appHealth.delete(id); headsUp(uid, kind, 'ok'); } continue; }
+    let state = 'ok';
+    try { await askApp(link, APPS[kind].tool); } catch (e) { state = /^answered 40[13]$/.test(e.message) ? 'key' : 'down'; }
+    const since = was && was.state === state ? was.since : Date.now(), told = was && was.state === state && was.told;
+    const now = { state, since, told };
+    if (state === 'ok') { if (!was || was.state !== 'ok') headsUp(uid, kind, 'ok'); }
+    else if (!told && (state === 'key' || Date.now() - since >= DOWN_MS)) { headsUp(uid, kind, state, since); now.told = true; }
+    appHealth.set(id, now);
+  }
+}
+
 // ---------- your other apps: where they are, and opening one already signed in ----------
 // An app shows up when its address is set (SPLIT_IT_URL, BUDGET_IT_URL in home-it.env), typed in Settings, or linked
 // for the money cards. Opening one asks it for a one-time sign-in address with the linked key (links.js); a key that
@@ -553,6 +586,81 @@ const callsOf = uid => stateOf(uid).voice.words.filter(x => x.role === 'call').m
 // Returns { say, do }: say is the sentence for the screen and the voice; do is for the screen (timer, page, car, goodnight).
 // o.laptop: the words came from the Home it laptop's own microphone (its listener or its screen), not from an assistant.
 const lastTopic = new Map();   // uid -> { c, at }: what "turn it off" means for a few minutes
+// ---------- money and chores by voice: Split it and Budget it do the work, Home it asks first ----------
+// "Split 40 for groceries", "I spent 12 cash on lunch", "I did the dishes". Each one is read back with "Say yes or no"
+// (the follow-up 'app-do'), and only a yes sends it, with the linked key, the way an assistant would.
+const sayDollars = n => { const d = Math.floor(n + 1e-9), c = Math.round((n - d) * 100); return d ? d.toLocaleString('en-CA') + ' dollar' + (d === 1 ? '' : 's') + (c ? ' ' + c : '') : c + ' cents'; };
+const capFirst = t => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
+const linkOf = (uid, kind) => users.users[uid]?.apps?.[kind] || null;
+// Split it's groups, by name (Split it 2.2 and later send them as data; older ones as "Name: you, Mo" lines)
+async function splitGroups(link) {
+  const r = await askApp(link, 'list_groups');
+  if (r.data && Array.isArray(r.data.groups)) return r.data.groups.map(g => String(g && g.name || '').trim()).filter(Boolean);
+  return r.text.split('\n').map(l => { const m = /^\s*"((?:[^"\\]|\\.)*)"\s*:/.exec(l); return (m ? m[1] : l.split(':')[0]).trim(); }).filter(g => g && !/not in any groups/i.test(g));
+}
+async function spendAsk(uid, c) {
+  const link = linkOf(uid, c.app); if (!link) return { say: APPS[c.app].name + ' isn’t linked to Home it yet.' };
+  const what = capFirst(c.what).slice(0, 60);
+  if (c.app === 'budget') return { say: `Add ${sayDollars(c.amount)} cash for ${c.what} to Budget it? Say yes or no.`,
+    follow: { k: 'app-do', act: { app: 'budget', tool: 'add_cash_purchase', args: { amount: c.amount, what }, done: `Added ${sayDollars(c.amount)} for ${c.what} to Budget it` } } };
+  let groups; try { groups = await splitGroups(link); } catch { return { say: 'I can’t reach Split it right now.' }; }
+  if (!groups.length) return { say: 'You’re not in any Split it groups yet.' };
+  const n = CMD.norm, want = c.group ? n(c.group) : '';
+  const g = want ? groups.find(x => n(x) === want) || groups.find(x => n(x).startsWith(want) || want.startsWith(n(x))) : groups.length === 1 ? groups[0] : null;
+  if (!g) return { say: (want ? 'I don’t see that group. ' : '') + 'Which group: ' + groups.slice(0, 4).join(', or ') + '?', follow: { k: 'spend-group', c, groups: groups.slice(0, 20) } };
+  return { say: `Add ${sayDollars(c.amount)} for ${c.what} to Split it, shared in ${g}? Say yes or no.`,
+    follow: { k: 'app-do', act: { app: 'split', tool: 'add_expense', args: { title: what, amount: c.amount, group: g }, done: `Added ${sayDollars(c.amount)} for ${c.what} to ${g} in Split it` } } };
+}
+// A yes to the question: sent to the app, and the money card asks again next time
+async function appDo(uid, act) {
+  const link = linkOf(uid, act.app); if (!link) return APPS[act.app].name + ' isn’t linked to Home it yet.';
+  try {
+    const r = await askApp(link, act.tool, act.args);
+    moneyCache.delete(uid + ':' + act.app); changed(uid);
+    if (/^Already added/i.test(r.text)) return 'That was already added a moment ago, so I didn’t add it again';
+    const next = act.tool === 'chore_done' && /([^.:"]+)’s turn next/.exec(r.text);
+    return act.done + (next ? '. ' + next[1].trim() + '’s turn next' : '');
+  } catch (e) { return APPS[act.app].name + ' didn’t take it: ' + String(e.message || '').replace(/["“”]/g, '').slice(0, 140); }
+}
+// "I did the dishes": your Split it chore by that name, else a to-do of yours with that name
+async function choreSay(uid, t) {
+  const link = linkOf(uid, 'split'), q = CMD.norm(t), stem = w => w.replace(/(ing|es|s)$/, '');
+  const words = q.split(' ').filter(w => !['the', 'my', 'a', 'an', 'out', 'up'].includes(w)).map(stem);
+  const like = name => { const n = CMD.norm(name); if (n === q || n.includes(q) || (n.length > 2 && q.includes(n))) return true; const nw = n.split(' ').map(stem); return words.length > 0 && words.every(w => nw.includes(w)); };
+  let chores = [];
+  if (link) try { const r = await askApp(link, 'list_chores'); chores = r.data && Array.isArray(r.data.chores) ? r.data.chores.filter(x => x && x.title) : []; } catch { return { say: 'I can’t reach Split it right now.' }; }
+  const hits = chores.filter(x => like(x.title));
+  if (hits.length === 1) {
+    const x = hits[0], title = String(x.title).slice(0, 60);
+    return { say: `Mark ${title} done in Split it?${x.yourTurn || !x.who ? '' : ' It’s ' + String(x.who).slice(0, 30) + '’s turn.'} Say yes or no.`,
+      follow: { k: 'app-do', act: { app: 'split', tool: 'chore_done', args: { chore: title, ...(x.group ? { group: String(x.group).slice(0, 60) } : {}) }, done: `Marked ${title} done` } } };
+  }
+  if (hits.length > 1) return { say: 'There’s more than one chore like that: ' + hits.slice(0, 3).map(x => x.title + (x.group ? ' in ' + x.group : '')).join(', ') + '. Say the whole name.' };
+  const s = stateOf(uid);
+  for (const key of Object.keys(s.lists || {})) {
+    const item = (s.lists[key] || []).find(x => !x.d && like(x.t));
+    if (item) { applyOp(uid, 'todo.toggle', { list: key, id: item.id }); changed(uid); return { say: 'Ticked off ' + item.t }; }
+  }
+  return { say: link ? 'I couldn’t find a chore called ' + t + ' in Split it, or on your lists.' : t + ' isn’t on your lists, and Split it isn’t linked for chores.' };
+}
+// "When do I get paid": the payday from Budget it, and your shifts since the last one times your rate
+async function paySay(uid) {
+  const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return 'Money is hidden in company mode.';
+  const pay = m.budget && m.budget.payday, s = stateOf(uid), t = today(), now = new Date(), h = H.payHours(s, pay, t, now.getHours() * 60 + now.getMinutes()), bits = [];
+  if (pay) {
+    const days = Math.round((new Date(pay.next + 'T12:00') - new Date(t + 'T12:00')) / 864e5);
+    bits.push('Payday is ' + (days === 0 ? 'today' : days === 1 ? 'tomorrow' : dayName(pay.next) + ' the ' + ordinal(+pay.next.slice(8)) + ', in ' + days + ' days'));
+    if (pay.amount) bits.push('Last time it was about ' + sayDollars(Math.round(pay.amount)));
+  } else bits.push(linkOf(uid, 'budget') ? 'Budget it hasn’t spotted your payday yet. It needs two paycheques' : 'Link Budget it and I can tell you your payday');
+  const n = v => Math.round(v / 6) / 10, hrs = (v, more) => n(v) + (more ? ' more' : '') + ' hour' + (n(v) === 1 ? '' : 's');
+  if (h.worked || h.planned) {
+    bits.push((pay && pay.last ? 'Since your last payday you’ve worked ' : 'In the last two weeks you’ve worked ') + hrs(h.worked) + (h.planned ? ', with ' + hrs(h.planned, true) + ' on your schedule' + (pay ? ' before then' : '') : ''));
+    if (h.gross) bits.push('At ' + sayDollars(h.rate) + ' an hour that’s about ' + sayDollars(Math.round(h.gross)) + ' before tax');
+  }
+  return bits.join('. ') + '.';
+}
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+
 async function runVoice(uid, words, free, o = {}) {
   const c = o.parsed || CMD.parse(words, voiceCtx(uid)), s = stateOf(uid);
   if (['lights', 'tv', 'ps5', 'music', 'alarm', 'timer'].includes(c.kind)) lastTopic.set(uid, { c, at: Date.now() });
@@ -642,6 +750,18 @@ async function runVoice(uid, words, free, o = {}) {
       if (!o.laptop) return { say: '', do: { car: c.act } };   // an assistant: mcp.js says no
       return { say: await tryIt(async () => { if (c.act === 'lock') { await car.lock(uid, true, 'voice'); return 'Locking the car'; } return car.stop(uid); }) };
     }
+    case 'spend': {   // "split 40 for groceries", "I spent 12 cash on lunch": read back, then a yes sends it
+      if (!o.laptop) return { say: 'Money is added by voice on the laptop only. Use Split it’s add_expense or Budget it’s add_cash_purchase.' };
+      if (o.noMoney) return { say: 'I’ll keep money for when it’s just you. Add it on your phone.' };
+      if (s.settings.company === today()) return { say: 'Money is hidden in company mode.' };
+      const has = { split: !!linkOf(uid, 'split'), budget: !!linkOf(uid, 'budget') };
+      if (!c.app && !has.split && !has.budget) return { say: 'Split it and Budget it aren’t linked to Home it yet.' };
+      if (!c.app && has.split && has.budget) return { say: `${capFirst(sayDollars(c.amount))} for ${c.what}: shared in Split it, or cash in Budget it? Say split or cash.`, follow: { k: 'spend-where', c } };
+      return spendAsk(uid, Object.assign({}, c, { app: c.app || (has.split ? 'split' : 'budget') }));
+    }
+    case 'chore':   // "I did the dishes": your chore in Split it (asks first), or a to-do with that name
+      if (!o.laptop) return { say: 'Chores are marked done by voice on the laptop only. Use Split it’s chore_done.' };
+      return choreSay(uid, c.t);
     case 'page': return { say: '', do: { page: c.page } };
     case 'yes': case 'no': case 'cancel':
       if (c.kind === 'cancel' && alarms.isRinging(uid)) { const a = alarms.stop(uid); return { say: a.kind === 'alarm' ? 'Alarm off' : 'Okay', do: { cancel: true } }; }
@@ -732,7 +852,8 @@ async function runVoice(uid, words, free, o = {}) {
         if (!l.length) return { say: 'Your inbox is clear' };
         return { say: l.length + ' thing' + (l.length > 1 ? 's' : '') + ' in your inbox. ' + l.slice(0, 4).map(x => x.t).join('. ') + (l.length > 4 ? '. And ' + (l.length - 4) + ' more' : ''), do: { page: 'inbox' } };
       }
-      if ((c.what === 'bills' || c.what === 'money') && o.noMoney) return { say: 'I’ll keep money for when it’s just you. It’s on your phone.' };
+      if ((c.what === 'bills' || c.what === 'money' || c.what === 'pay') && o.noMoney) return { say: 'I’ll keep money for when it’s just you. It’s on your phone.' };
+      if (c.what === 'pay') return { say: await paySay(uid) };
       if (c.what === 'bills') {
         const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return { say: 'Money is hidden in company mode.' };
         const t = today(), b = H.billList(s, m.budget && m.budget.bills, t, 14).filter(x => !x.paid);
@@ -1046,6 +1167,24 @@ async function heard(uid, text, free, woke, grammar, via, print) {
       const msg = teachWord(uid, word, means, 'jar'), r = await runVoice(uid, f.words, free, { laptop: true });
       return finish(uid, w, { heard: said, say: r.missed ? msg + '.' : 'Got it. ' + (r.say || ''), do: r.missed ? {} : r.do || {} });
     }
+    // "Add 40 dollars for groceries to Split it? Say yes or no." / "Split or cash?" / "Which group?"
+    if (f.k === 'app-do') {
+      if (k === 'yes') { w.follow = null; return finish(uid, w, { heard: said, say: await appDo(uid, f.act), do: {} }); }
+      if (k === 'cancel' || k === 'no') { w.follow = null; return finish(uid, w, { heard: said, say: 'Okay, I left it', do: {} }); }
+    }
+    if (f.k === 'spend-where' || f.k === 'spend-group') {
+      let r = null;
+      if (k !== 'cancel' && k !== 'no') {
+        if (f.k === 'spend-where') {
+          const app = /\b(split|split it|shared|share|house|housemates?|group)\b/.test(said) ? 'split' : /\b(cash|budget|budget it|mine|just me|me)\b/.test(said) ? 'budget' : null;
+          if (app) r = await spendAsk(uid, Object.assign({}, f.c, { app }));
+        } else {
+          const n = CMD.norm, g = f.groups.find(x => n(x) === said || said.includes(n(x)) || n(x).startsWith(said));
+          if (g) r = await spendAsk(uid, Object.assign({}, f.c, { app: 'split', group: g }));
+        }
+      } else { w.follow = null; return finish(uid, w, { heard: said, say: 'Okay, I left it', do: {} }); }
+      if (r) { w.follow = null; return finish(uid, w, { heard: said, say: r.say || '', do: {}, follow: r.follow }); }
+    }
     if (k === 'cancel' || k === 'no') { w.follow = null; return finish(uid, w, { heard: said, say: 'Okay', do: {} }); }
     // learning your voice: each sentence you say adds one print, five in all
     if (f.k === 'enroll') {
@@ -1088,7 +1227,8 @@ async function heard(uid, text, free, woke, grammar, via, print) {
     if (!CMD.wake(text, set.wake, callsOf(uid)).woke && f.k !== 'suggest' && !f.again) {   // didn't catch the answer: ask once more
       f.again = true; f.until = now + 15000;
       const again = { alarm: 'Sorry, what time? Like 6 30 am.', timer: 'Sorry, how long? Like 10 minutes.', choose: 'Sorry, which one?', vague: 'Sorry, the lights, the TV, the PS5, or the music?',
-        'which-alarm': 'Sorry, which alarm? Say the time, or all of them.', 'which-remind': 'Sorry, which reminder? Or say all of them.' }[f.k] || 'Sorry, when? Like at 5 pm, or in 20 minutes.';
+        'which-alarm': 'Sorry, which alarm? Say the time, or all of them.', 'which-remind': 'Sorry, which reminder? Or say all of them.',
+        'app-do': 'Sorry, yes or no?', 'spend-where': 'Sorry, split or cash?', 'spend-group': 'Sorry, which group? ' + (f.groups || []).slice(0, 4).join(', or ') + '?' }[f.k] || 'Sorry, when? Like at 5 pm, or in 20 minutes.';
       return finish(uid, w, { heard: said, say: again, do: {}, listen: true });
     }
     w.follow = null;
@@ -1570,6 +1710,8 @@ if (require.main === module) {
     try { if (sealLinkKeys() || sessionsMoved) saveUsers(); } catch (e) { console.error('Couldn’t lock the saved keys:', e.message); }
     backup(); setInterval(backup, 6 * 3600e3);
     setInterval(planTick, +process.env.PLAN_TICK_MS || 60e3); setTimeout(planTick, 3000);
+    const watch = () => watchApps().catch(e => console.error('Watching the other apps:', e.message));
+    setInterval(watch, +process.env.APP_WATCH_MS || 5 * 60e3); setTimeout(watch, +process.env.APP_WATCH_MS || 60e3);
     http.createServer((req, res) => handle(req, res).catch(e => {
       if (!e.status) console.error(e);
       if (!res.headersSent) send(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong on the laptop. Try again.' });

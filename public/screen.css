@@ -432,3 +432,34 @@ html[data-mode="phone"] body { overflow-x: clip; max-width: 100%; }
 .hi-field > *, .pg__two > * { min-width: 0; }
 /* two answer buttons side by side on a phone wrap their words instead of pushing the sheet past the edge */
 @media (max-width: 520px) { .hi-sheet__keys { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hi-sheet__keys > .hi-btn { min-width: 0; white-space: normal; text-align: center; line-height: 20px; padding-inline: var(--space-3); } }
+/* v2.12.0 look: the busiest afternoon (leave card, weather warning, lights still on) ran past the bottom of the screen.
+   The greeting stays on one line and the right column tightens, so the voice hint and Heading out are always in view. */
+.door__hello { font-size: 28px; line-height: 32px; margin-top: var(--space-4); text-wrap: balance; }
+.door__arc { margin-top: var(--space-4); }
+.door__voice { margin-top: var(--space-4); }
+.door__go { gap: var(--space-3); }
+.door__leave { gap: var(--space-2); }
+.door__plan { padding-top: var(--space-3); }
+.door__on { gap: var(--space-2); }
+.door__on .hi-tile { min-height: 0; padding: var(--space-3); gap: var(--space-1); }
+.door__on.hi-card { padding-block: var(--space-4); }
+.door__on .hi-tile__icon { width: 40px; height: 40px; }
+/* Money: the number you came for is the one glowing card (as in Budget it and Drive it) */
+.money__safe { background: var(--glow); color: var(--on-glow); border-radius: var(--radius-xl, 28px); padding: var(--space-5); box-shadow: var(--shadow-halo); }
+.money__safe .hi-caption, .money__safe .hi-reading__note { color: inherit; opacity: .8; }
+.money__safe .hi-amount { color: inherit; }
+/* over: soft red with the alert ink (as Budget it); Budget it not answering: no glow for a number that isn't there */
+.money__safe--over { background: var(--alert-soft); color: var(--alert-ink); box-shadow: none; }
+.money__safe--quiet { background: transparent; color: inherit; box-shadow: none; padding: 0; }
+.money__owed { border-top: 0; padding-top: 0; margin-top: var(--space-5); padding-left: var(--space-2); }
+/* Phone lists: a long title keeps the full width, and its tag and time sit on a quiet second line under it
+   (they used to squeeze the title into three short lines). */
+.p .hi-check { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--space-3); row-gap: 0; align-items: center; padding: var(--space-3) 0; }
+.p .hi-check__box { grid-row: 1 / span 2; }
+.p .hi-check__text { grid-column: 2; white-space: normal; }
+.p .hi-check__meta { grid-column: 2; margin-left: 0; display: flex; align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; margin-top: 2px; }
+.p .hi-check:not(:has(.hi-check__meta)) .hi-check__box { grid-row: 1; }
+
+/* the phone's tab bar matches the bar in Split it, Budget it and Drive it: same height, same pill, same label size */
+.p .hi-nav { width: min(528px, calc(100vw - 32px)); padding: 8px; gap: 4px; border-radius: 32px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+.p .hi-nav:not(.hi-nav--rail) .hi-nav__item { min-height: 60px; height: auto; border-radius: 24px; gap: 4px; font-size: 12px; line-height: 16px; letter-spacing: .04em; }

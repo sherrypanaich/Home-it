@@ -11,6 +11,8 @@
     page: null, stack: [], f: {}, arm: '', armAt: 0, week: 0, set: store.get('set') || 'lights', osk: store.get('osk') === '1', idleAt: Date.now(), kbLift: 0, carAsk: false, wasOffline: 0 };
   // the phone's layout, kept on each phone: 'a' one screen (the default), 'b' two tabs (Today and House)
   var PLAY = store.get('playout') === 'b' ? 'b' : 'a';
+  // the phone's look, kept on each phone: 'auto' follows the time of day like the bedroom screen, or always Day / always Night
+  var PLOOK = ({ day: 'day', night: 'night' })[store.get('plook')] || 'auto';
   if (MODE === 'phone') ui.screen = PLAY === 'b' && store.get('pscreen') === 'house' ? 'house' : 'today';
   else if (['today', 'room', 'money'].indexOf(ui.screen) < 0) ui.screen = 'today';
 
@@ -109,6 +111,7 @@
   function company(){ return V && V.company; }
   // Night look by day and night, Day look in daylight, Sleep while the bedside clock shows
   function themeFor(){
+    if (MODE === 'phone' && PLOOK !== 'auto') return PLOOK;
     var look = S.settings.look;
     if (look === 'light') return 'day';
     if (look === 'dark') return 'night';
@@ -184,7 +187,9 @@
     return '<div class="hi-seg hi-seg--block" role="group" aria-label="Priority">' + [['low', 'Low'], ['med', 'Medium'], ['high', 'High']].map(function(o){ return '<button class="hi-seg__item" type="button" data-act="' + act + '" data-k="prio" data-v="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
   }
   function todoRow(x, list){
-    return '<button class="hi-check' + (x.d ? ' is-done' : '') + '" aria-pressed="' + !!x.d + '" data-todo="' + esc(x.id) + '" data-list="' + list + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
+    // a to-do with a time that has passed shows late, like Needs you does
+    var late = !x.d && /^\d\d:\d\d$/.test(x.due || '') && H.mins(x.due) < V.nowM;
+    return '<button class="hi-check' + (x.d ? ' is-done' : '') + (late ? ' is-late' : '') + '" aria-pressed="' + !!x.d + '" data-todo="' + esc(x.id) + '" data-list="' + list + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
       + (x.due || prioTag(x) ? '<span class="hi-check__meta">' + prioTag(x) + (x.due ? esc(H.fmtTime(x.due)) : '') + '</span>' : '') + '</button>';
   }
   // What Split it and Budget it say is waiting on you (a payment to confirm, a bill amount, your chore, new charges).
@@ -306,16 +311,18 @@
   }
   function budgetRows(){
     var bu = MONEY.budget; if (!bu || !bu.ok || !bu.more) return [];
-    return bu.more.lines.map(function(l){ var i = l.indexOf(': '); return i > 0 ? { name: l.slice(0, i), note: l.slice(i + 2).replace(/ - /g, ', ') } : { name: l, note: '' }; });
+    return bu.more.lines.map(function(l){ var i = l.indexOf(': '); return i > 0 ? { name: l.slice(0, i), note: l.slice(i + 2).replace(/ - /g, ', ').replace(/ OVER\b/g, ' over') } : { name: l, note: '' }; });
   }
   function bills(){ var bu = MONEY.budget; return H.billList(S, bu && bu.bills, V.date, 30).filter(function(b){ return !b.paid; }); }
   function moneyRow(icon, kind, name, note, amt, cls){
     return '<div class="hi-money' + (cls ? ' ' + cls : '') + '"><span class="hi-disc' + (kind ? ' hi-disc--' + kind : '') + '">' + ico(icon) + '</span><div><p class="hi-money__name">' + esc(name) + '</p>' + (note ? '<p class="hi-money__note">' + esc(note) + '</p>' : '') + '</div>' + (amt ? '<span class="hi-money__amount">' + money(amt) + '</span>' : '') + '</div>';
   }
+  // a column of amounts lines up: always the cents ($55.00 beside $16.49, not $55)
+  function cents2(n){ return (n < 0 ? '-' : '') + '$' + Math.abs(+n).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function billRow(b){
     var when = b.days < 0 ? 'Late, was due ' + H.fmtDate(b.due) : b.days === 0 ? 'Due today' : b.days === 1 ? 'Due tomorrow' : H.DAYS_LONG[H.dow(b.due)] + ', ' + H.fmtDate(b.due).replace(/^\S+ /, '');
     var late = b.days < 0;
-    return moneyRow(b.sub ? 'arrows-clockwise' : 'receipt', late ? 'alert' : '', b.n, when + (b.sub ? ' · subscription' : ''), b.a != null ? H.cents(b.a) : '', late ? 'hi-money--late' : '');
+    return moneyRow(b.sub ? 'arrows-clockwise' : 'receipt', late ? 'alert' : '', b.n, when + (b.sub ? ' · subscription' : ''), b.a != null ? cents2(b.a) : '', late ? 'hi-money--late' : '');
   }
   function updatedAgo(){
     var at = Math.max((MONEY.split && MONEY.split.at) || 0, (MONEY.budget && MONEY.budget.at) || 0); if (!at) return '';
@@ -338,7 +345,17 @@
     var showAg = shown('today'), showTodo = shown('todo'), showWx = shown('forecast'), showOn = shown('room') && hasHome(), showComing = shown('coming');
     if (!showAg) rows = [];
     // the card holds about seven rows: plans first, then what needs you, then the to-dos still open
-    var shownRows = rows.slice(0, need.length ? 2 : 3), more = rows.length - shownRows.length, needShown = need.slice(0, 2);
+    // what's still ahead comes first: by the afternoon, the morning's gym and dentist no longer push the 2:00 shift off the card
+    var gone = function(r){ return r.done || (r.time && r.end <= V.nowM); }, ahead = rows.filter(function(r){ return !gone(r); });
+    var shownRows = (ahead.length ? ahead : rows).slice(0, need.length ? 2 : 3), more = (ahead.length ? ahead.length : rows.length) - shownRows.length, earlier = ahead.length ? rows.length - ahead.length : 0, needShown = need.slice(0, 2);
+    // in the evening, once today is over, the card looks ahead to tomorrow: from bed, the one thing you want is what's next
+    var tom = V.tomorrow, tomRows = [];
+    if (showAg && V.nowM >= 18 * 60 && !ahead.length && tom) {
+      tom.shifts.forEach(function(x){ tomRows.push({ time: x.start, title: x.place === 'Work' ? 'Work shift' : x.place, where: 'Leave ' + H.fmtTime(H.hhmm(H.mins(x.start) - (S.settings.travel || 0))) + ' · until ' + H.fmtTime(H.hhmm(H.mins(x.start) + x.mins)) }); });
+      (tom.events || []).forEach(function(e){ tomRows.push({ time: e.time || '', title: e.t, where: e.cal ? (e.from || 'Calendar') : e.time ? '' : 'Any time tomorrow', color: e.cal ? e.color || '' : '' }); });
+      tomRows.sort(function(a, b){ return (a.time || '99').localeCompare(b.time || '99'); });
+      if (tomRows.length) { shownRows = tomRows.slice(0, need.length ? 2 : 3); more = tomRows.length - shownRows.length; earlier = 0; }
+    }
     var todos = list.filter(function(x){ return !x.d; }).slice(0, Math.max(1, 6 - shownRows.length - needShown.length)), todoMore = open.length - todos.length;
     var fresh = open.filter(function(x){ return x.id === ui.added; })[0];
     if (fresh && todos.indexOf(fresh) < 0) todos[todos.length - 1] = fresh;   // the one just added is always in sight
@@ -348,8 +365,8 @@
       + (pills.length ? '<div class="door__pills">' + pills.join('') + '</div>' : '') + (showWx ? dayArc() : '')
       + (w && showWx ? '<div class="door__weather pg__tap" role="button" tabindex="0" data-page="weather" aria-label="Weather, tap for more">' + reading('Outside', deg(w.temp), s[1] + ', feels ' + deg(w.feels)) + reading('Today', deg(w.hi) + '<span class="hi-reading__unit">/ ' + deg(w.lo) + '</span>', w.rain != null ? w.rain + '% chance of rain' : '') + '</div>' : '<div class="door__weather"></div>')
       + '<div class="door__voice">' + voiceHint(lights().length ? 'lights off' : 'set a timer for ten minutes') + '</div></section>'
-      + '<section class="hi-card door__day">' + (showAg ? '<div class="door__head"><p class="hi-caption">Today</p>' + headLink('week', rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked', 'Week') + '</div>'
-      + '<div class="door__list">' + (rows.length ? shownRows.map(agendaRow).join('') + (more > 0 ? '<p class="door__more">' + more + ' more later</p>' : '') : '<p class="door__quiet">No shift and no plans today.</p>') + '</div>' : '')
+      + '<section class="hi-card door__day">' + (showAg ? '<div class="door__head"><p class="hi-caption">' + (tomRows.length ? 'Tomorrow' : 'Today') + '</p>' + headLink('week', tomRows.length ? tomRows.length + (tomRows.length === 1 ? ' thing' : ' things') : rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked', 'Week') + '</div>'
+      + '<div class="door__list">' + (rows.length || tomRows.length ? shownRows.map(agendaRow).join('') + (more > 0 || earlier > 0 || (tomRows.length && rows.length) ? '<p class="door__more">' + [more > 0 ? more + ' more later' : '', earlier > 0 ? earlier + ' earlier today' : '', tomRows.length && rows.length ? 'Nothing left today' : ''].filter(Boolean).join(' · ') + '</p>' : '') : '<p class="door__quiet">No shift and no plans today.</p>') + '</div>' : '')
       + (need.length ? '<div class="door__head"><p class="hi-caption">Needs you</p>' + headLink('inbox', need.length > needShown.length ? needShown.length + ' of ' + need.length : String(need.length), 'Inbox') + '</div><div class="door__list">' + needShown.map(inboxRow).join('') + '</div>' : '')
       + (showTodo ? '<div class="door__head"><p class="hi-caption">To-do</p>' + headLink('lists', list.length ? (list.length - open.length) + ' of ' + list.length + ' done' : 'All clear', 'Lists') + '</div>'
       + '<div class="door__todos">' + (todos.length ? todos.map(function(x){ return todoRow(x, 'today'); }).join('') + (todoMore > 0 ? '<p class="door__more">' + todoMore + ' more on the list</p>' : '') : '<p class="door__quiet">' + (list.length ? 'All done for today.' : 'Nothing on the list.') + '</p>') + '</div>'
@@ -390,7 +407,7 @@
     var bu = MONEY.budget, sp = MONEY.split, bl = bills(), sr = splitRows(), br = budgetRows();
     return '<div class="money' + priv + '">' + nav(true)
       + '<section class="money__side"><p class="hi-caption">' + esc(updatedAgo()) + '</p><h1 class="money__title">Money</h1>'
-      + (bu ? reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', bu.ok ? String(bu.sub || '').replace(/^safe to spend · /, '').replace(/^./, function(c){ return c.toUpperCase(); }) : 'Budget it isn’t answering') : '')
+      + (bu ? '<div class="money__safe' + (!bu.ok ? ' money__safe--quiet' : bu.owe ? ' money__safe--over' : '') + '">' + reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', bu.ok ? String(bu.sub || '').replace(/^safe to spend · /, '').replace(/^./, function(c){ return c.toUpperCase(); }) : 'Budget it isn’t answering') + '</div>' : '')
       + (sp ? '<div class="money__owed">' + reading(sp.owe ? 'You owe' : 'Owed to you', bigOf(sp) ? '<span class="hi-amount hi-amount--left">' + esc(sp.big) + '</span>' : '–', sp.ok ? (sp.big === 'All square' ? 'Nobody owes anything' : 'In Split it') : 'Split it isn’t answering') + '</div>' : '')
       + '<div class="hi-setting money__hide"><span>Hide amounts<span class="hi-setting__note">Dots until you turn it off</span></span><button class="hi-switch" role="switch" aria-checked="' + ui.priv + '" aria-label="Hide amounts" data-private></button></div>'
       + '<div class="money__keys">' + btn('quiet', 'Details', 'data-page="money2"', 'chart-bar') + btn('quiet', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four') + '</div></section>'
@@ -493,12 +510,14 @@
   function pPhone(){
     var a = (DEV && DEV.away) || {};
     var lay = '<div class="hi-seg hi-seg--block" role="group" aria-label="Layout on this phone">' + [['a', 'One screen'], ['b', 'Two tabs']].map(function(o){ return '<button class="hi-seg__item" type="button" data-act="playout" data-v="' + o[0] + '" aria-pressed="' + (PLAY === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    var lk = '<div class="hi-seg hi-seg--block" role="group" aria-label="Look on this phone">' + [['auto', 'Auto'], ['day', 'Day'], ['night', 'Night']].map(function(o){ return '<button class="hi-seg__item" type="button" data-act="plook" data-v="' + o[0] + '" aria-pressed="' + (PLOOK === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    var c0 = card('Look', '', lk + '<p class="pg__quiet">Auto is light by day and dark in the evening, like the bedroom screen.</p>');
     var c1 = card('Layout on this phone', '', lay + '<p class="pg__quiet">' + (PLAY === 'a' ? 'Car, lights, Heading out, Needs you and your to-dos on one screen.' : 'Today for your lists. House for the car, each light, the TV, PS5, Heading out and Goodnight.') + ' Each phone keeps its own choice.</p>');
     var c2 = card('Your phone', '', ready(true, a.hasPhone ? (a.phone || 'Your phone') : 'No phone picked yet', a.hasPhone ? 'Away and the bedroom screen PIN go by this phone being on the home Wi-Fi' : 'Away and the PIN need to know which phone is yours', a.hasPhone ? '' : 'is-waiting')
       + btn('secondary hi-btn--block', a.hasPhone ? 'Use this phone instead' : 'Use this phone', 'data-act="thisphone"', 'device-mobile'));
     var c3 = '<div class="more__foot"><a class="hi-btn hi-btn--secondary" href="api/logout">' + ico('sign-out') + 'Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div>'
       + '<p class="pg__quiet">Money, the week, weather, light colours, the TV remote, music and the other settings are on the bedroom screen.</p>';
-    return pageFrame('This phone', '', '', c1 + c2 + pinCard() + c3);
+    return pageFrame('This phone', '', '', c0 + c1 + c2 + pinCard() + c3);
   }
   // More: every other place in the app, and the settings people reach for most
   function moreHtml(){
@@ -1667,6 +1686,7 @@
     // devices and away
     dfind: function(){ post('api/devices/find', {}).then(loadDevices, oops); },
     hfind: function(){ toast('Looking for your devices…'); Promise.all([api('api/lights/find', {}).then(function(l){ if (l && l.bulbs) LIGHTS = l; }, function(){}), api('api/devices/find', {}).then(function(d){ if (d && d.away) DEV = d; }, function(){})]).then(function(){ toast('Looked again.'); render(); }); },
+    plook: function(t, d){ PLOOK = ({ day: 'day', night: 'night' })[d.v] || 'auto'; store.set('plook', PLOOK); render(); },
     playout: function(t, d){ PLAY = d.v === 'b' ? 'b' : 'a'; store.set('playout', PLAY); ui.screen = 'today'; store.set('pscreen', 'today'); toast(PLAY === 'a' ? 'One screen on this phone' : 'Two tabs on this phone'); render(); },
     lightsall: function(t){ var on = !litLights().length; I.setTile(t, on); busy('lightsall', function(){ return lightsSet('all', { on: on }); }); },
     thisphone: function(){ post('api/away/this-phone', { phone: 'your phone' }).then(loadDevices, oops); },

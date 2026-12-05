@@ -250,6 +250,49 @@
     if (!/^(play|start|put on|turn on|give me) /.test(s) && !/ (sounds?|noise)\b/.test(m[1]) && !/^sleep sounds?$/.test(m[1])) return null;
     return { kind: 'sound', act: 'play', sound: kind, minutes: m[2] ? minutesIn(m[2]) : null };
   }
+  // ---------- money, chores and pay, for Split it and Budget it ----------
+  // An amount as it comes out of norm(): "40", "12 50" ($12.50), "12 dollars 50", "12 dollars and 50 cents"
+  const AMT = '(\\d{1,5})(?: (\\d{2})(?= |$))?(?: (?:dollars?|bucks))?(?: (?:and )?(\\d{1,2})(?: cents?)?(?= |$))?';
+  const amountOf = (a, b, c) => { const v = +a + (b ? +b / 100 : c ? +c / 100 : 0); return v > 0 && v < 100000 ? Math.round(v * 100) / 100 : null; };
+  const WHAT = '(.{2,40}?)', GROUP = '(?: (?:with|in|for) (?:the )?(.{2,30}?)(?: group)?)?';
+  const MONEY = [
+    // Split it: shared with the house
+    ['split', new RegExp('^split ' + AMT + ' (?:for|on) ' + WHAT + GROUP + '$')],
+    ['split', new RegExp('^(?:add|put|log) (?:an expense (?:of )?)?' + AMT + ' (?:for|on) ' + WHAT + ' (?:to|in|on|into) split ?it' + GROUP + '$')],
+    ['split', new RegExp('^(?:i )?(?:paid|spent) ' + AMT + ' (?:for|on) ' + WHAT + ' for (?:the )?(house|home|apartment|group)$')],
+    // Budget it: cash (a card charge comes in from the bank by itself)
+    ['budget', new RegExp('^(?:i )?(?:paid|spent) ' + AMT + ' (?:in cash |cash |with cash )?(?:for|on) ' + WHAT + '(?: in cash| with cash| cash)?$'), /\bcash\b/],
+    ['budget', new RegExp('^(?:add|log|put) (?:a )?cash (?:purchase |expense |spending )?(?:of )?' + AMT + ' (?:for|on) ' + WHAT + '$')],
+    ['budget', new RegExp('^(?:add|log|put) ' + AMT + ' (?:cash )?(?:for|on) ' + WHAT + ' (?:to|in|on|into) budget ?it$')],
+    // either one: Home it asks which
+    [null, new RegExp('^(?:i )?(?:paid|spent) ' + AMT + ' (?:for|on) ' + WHAT + '$')]
+  ];
+  function moneyCmd(s) {
+    for (const [app, re, need] of MONEY) {
+      const m = re.exec(s); if (!m || (need && !need.test(s))) continue;
+      const amount = amountOf(m[1], m[2], m[3]), what = (m[4] || '').replace(/^(the|some|a|an|my) /, '').trim();
+      if (!amount || !what || /^\d+$/.test(what)) continue;
+      const g = m[5] && !/^(house|home|apartment|group)$/.test(m[5]) ? m[5] : null;
+      return { kind: 'spend', amount, what, app, group: g };
+    }
+    return null;
+  }
+  // "I did the dishes", "finished the vacuuming", "mark the recycling done", "the dishes are done"
+  function choreCmd(s) {
+    const m = /^(?:i )?(?:just )?(?:did|finished|have done|ve done|have finished|ve finished|am done with|im done with|done with|completed) (?:the |my )?(.+?)(?: chore)?$/.exec(s)
+      || /^(?:mark|tick|check) (?:off )?(?:the |my )?(.+?) (?:chore )?(?:as )?(?:done|finished|complete|completed)$/.exec(s)
+      || /^(?:the |my )?(.+?) (?:chore )?(?:is|are) (?:done|finished)$/.exec(s);
+    if (!m) return null;
+    const t = m[1].trim();
+    if (!t || t.split(' ').length > 5 || /^(it|that|this|them|everything|all|work|for (the|to)day|today|my shift|the timer|timer|the alarm|alarm)$/.test(t) || /\b(lights?|tv|ps5|music|car|alarm|timer)\b/.test(t)) return null;
+    return { kind: 'chore', t };
+  }
+  // "when do I get paid", "when is payday", "how much is my next paycheque"
+  function payAsk(s) {
+    if (/^(?:when (?:do|will) i (?:get paid|get my (?:pay|paycheque|paycheck|cheque|check))(?: next)?|when is (?:my )?(?:next )?(?:pay ?day|pay|paycheque|paycheck|pay cheque)|whens (?:my )?(?:next )?(?:pay ?day|paycheque|paycheck)|(?:how much|what) (?:is|will) (?:my )?(?:next )?(?:pay|paycheque|paycheck|pay cheque)(?: be)?|how much (?:will|do) i (?:get paid|make)(?: next| this (?:time|week|pay))?|next (?:pay ?day|paycheque|paycheck)|pay ?day)$/.test(s)) return { kind: 'ask', what: 'pay' };
+    return null;
+  }
+
   // One of your own scenes, by its name: "movie night", "run movie night", "movie night scene"
   function savedScene(s, ctx) {
     const m = /^(?:(?:run|start|do|set|activate|turn on|switch to|go to) )?(?:the |my )?(.+?)(?: (?:scene|mode|time))?$/.exec(s), q = m ? m[1] : '';
@@ -321,6 +364,10 @@
     // "make call the bank high priority": checked before everything that goes by one word in the sentence
     const ps = prioSet(s);
     if (ps) return out(Object.assign(ps, { score: 5 }));
+    // money and chores in the other apps: "split 40 for groceries", "I spent 12 cash on lunch", "I did the dishes",
+    // "when do I get paid" (Split it and Budget it do the work; Home it asks first and says what happened)
+    const money = moneyCmd(s) || choreCmd(s) || payAsk(s);
+    if (money) return out(Object.assign(money, { score: 5 }));
 
     // Home it's sentence templates first (intents.js): the most specific sentence wins, and a tie asks which one
     const hit = intentOf(s, ctx);
@@ -495,7 +542,7 @@
   }
   // What a command is about, for "did you mean the alarms or the lights?"
   const TOPICS = { alarm: 'the alarms', lights: 'the lights', sleep: 'the lights', tv: 'the TV', ps5: 'the PS5', music: 'the music', timer: 'the timer', remind: 'the reminders', alloff: 'everything',
-    car: 'the car', todo: 'your list', prio: 'your list', snooze: 'the alarm', goodnight: 'goodnight', away: 'away mode', sound: 'the sleep sound', scene: 'your scene', nightcheck: 'the night check' };
+    car: 'the car', todo: 'your list', prio: 'your list', spend: 'money', chore: 'a chore', snooze: 'the alarm', goodnight: 'goodnight', away: 'away mode', sound: 'the sleep sound', scene: 'your scene', nightcheck: 'the night check' };
   function topic(c) { return c.kind === 'ask' ? 'ask:' + c.what : TOPICS[c.kind] || c.kind; }
   function topicName(c) { return c.kind === 'ask' ? ({ alarms: 'your alarms', weather: 'the weather', bills: 'your bills', reminders: 'your reminders', inbox: 'your inbox', time: 'the time' }[c.what] || 'that') : TOPICS[c.kind] || c.kind; }
 
@@ -504,7 +551,8 @@
     'Bedroom lights 30 percent', 'Make the lights blue', 'Movie mode', 'Lights off in 20 minutes', 'Play my chill playlist on the TV', 'Next song', 'Turn the music up', 'What’s playing',
     'Add milk to shopping', 'Add call the bank, high priority', 'Make laundry low priority', 'What’s on my shopping list', 'Remind me to call mom', 'Timer 10 minutes', 'When do I work next', 'What’s my day', 'Good morning',
     'Start the car', 'TV off', 'Open Netflix', 'PS5 on', 'I’m leaving', 'Everything off', 'Goodnight', 'Tell me a joke',
-    'Play rain for 30 minutes', 'Every day at 9 pm remind me to take my vitamins', 'Wake me up at 6 30 every weekday', 'Any weather warnings', 'Night check'];
+    'Play rain for 30 minutes', 'Every day at 9 pm remind me to take my vitamins', 'Wake me up at 6 30 every weekday', 'Any weather warnings', 'Night check',
+    'Split 40 dollars for groceries', 'I spent 12 dollars cash on lunch', 'I did the dishes', 'When do I get paid'];
 
   // When nothing matches: the example that shares the most words with what was heard ("turn alarm" -> "Wake me up at 6 30")
   const STOP = new Set('the a an my me to of on in at for it is please can you could would i im and this that be with jar jarvis oye hey turn set make what whats do get go up down off'.split(' '));
@@ -531,6 +579,7 @@
       'play pause resume continue skip next previous song songs track music playlist album artist by shuffle repeat queue playing who sings like love liked favorite volume up down ' +
       'alarm alarms wake snooze am pm oclock morning afternoon evening tonight tomorrow noon midnight past quarter at when date bills bill due pay leave next ' +
       'joke coin dice flip roll thanks thank hello word called jar jarvis laptop phone speaker ' +
+      'split spent paid cash dollars dollar bucks cents expense purchase chore chores did done finished paycheque paycheck payday paid get much ' +
       'rain fan noise sound sounds sleep every daily each weekday weekdays weekend weekends sunday monday tuesday wednesday thursday friday saturday warnings warning alerts alert check locked run').split(' ');
     const extra = [];
     for (const list of Object.values(WAKES)) for (const w of list) extra.push(...w.split(' '));

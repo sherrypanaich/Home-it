@@ -82,6 +82,18 @@
     }
     return out.sort((a, b) => a.start.localeCompare(b.start));
   }
+  // The shifts that go toward your next pay: worked since the day after your last payday (or the last two weeks when
+  // Budget it doesn't know it), and the ones still on the schedule before payday. Hours times your rate, before tax.
+  function payHours(s, pay, today, nowM) {
+    const from = pay && okDate(pay.last) && pay.last < today ? addDays(pay.last, 1) : addDays(today, -13);
+    const until = pay && okDate(pay.next) && pay.next > today ? pay.next : addDays(today, 1);
+    let worked = 0, planned = 0;
+    for (let d = from, i = 0; d < until && i < 62; d = addDays(d, 1), i++) for (const x of shiftsOn(s, d)) {
+      if (d < today || (d === today && mins(x.end) <= nowM && mins(x.end) > mins(x.start))) worked += x.mins; else planned += x.mins;
+    }
+    const rate = +s.settings.rate || 0;
+    return { from, until, worked, planned, rate, gross: rate ? Math.round((worked + planned) / 60 * rate * 100) / 100 : null };
+  }
   // The seven days of the week that holds `date`, with hours and pay added up.
   function week(s, date) {
     const from = weekStart(date), days = []; let total = 0;
@@ -283,7 +295,10 @@
       return { big: cash(Math.abs(data.net)), sub: data.net < 0 ? 'you owe in total' : 'owed to you in total', owe: data.net < 0, rows };
     }
     if (data && kind === 'budget' && num(data.safe)) {
-      return { big: cash(data.safe), sub: 'safe to spend' + (num(data.perDay) ? ' · ' + cash(data.perDay) + ' a day' : '') + (okDate(data.until) ? ' until ' + fmtDate(data.until) : ''), owe: data.safe < 0,
+      // Budget it 1.6 also sends the payday (for "when do I get paid"): kept as numbers, not shown on the card
+      const p = data.payday && typeof data.payday === 'object' ? data.payday : null;
+      const payday = p && okDate(p.next) ? { next: p.next, last: okDate(p.last) ? p.last : null, amount: num(p.amount) ? p.amount : null, every: text(p.every || '', 30) } : null;
+      return { ...(payday ? { payday } : {}), big: cash(data.safe), sub: 'safe to spend' + (num(data.perDay) ? ' · ' + cash(data.perDay) + ' a day' : '') + (okDate(data.until) ? ' until ' + fmtDate(data.until) : ''), owe: data.safe < 0,
         rows: list(data.bills).filter(b => num(b.amount)).map(b => text(b.name, 30) + ' ' + cash(b.amount) + (okDate(b.date) ? ' · ' + fmtDate(b.date) : '')) };
     }
     if (kind === 'split') {
@@ -823,5 +838,5 @@
   }
 
   return { PRIOS, PRIO_NAMES, prio, prioRank, prioOf, byPrio, lightGroups, KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, appNeeds, APP_NAMES, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
-    shiftMins, shiftsOn, week, months, nextShift, KEEP_DAYS, normalize, roadRisk, wakePlan, holiday, holidays, CAL_COLORS, SNOWY, ICY, dayView, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
+    shiftMins, shiftsOn, week, payHours, months, nextShift, KEEP_DAYS, normalize, roadRisk, wakePlan, holiday, holidays, CAL_COLORS, SNOWY, ICY, dayView, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
 });
