@@ -1161,6 +1161,7 @@ async function weatherFor(set) {
       temp: Math.round(c.temperature_2m), feels: Math.round(c.apparent_temperature), code: c.weather_code, day: c.is_day !== 0,
       hi: Math.round(day('temperature_2m_max')[0]), lo: Math.round(day('temperature_2m_min')[0]), rain: day('precipitation_probability_max')[0] ?? null,
       nightLo: past.length >= 6 ? Math.round(Math.min(...past)) : null,
+      nightLoAgo: past.length >= 6 ? past.length - 1 - past.lastIndexOf(Math.min(...past)) : null,   // hours since that low: the car warms back up with the air
       sunrise: hm(day('sunrise')[0]), sunset: hm(day('sunset')[0]),
       days: day('time').slice(1, 8).map((t, i) => ({ date: t, code: day('weather_code')[i + 1], hi: Math.round(day('temperature_2m_max')[i + 1]), lo: Math.round(day('temperature_2m_min')[i + 1]), rain: day('precipitation_probability_max')[i + 1] ?? null })),
       tomorrow: { code: day('weather_code')[1], hi: Math.round(day('temperature_2m_max')[1]), lo: Math.round(day('temperature_2m_min')[1]) },
