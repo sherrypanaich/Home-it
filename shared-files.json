@@ -1,0 +1,7 @@
+{
+  "about": "Files that are exactly the same in Split it, Budget it and Home it. Change one, copy it to the others, then run node tools/shared-files.js in each.",
+  "files": {
+    "links.js": "0ea3aa5b4c7548b11b7aeffde94bf3029d6c071d0f4faa2ece42c272471ea02c",
+    "public/apps.js": "1ca8dd4277e460847472dc8aea7991e90edc61d578eb69e21978ed84e7b287ed"
+  }
+}

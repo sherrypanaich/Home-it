@@ -2,21 +2,38 @@
 
 ## v2.12.0 · December 5, 2026
 
-**A new look.** Home it now matches Budget it, Split it and Drive it: one glowing card for the number you open a page for, a light or dark phone screen your choice, and Today always fits the screen.
+**A new look, and your other apps by voice.** Home it now matches Budget it, Split it and Drive it: one glowing card for the number you open a page for, a light or dark phone screen your choice, and Today always fits the screen. Tell Jar what you spent or which chore you did, ask when you get paid, and hear about it when Split it or Budget it stops working.
+
+### New
+- **Add money by voice.** “Jar, split 40 dollars for groceries” adds it to Split it (Jar asks which group when you have more than one), and “Jar, I spent 12 dollars cash on lunch” adds it to Budget it. “I spent 30 on takeout” asks: split or cash? Jar always reads it back first (“Add 40 dollars for groceries to Split it, shared in House? Say yes or no.”) and only a yes sends it. It works on the laptop only, like all voice commands, never while your partner is home or in company mode, and needs your PIN when the screen is locked.
+- **Chores by voice.** “Jar, I did the dishes” or “mark the recycling done” finds that chore in Split it, asks first, then passes the turn on (“Marked Dishes done. Mo’s turn next”). Not a chore? A to-do with that name is ticked off instead.
+- **When do I get paid?** Jar says your next payday and your usual pay (from Budget it), the hours you’ve worked since the last payday and the ones still on your schedule, and what that comes to at your hourly rate before tax. Assistants get the same in `money_today`.
+- **A heads-up when an app stops working.** If Split it or Budget it stops accepting Home it’s key (after a password reset there, for example), your Inbox says so right away with how to link it again. If one stops answering for 15 minutes, your Inbox says that too. Both go away by themselves once the app answers again.
 
 ### Improved
 - **Money: Safe to spend is a glowing amber card,** with Owed to you underneath it. When you’re over, the card turns soft red instead.
 - **Phone lists are easier to read.** A to-do’s title gets the full width, and its tag and time sit on a quiet line under it instead of squeezing the title into three short lines.
-
 - **A light phone screen.** This phone, Look: Auto, Day or Night, kept on each phone. Auto is light by day and dark in the evening like before; Day keeps the phone light even at night. The bedroom screen keeps its own setting.
 - **The same tab bar as Budget it, Split it and Drive it** on the two-tab phone: the same size, icons and labels, with the current page filled in.
 - **Today shows what’s still ahead.** By the afternoon, the morning’s gym and dentist no longer push your shift down to “2 more later”. What’s next comes first, with “2 earlier today” under it.
 - **At night, Today looks ahead to tomorrow.** From 6 PM, once nothing is left today, the bedside card shows tomorrow instead: “Tomorrow · Work shift 2:00 PM · Leave 1:35 PM · until 10:00 PM”, with “Nothing left today” under it, so the one thing you want to see from bed is right there.
 - **Late to-dos show late.** A to-do whose time has passed (“Email the landlord, 12:00 PM”) turns red, like Needs you does.
 - **Money lines up.** Coming up shows the cents on every bill ($55.00 beside $16.49), and an over budget reads “$15 over”, not “$15 OVER”.
+- **Shared files stay the same.** The files Home it shares with Split it and Budget it (links.js and the Your apps button) are listed in shared-files.json, and a test fails when one changes here without the others. `node tools/shared-files.js check` compares them with the apps next to it.
 
 ### Fixed
 - **Today fits on a busy afternoon.** With a leave card, a weather warning and a light still on, the bottom of Today ran off the screen and hid the voice hint and Heading out. The greeting stays on one line and the right column is tighter, so everything shows at any time of day.
+
+Needs Budget it 1.6 for the payday and Split it 2.2 or later for groups and chores. Everything else works as before without them.
+
+## v2.11.3 · December 5, 2026
+
+**Start car fits the weather better.** Rain or fog on a mild evening no longer turns on the defrosters or a longer run.
+
+### Fixed
+- **Rain or fog alone doesn’t turn on defrost.** Drizzle, rain or fog used to switch on the front defrost at any temperature. Now they only turn on both defrosters when it is 3° or colder, when they can ice the glass.
+- **Wind counts half.** The plan went by the wind-chill “feels like” alone, so a drizzly 7° evening that felt like 4.5° got the “Cold” plan. It now goes by halfway between the real temperature and how it feels, because wind doesn’t make a parked car colder than the air. That evening now gets 3 minutes at 22° with your seat on low.
+- **Rear defrost only when frost is likely.** In the 0 to 5° band the rear defrost came on every time with the heated wheel. It now comes on only at 3° or colder.
 
 ## v2.11.1 · December 5, 2026
 

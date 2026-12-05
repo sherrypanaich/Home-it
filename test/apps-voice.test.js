@@ -1,0 +1,177 @@
+// v2.12.0: money and chores by voice in Split it and Budget it, the next pay, and a heads-up when one of the other
+// apps stops answering or stops taking Home it's key. Against a small stand-in for both apps. Run with: node --test
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { spawn, execFileSync } = require('child_process');
+const C = require('../commands');
+const H = require('../home');
+
+// ---------- what Jar hears ----------
+test('money, chores and pay sentences', () => {
+  const p = t => { const { score, ...c } = C.parse(t, {}); return c; };   // score only matters for choosing between hearings
+  assert.deepEqual(p('split 40 dollars for groceries'), { heard: 'split 40 dollars for groceries', kind: 'spend', amount: 40, what: 'groceries', app: 'split', group: null });
+  assert.equal(p('split $40.50 for pizza with the house').amount, 40.5);
+  assert.equal(p('split 60 for hydro with Trip').group, 'trip');
+  assert.equal(p('add 40 for groceries to Split it').app, 'split');
+  assert.equal(p('I paid 45 for groceries for the house').app, 'split');
+  assert.deepEqual([p('I spent 12 dollars cash on lunch').app, p('I spent 12 dollars cash on lunch').what], ['budget', 'lunch']);
+  assert.equal(p('I paid $12.50 in cash for lunch').amount, 12.5);
+  assert.equal(p('add a cash purchase of 8 for coffee').app, 'budget');
+  assert.equal(p('add 20 for gas to Budget it').app, 'budget');
+  assert.equal(p('I spent forty five dollars on groceries').app, null);   // Jar asks which
+  assert.deepEqual(p('I did the dishes'), { heard: 'i did the dishes', kind: 'chore', t: 'dishes' });
+  assert.equal(p('mark the recycling done').t, 'recycling');
+  assert.equal(p('the dishes are done').t, 'dishes');
+  for (const t of ['when do I get paid', 'when is payday', 'how much is my next paycheque', 'when’s my next paycheck']) assert.deepEqual([p(t).kind, p(t).what], ['ask', 'pay'], t);
+  // what these never take over
+  assert.equal(p('I did it').kind, 'unknown');
+  assert.equal(p('add milk to shopping').kind, 'todo');
+  assert.equal(p('remind me to pay rent').kind, 'todo');
+  assert.equal(p('how much can I spend').what, 'money');
+  assert.equal(p('what bills are due').what, 'bills');
+  assert.notEqual(p('the lights are done').kind, 'chore');
+});
+
+test('the shifts toward the next pay', () => {
+  const s = H.blank(); s.settings.rate = 20;
+  s.shifts.push({ id: 'a', date: '2026-11-27', start: '09:00', end: '17:00' }, { id: 'b', date: '2026-11-30', start: '09:00', end: '17:00' },
+    { id: 'c', date: '2026-12-05', start: '09:00', end: '13:00' }, { id: 'd', date: '2026-12-08', start: '09:00', end: '15:00' }, { id: 'e', date: '2026-12-11', start: '09:00', end: '17:00' });
+  // paid Nov 27, next Dec 11: Nov 30 worked, Dec 5 still to come at 10 AM, Dec 8 scheduled, the 27th and the 11th not in it
+  assert.deepEqual(H.payHours(s, { last: '2026-11-27', next: '2026-12-11' }, '2026-12-05', 10 * 60), { from: '2026-11-28', until: '2026-12-11', worked: 480, planned: 600, rate: 20, gross: 360 });
+  assert.equal(H.payHours(s, { last: '2026-11-27', next: '2026-12-11' }, '2026-12-05', 14 * 60).worked, 720);
+  s.settings.rate = 0; assert.equal(H.payHours(s, null, '2026-12-05', 600).gross, null);
+});
+
+// ---------- the whole thing, with Split it and Budget it stand-ins ----------
+const SERVER = path.join(__dirname, '..', 'server.js');
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-apps-'));
+const PORT = 8961, WX = 8962, APPS = 8963, BASE = `http://127.0.0.1:${PORT}`;
+const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: '127.0.0.1', WEATHER_URL: `http://127.0.0.1:${WX}/wx`, GEOCODE_URL: `http://127.0.0.1:${WX}/geo`, BACKUP_COPY_DIR: path.join(DATA, 'copy'),
+  HOME_IT_QUIET: '1', CAL_PRIVATE: 'yes', BACKLIGHT_DIR: path.join(DATA, 'no-backlight'), APP_WATCH_MS: '250', APP_DOWN_MS: '600' };
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const day = n => ymd(new Date(Date.now() + n * 864e5));
+const calls = [], mode = { split: 'ok', budget: 'ok' };
+const ANSWERS = {
+  split: {
+    get_balances: () => ({ text: 'Overall: you’re owed $40.00.', data: { net: 40, people: [{ name: 'Mo', amount: 40 }] } }),
+    list_groups: () => ({ text: '"House": you, Mo\n"Trip": you, Jo', data: { groups: [{ name: 'House' }, { name: 'Trip' }] } }),
+    list_chores: () => ({ text: 'chores', data: { chores: [{ title: 'Dishes', group: 'House', yourTurn: false, who: 'Mo' }, { title: 'Take out the recycling', group: 'House', yourTurn: true, who: 'you' }] } }),
+    add_expense: a => ({ text: `Added "${a.title}" $${a.amount.toFixed(2)} in ${a.group}, paid by you.` }),
+    chore_done: a => ({ text: `Done: "${a.chore}". Mo’s turn next, due ${day(7)}.` })
+  },
+  budget: {
+    safe_to_spend: () => ({ text: 'Safe to spend', data: { safe: 500, perDay: 50, until: day(6), currency: 'CAD', bills: [], payday: { next: day(6), days: 6, last: day(-8), amount: 1412.5, every: 'every 2 weeks' } } }),
+    add_cash_purchase: a => ({ text: `Added "${a.what}": $${a.amount.toFixed(2)} CAD on ${day(0)}, in Dining.` })
+  }
+};
+const apps = http.createServer((req, res) => {
+  const kind = req.url.split('/')[1];
+  if (mode[kind] === 'down') { res.statusCode = 503; return res.end('down'); }
+  if (mode[kind] === 'key' || req.headers.authorization !== 'Bearer key-' + kind) { res.statusCode = 401; return res.end('{}'); }
+  let body = ''; req.on('data', d => body += d);
+  req.on('end', () => {
+    const p = JSON.parse(body).params, f = ANSWERS[kind] && ANSWERS[kind][p.name];
+    if (['add_expense', 'chore_done', 'add_cash_purchase'].includes(p.name)) calls.push([kind, p.name, p.arguments]);
+    const r = f ? f(p.arguments || {}) : { text: 'Nothing waiting.' };
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: r.text }], ...(r.data ? { structuredContent: r.data } : {}) } }));
+  });
+});
+let proc, fake, cookie = '';
+const call = async (p, body) => {
+  const r = await fetch(BASE + p, { method: body ? 'POST' : 'GET', headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), Cookie: cookie }, body: body ? JSON.stringify(body) : undefined });
+  return { status: r.status, json: await r.json().catch(() => null), headers: r.headers };
+};
+const heard = (text, via = 'vosk') => { const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
+  return fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, woke: true, via }) }).then(r => r.json()); };
+const answer = text => heard(text, 'answer');
+const state = async () => (await call('/api/state')).json.state;
+const until = async (f, ms = 4000) => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v || Date.now() > end) return v; await new Promise(r => setTimeout(r, 100)); } };
+const cli = (args, extra = {}) => execFileSync('node', [SERVER, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
+
+test.before(async () => {
+  cli(['add-user', 'Sherry'], { NEW_PASSWORD: 'correct horse' });
+  await new Promise(res => apps.listen(APPS, '127.0.0.1', res));
+  cli(['link-split', 'Sherry'], { APP_URL: `http://127.0.0.1:${APPS}/split`, APP_KEY: 'key-split' });
+  cli(['link-budget', 'Sherry'], { APP_URL: `http://127.0.0.1:${APPS}/budget`, APP_KEY: 'key-budget' });
+  await new Promise(res => { fake = require('./fake-weather')(WX, res); });
+  proc = spawn('node', [SERVER], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise(res => proc.stdout.on('data', d => String(d).includes('running at') && res()));
+  const r = await call('/api/login', { name: 'Sherry', password: 'correct horse' }); cookie = (r.headers.get('set-cookie') || '').split(';')[0];
+});
+test.after(async () => { proc.kill(); await new Promise(r => proc.exitCode != null ? r() : proc.on('exit', r)); fake.close(); apps.close(); fs.rmSync(DATA, { recursive: true, force: true }); });
+
+test('an expense by voice is read back, and only a yes adds it to Split it', async () => {
+  let r = await heard('Jar, split 40 dollars for groceries with the house.');
+  assert.match(r.say, /^Which group: House, or Trip\?/);   // "the house" is how people talk, not a group name
+  r = await answer('House');
+  assert.equal(r.say, 'Add 40 dollars for groceries to Split it, shared in House? Say yes or no.');
+  assert.equal(calls.length, 0, 'nothing is sent before the yes');
+  r = await answer('Yes.');
+  assert.equal(r.say, 'Added 40 dollars for groceries to House in Split it');
+  assert.deepEqual(calls.pop(), ['split', 'add_expense', { title: 'Groceries', amount: 40, group: 'House' }]);
+  // a no leaves it
+  r = await heard('Jar, split 12 50 for pizza with trip.');
+  assert.equal(r.say, 'Add 12 dollars 50 for pizza to Split it, shared in Trip? Say yes or no.');
+  r = await answer('No.'); assert.equal(r.say, 'Okay, I left it'); assert.equal(calls.length, 0);
+});
+
+test('cash goes to Budget it, and “I spent” asks which app', async () => {
+  let r = await heard('Jar, I spent 12 dollars cash on lunch.');
+  assert.equal(r.say, 'Add 12 dollars cash for lunch to Budget it? Say yes or no.');
+  r = await answer('Yes'); assert.equal(r.say, 'Added 12 dollars for lunch to Budget it');
+  assert.deepEqual(calls.pop(), ['budget', 'add_cash_purchase', { amount: 12, what: 'Lunch' }]);
+  r = await heard('Jar, I spent 30 on takeout.');
+  assert.equal(r.say, '30 dollars for takeout: shared in Split it, or cash in Budget it? Say split or cash.');
+  r = await answer('cash');
+  assert.equal(r.say, 'Add 30 dollars cash for takeout to Budget it? Say yes or no.');
+  r = await answer('yes'); assert.equal(calls.pop()[1], 'add_cash_purchase');
+});
+
+test('a chore by voice: asks first, then Split it passes the turn on; a to-do with that name is ticked off', async () => {
+  let r = await heard('Jar, I did the dishes.');
+  assert.equal(r.say, 'Mark Dishes done in Split it? It’s Mo’s turn. Say yes or no.');
+  r = await answer('yes');
+  assert.equal(r.say, 'Marked Dishes done. Mo’s turn next');
+  assert.deepEqual(calls.pop(), ['split', 'chore_done', { chore: 'Dishes', group: 'House' }]);
+  r = await heard('Jar, mark the recycling done.');
+  assert.equal(r.say, 'Mark Take out the recycling done in Split it? Say yes or no.');
+  await answer('no');
+  // not a chore: a to-do of yours
+  await call('/api/op', { op: 'todo.add', args: { t: 'Water the plants', list: 'today' } });
+  r = await heard('Jar, I watered the plants.');   // not how the sentence goes: nothing happens
+  r = await heard('Jar, I finished water the plants.');
+  assert.equal(r.say, 'Ticked off Water the plants');
+  assert.ok((await state()).lists.today.find(x => x.t === 'Water the plants').d);
+  r = await heard('Jar, I did the gardening.');
+  assert.match(r.say, /couldn’t find a chore called gardening/);
+});
+
+test('when do I get paid: the payday from Budget it and the shifts since the last one', async () => {
+  await call('/api/op', { op: 'settings.set', args: { key: 'rate', value: 20 } });
+  await call('/api/op', { op: 'shift.add', args: { date: day(-3), start: '09:00', end: '17:00' } });
+  await call('/api/op', { op: 'shift.add', args: { date: day(2), start: '09:00', end: '13:00' } });
+  const r = await heard('Jar, when do I get paid?');
+  assert.match(r.say, /^Payday is \w+day the \d+(st|nd|rd|th), in 6 days\. Last time it was about 1,413 dollars\. Since your last payday you’ve worked 8 hours, with 4 more hours on your schedule before then\. At 20 dollars an hour that’s about 240 dollars before tax\.$/);
+});
+
+test('an app that stops taking the key, or stops answering, gets a heads-up in the Inbox that goes away when it’s back', async () => {
+  mode.budget = 'key';
+  let x = await until(async () => (await state()).inbox.find(i => i.key === 'app:budget'));
+  assert.ok(x, 'a heads-up for the key'); assert.equal(x.t, 'Budget it stopped accepting Home it’s key'); assert.match(x.note, /\.\/apps link YOURNAME/); assert.equal(x.from, 'Home it');
+  mode.budget = 'ok';
+  assert.ok(await until(async () => !(await state()).inbox.some(i => i.key === 'app:budget')), 'gone once it answers');
+  mode.split = 'down';
+  await new Promise(r => setTimeout(r, 300));
+  assert.ok(!(await state()).inbox.some(i => i.key === 'app:split'), 'not straight away: it may be restarting');
+  x = await until(async () => (await state()).inbox.find(i => i.key === 'app:split'));
+  assert.ok(x); assert.equal(x.t, 'Split it isn’t answering'); assert.equal(x.kind, 'info');
+  assert.equal((await state()).inbox.filter(i => i.key === 'app:split').length, 1, 'once');
+  mode.split = 'ok';
+  assert.ok(await until(async () => !(await state()).inbox.some(i => i.key === 'app:split')));
+});
