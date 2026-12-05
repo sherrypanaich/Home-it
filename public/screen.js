@@ -9,7 +9,10 @@
   var store = { get: function(k){ try { return localStorage.getItem('homeit2.' + k); } catch(e){ return null; } }, set: function(k, v){ try { localStorage.setItem('homeit2.' + k, v); } catch(e){} } };
   var ui = { screen: store.get('screen') || 'today', priv: store.get('private') === '1', sheet: null, carArm: 0, goodnight: +store.get('goodnight') || 0, peek: 0, added: '', dragging: false, offline: false, minute: -1, busy: {},
     page: null, stack: [], f: {}, arm: '', armAt: 0, week: 0, set: store.get('set') || 'lights', osk: store.get('osk') === '1', idleAt: Date.now(), kbLift: 0, carAsk: false, wasOffline: 0 };
-  if (['today', 'room', 'money', 'more'].indexOf(ui.screen) < 0 || (MODE === 'display' && ui.screen === 'more')) ui.screen = 'today';
+  // the phone's layout, kept on each phone: 'a' one screen (the default), 'b' two tabs (Today and House)
+  var PLAY = store.get('playout') === 'b' ? 'b' : 'a';
+  if (MODE === 'phone') ui.screen = PLAY === 'b' && store.get('pscreen') === 'house' ? 'house' : 'today';
+  else if (['today', 'room', 'money'].indexOf(ui.screen) < 0) ui.screen = 'today';
 
   // ---------- small helpers ----------
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -125,9 +128,11 @@
   // Tabs that open a page instead of a home screen
   var TAB_PAGES = { inbox: ['inbox'], week: ['week', 'pay'] };
   function curTab(){ if (!ui.page) return ui.screen; var root = ui.stack.length ? ui.stack[0] : ui.page; for (var k in TAB_PAGES) if (TAB_PAGES[k].indexOf(root) >= 0) return k; return ''; }
-  function tabBadge(k){ if (k !== 'inbox') return ''; var n = needsYou().length; return n ? '<span class="nav__badge" aria-label="' + n + ' need you">' + (n > 9 ? '9+' : n) + '</span>' : ''; }
+  function tabBadge(k){ if (k !== (MODE === 'phone' ? 'today' : 'inbox')) return ''; var n = needsYou().length; return n ? '<span class="nav__badge" aria-label="' + n + ' need you">' + (n > 9 ? '9+' : n) + '</span>' : ''; }
+  var PNAV = [['today', 'check-circle', 'Today'], ['house', 'house-line', 'House']];
   function nav(rail){
-    var items = NAV.concat(MODE === 'phone' ? [['more', 'sliders-horizontal', 'More']] : []);
+    if (MODE === 'phone' && PLAY === 'a') return '';   // one screen: no tabs
+    var items = MODE === 'phone' ? PNAV : NAV;
     var a = items.map(function(x){
       var cur = x[0] === curTab();
       return '<a class="hi-nav__item' + (cur ? ' is-current' : '') + '" href="#' + x[0] + '" data-go="' + x[0] + '"' + (cur ? ' aria-current="page"' : '') + '>' + ico(x[1], cur ? 'fill' : '') + x[2] + tabBadge(x[0]) + '</a>';
@@ -415,50 +420,85 @@
   }
 
   // ---------- the phone's screens ----------
+  // The phone is a small remote for leaving, being out and coming home; the bedroom laptop keeps everything else.
+  // Each phone picks its own layout (kept on that phone only): 'a' is one screen with no tabs, 'b' is two tabs, Today and House.
   function pTop(pillHtml){ var c = clockText(); return '<div class="p__top"><span class="p__time">' + c[0] + ' ' + c[1] + '</span>' + (pillHtml || '') + '</div>'; }
-  function pToday(){
-    var rows = agenda(), list = H.byPrio(S.lists.today), need = needsYou(), w = WX && WX.ok ? WX : null, s = w ? sky(w.code, w.day) : null;
-    var bu = MONEY.budget, sp = MONEY.split, priv = ui.priv ? ' is-private' : '';
-    return '<div class="p">' + pTop(need.length ? pill('', 'bell-ringing', need.length + ' need' + (need.length === 1 ? 's' : '') + ' you') : onCount() ? pill('glow', 'lightbulb', onCount() + ' on') : '')
-      + '<div><h1 class="p__title">' + esc(hello()) + '</h1><p class="p__sub">' + esc(dayCaption().replace(' · ', ', ')) + (w && shown('forecast') ? ' · <button class="door__link" type="button" data-page="weather">' + deg(w.temp) + ' and ' + esc(s[1].toLowerCase()) + ico('caret-right', '', 'hi-ico--sm') + '</button>' : '') + '</p></div>'
-      + (TM || alertPill() ? '<div class="p__pills">' + (TM ? tmPill() : '') + alertPill() + '</div>' : '')
-      + '<div class="hi-card p__leave">' + (CAR && CAR.linked ? iconBtn('car-profile', 'Car details', 'data-page="car"', true).replace('hi-btn--sm"', 'hi-btn--sm door__carlink"') : '') + leaveCard('p') + '</div>'
-      + (shown('today') ? '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">Today</p>' + headLink('week', rows.length ? rows.length + (rows.length === 1 ? ' thing' : ' things') : 'Nothing booked', 'Week') + '</div>' + (rows.length ? rows.map(agendaRow).join('') : '<p class="p__quiet">No shift and no plans today.</p>') + '</div>' : '')
-      + (need.length ? '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">Needs you</p>' + headLink('inbox', String(need.length), 'Inbox') + '</div>' + need.slice(0, 5).map(inboxRow).join('') + '</div>' : '')
-      + (shown('todo') ? '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">To-do</p>' + headLink('lists', 'All lists', 'Lists') + '</div>' + list.map(function(x){ return todoRow(x, 'today'); }).join('') + '<button class="hi-btn hi-btn--quiet hi-btn--block" data-sheet="todo">' + ico('plus', 'bold') + 'Add a to-do</button></div>' : '')
-      + (moneyLinked() && !company() && shown('split') ? '<div class="hi-card p__sum' + priv + '">' + (bu ? reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', '') : '<div></div>')
-        + (sp ? reading(sp.owe ? 'You owe' : 'Owed to you', bigOf(sp) ? '<span class="hi-amount hi-amount--left">' + esc(sp.big) + '</span>' : '–', '') : '<div></div>')
-        + '<button class="hi-btn hi-btn--quiet hi-btn--icon" data-private aria-label="Hide amounts" aria-pressed="' + ui.priv + '">' + ico(ui.priv ? 'eye-slash' : 'eye') + '</button></div>' : '')
+  function needPill(){ var n = needsYou().length; return n ? pill(needsYou().some(function(x){ return x.due && x.due < V.date; }) ? 'alert' : '', 'bell-ringing', n + ' need' + (n === 1 ? 's' : '') + ' you') : ''; }
+  // one line under the title: the day, the weather now, and the next shift (or the next plan today)
+  function pDayLine(){
+    var d = now(), date = H.ymd(d), parts = [H.DAYS[H.dow(date)] + ', ' + H.MONTHS[d.getMonth()] + ' ' + d.getDate()];
+    if (WX && WX.ok) parts.push(deg(WX.temp) + ' ' + sky(WX.code, WX.day)[1].toLowerCase());
+    var sh = V.shift, ph = V.phase, n = V.next;
+    if (sh && (ph === 'before' || ph === 'soon')) parts.push((V.toLeave > 0 ? 'leave by ' : 'time to go for ') + H.fmtTime(H.hhmm(V.leaveM)));
+    else if (sh && ph === 'working') parts.push('at work until ' + H.fmtTime(H.hhmm(V.endM)));
+    else if (n) parts.push('shift ' + (n.date === V.date ? 'at ' : n.date === H.addDays(V.date, 1) ? 'tomorrow ' : H.DAYS[H.dow(n.date)] + ' ') + H.fmtTime(n.start));
+    else { var nx = agenda().filter(function(r){ return r.next; })[0]; if (nx) parts.push(nx.title + (nx.time ? ' at ' + H.fmtTime(nx.time) : '')); }
+    return parts.join(' · ');
+  }
+  // the car: start (tap twice) and lock, with the lock and fuel in one line
+  function pCarCard(){
+    if (!CAR || !CAR.linked) return '';
+    var t = CAR.status, run = CAR.run, l = CAR.lock, lockBusy = l && l.state === 'sending';
+    var busy = run && (run.state === 'sending' || run.state === 'waiting'), on = run && run.state === 'on', armed = Date.now() - ui.carArm < 5000;
+    var state = t ? [t.locked === false ? 'Unlocked' : t.locked ? 'Locked' : '', t.fuel != null ? 'fuel ' + t.fuel + '%' : ''].filter(Boolean).join(' · ') : '';
+    var start = on ? '<button class="hi-btn hi-btn--secondary hi-btn--lg" type="button" data-car="stop">' + ico('power') + 'Turn car off</button>'
+      : '<button class="hi-btn hi-btn--primary hi-btn--lg" type="button" data-car="start" aria-pressed="' + (armed || busy) + '"' + (busy ? ' disabled' : '') + '>' + ico('car-profile', 'fill') + (busy ? 'Starting…' : armed ? 'Tap again' : 'Start car') + '</button>';
+    var lock = '<button class="hi-btn hi-btn--secondary hi-btn--lg" type="button" data-act="carlock" data-v="1"' + (lockBusy ? ' disabled' : '') + '>' + ico('lock-key') + (lockBusy ? 'Locking…' : 'Lock') + '</button>';
+    var note = run && run.msg && (busy || on || run.state === 'failed') ? run.msg : l && l.msg && l.state !== 'done' ? l.msg : '';
+    return '<div class="hi-card ps__card"><div class="p__head"><p class="hi-caption">Car</p>' + (state ? '<p class="hi-caption' + (t.locked === false ? ' ps__warn' : '') + '">' + esc(state) + '</p>' : '') + '</div>'
+      + '<div class="ps__car">' + start + lock + '</div>' + (note ? '<p class="p__note">' + esc(note) + '</p>' : '') + '</div>';
+  }
+  function outTile(){
+    return away() ? '<button class="hi-tile hi-tile--compact is-on" type="button" data-scene="home"><span class="hi-tile__icon">' + ico('house-line') + ico('house-line', 'fill') + '</span><span class="hi-tile__name">I’m home</span><span class="hi-tile__state">You’re set as away</span></button>'
+      : '<button class="hi-tile hi-tile--compact" type="button" data-scene="out"><span class="hi-tile__icon">' + ico('person-simple-walk') + ico('person-simple-walk', 'fill') + '</span><span class="hi-tile__name">Heading out</span><span class="hi-tile__state">Lights and TV off</span></button>';
+  }
+  // Layout A: one switch for every light, and Heading out
+  function pHouseRow(){
+    var any = bulbs().some(function(b){ return !b.gone; }), n = litLights().length;
+    var lt = any ? '<button class="hi-tile hi-tile--compact' + (n ? ' is-on' : '') + '" type="button" data-act="lightsall" aria-pressed="' + !!n + '"><span class="hi-tile__icon">' + ico('lightbulb') + ico('lightbulb', 'fill') + '</span><span class="hi-tile__name">Lights</span><span class="hi-tile__state">' + (n ? n + ' on · tap for off' : 'All off · tap for on') + '</span></button>' : '';
+    return '<div class="p__two' + (lt ? '' : ' ps__one') + '">' + lt + outTile() + '</div>';
+  }
+  function pNeedCard(){
+    var need = needsYou(); if (!need.length) return '';
+    return '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">Needs you</p><p class="hi-caption">' + need.length + '</p></div>' + need.map(inboxRow).join('') + '</div>';
+  }
+  function pTodoCard(){
+    if (!shown('todo')) return '';
+    var list = H.byPrio(S.lists.today), left = list.filter(function(x){ return !x.d; }).length;
+    return '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">To-do</p><p class="hi-caption">' + (list.length ? (left ? left + ' left' : 'All done') : '') + '</p></div>'
+      + (list.length ? list.map(function(x){ return todoRow(x, 'today'); }).join('') : '<p class="p__quiet">Nothing on the list.</p>')
+      + '<button class="hi-btn hi-btn--quiet hi-btn--block" type="button" data-sheet="todo">' + ico('plus', 'bold') + 'Add a to-do</button></div>';
+  }
+  function pFoot(){ return '<button class="ps__foot" type="button" data-page="phone">' + ico('sliders-horizontal', '', 'hi-ico--sm') + 'This phone · PIN · Sign out</button>'; }
+  function pHello(title){ var al = alertsNow().filter(function(x){ return x.kind !== 'statement'; })[0]; return '<div><h1 class="p__title">' + esc(title) + '</h1><p class="p__sub">' + esc(pDayLine()) + '</p></div>' + (TM || al ? '<div class="p__pills">' + (TM ? tmPill() : '') + (al ? pill('alert', 'warning', al.name) : '') + '</div>' : ''); }
+  // A: everything on one screen, no tabs
+  function pOne(){
+    return '<div class="p p--one">' + pTop(needPill() || (onCount() ? pill('glow', 'lightbulb', onCount() + ' on') : ''))
+      + pHello(hello()) + pCarCard() + pHouseRow() + pNeedCard() + pTodoCard() + pFoot() + '</div>';
+  }
+  // B, first tab: the lists
+  function pToday(){ return '<div class="p">' + pTop(needPill()) + pHello(hello()) + pNeedCard() + pTodoCard() + pFoot() + nav() + '</div>'; }
+  // B, second tab: the car, each light, the TV and PS5, Heading out and Goodnight
+  function pHouse(){
+    var b = lights(), n = litLights().length;
+    var sub = (b.length ? (n ? n + ' light' + (n === 1 ? '' : 's') + ' on' : 'Lights off') : '') + (DEV && DEV.tv ? (b.length ? ' · ' : '') + 'TV ' + (tvOn() ? 'on' : 'off') : '') + (WX && WX.ok ? ' · ' + deg(WX.temp) + ' outside' : '');
+    return '<div class="p">' + pTop(away() ? pill('cool', 'person-simple-walk', 'Away') : onCount() ? pill('glow', 'lightbulb', onCount() + ' on') : '')
+      + '<div><h1 class="p__title">House</h1><p class="p__sub">' + esc(sub.replace(/^ · /, '')) + '</p></div>' + pCarCard()
+      + (hasHome() ? '<div class="p__two">' + b.map(function(x){ return bulbTile(x, true); }).join('') + tvTile(true) + ps5Tile(true) + '</div>'
+        + '<div class="p__two">' + (away() ? btn('secondary', 'I’m home', 'data-scene="home"', 'house-line') : btn('secondary', 'Heading out', 'data-scene="out"', 'person-simple-walk')) + btn('secondary', 'Goodnight', 'data-scene="goodnight"', 'moon-stars') + '</div>'
+        : '<div class="hi-card">' + (LIGHTS === null ? empty('lightbulb', '', 'Looking for your lights…', '') : empty('lightbulb', '', 'No lights or TV yet', 'Home it looks for WiZ lights and a Samsung TV on your Wi-Fi.', '<button class="hi-btn hi-btn--secondary" type="button" data-find>Look for them</button>')) + '</div>')
       + nav() + '</div>';
   }
-  function pRoom(){
-    var b = lights(), on = litLights();
-    return '<div class="p">' + pTop(away() ? pill('cool', 'person-simple-walk', 'Away') : '')
-      + '<div><h1 class="p__title">Room</h1><p class="p__sub">' + esc((onCount() ? onCount() + ' on' : 'Everything off') + (WX && WX.ok ? ' · ' + deg(WX.temp) + ' outside' : '')) + '</p></div>'
-      + (hasHome() ? (b.length ? '<div class="p__two">' + scene('bright', 'sun', 'Lights on') + scene('relax', 'lamp', 'Relax') + '</div>' : '')
-        + '<div class="p__two">' + b.map(function(x){ return bulbTile(x, true); }).join('') + tvTile(true) + ps5Tile(true) + '</div>'
-        + on.slice(0, 2).map(function(x){ return slider(x, x.name + ' brightness'); }).join('') + sleepLine()
-        + (b.length ? btn('secondary hi-btn--block', 'Colour, scenes and timer', 'data-act="sheet" data-v="lightc"', 'lightbulb') : '')
-        + tvCard('p')
-        + (away() ? scene('home', 'house-line', 'I’m home', 'Back from away', true) : scene('out', 'person-simple-walk', 'Heading out', 'Lights and TV off'))
-        + scene('goodnight', 'moon-stars', 'Goodnight', 'Everything off') + soundRow()
-        : '<div class="hi-card">' + (LIGHTS === null ? empty('lightbulb', '', 'Looking for your lights…', '') : empty('lightbulb', '', 'No lights or TV yet', 'Home it looks for WiZ lights and a Samsung TV on your Wi-Fi.', '<button class="hi-btn hi-btn--secondary" data-find>Look for them</button>')) + '</div>')
-      + nav() + '</div>';
-  }
-  function pMoney(){
-    var priv = ui.priv ? ' is-private' : '', bl = moneyLinked() ? bills() : [], late = bl.filter(function(b){ return b.days < 0; }).length;
-    var head = '<div class="p' + priv + '">' + pTop(late ? pill('alert', 'warning', late + ' bill' + (late > 1 ? 's' : '') + ' late') : '') + '<div><h1 class="p__title">Money</h1><p class="p__sub">' + esc(updatedAgo()) + '</p></div>';
-    if (company()) return head + '<div class="hi-card">' + empty('eye-slash', '', 'Hidden while you have company', 'Money comes back tomorrow.') + '</div>' + nav() + '</div>';
-    if (!moneyLinked()) return head + '<div class="hi-card">' + empty('wallet', '', 'Split it and Budget it aren’t linked yet', 'Once they are, money shows here.') + '</div>' + nav() + '</div>';
-    var bu = MONEY.budget, sp = MONEY.split, sr = splitRows(), br = budgetRows();
-    return head + '<div class="hi-card p__sum">' + (bu ? reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', '') : '<div></div>')
-      + (sp ? reading(sp.owe ? 'You owe' : 'Owed to you', bigOf(sp) ? '<span class="hi-amount hi-amount--left">' + esc(sp.big) + '</span>' : '–', '') : '<div></div>')
-      + '<button class="hi-btn hi-btn--quiet hi-btn--icon" data-private aria-label="Hide amounts" aria-pressed="' + ui.priv + '">' + ico(ui.priv ? 'eye-slash' : 'eye') + '</button></div>'
-      + '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">Coming up</p><p class="hi-caption">Next 30 days</p></div>' + (bl.length ? bl.map(billRow).join('') : '<p class="p__quiet">No bills due.</p>') + '</div>'
-      + (sp ? '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">Friends</p><p class="hi-caption">Split it</p></div>' + (sr.length ? sr.map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="p__quiet">Everyone is square.</p>') + '</div>' : '')
-      + (br.length ? '<div class="hi-card p__list"><div class="p__head"><p class="hi-caption">' + esc(bu.more.title || 'Budgets') + '</p></div>' + br.map(function(r){ return moneyRow('piggy-bank', /OVER|nearly/i.test(r.note) ? 'alert' : '', r.name, r.note, ''); }).join('') + '</div>' : '')
-      + '<div class="p__two">' + btn('secondary', 'Details', 'data-page="money2"', 'chart-bar') + btn('secondary', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four') + '</div>'
-      + nav() + '</div>';
+  // This phone: its layout, whether it's yours (for Away), the bedroom screen PIN, and signing out
+  function pPhone(){
+    var a = (DEV && DEV.away) || {};
+    var lay = '<div class="hi-seg hi-seg--block" role="group" aria-label="Layout on this phone">' + [['a', 'One screen'], ['b', 'Two tabs']].map(function(o){ return '<button class="hi-seg__item" type="button" data-act="playout" data-v="' + o[0] + '" aria-pressed="' + (PLAY === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    var c1 = card('Layout on this phone', '', lay + '<p class="pg__quiet">' + (PLAY === 'a' ? 'Car, lights, Heading out, Needs you and your to-dos on one screen.' : 'Today for your lists. House for the car, each light, the TV, PS5, Heading out and Goodnight.') + ' Each phone keeps its own choice.</p>');
+    var c2 = card('Your phone', '', ready(true, a.hasPhone ? (a.phone || 'Your phone') : 'No phone picked yet', a.hasPhone ? 'Away and the bedroom screen PIN go by this phone being on the home Wi-Fi' : 'Away and the PIN need to know which phone is yours', a.hasPhone ? '' : 'is-waiting')
+      + btn('secondary hi-btn--block', a.hasPhone ? 'Use this phone instead' : 'Use this phone', 'data-act="thisphone"', 'device-mobile'));
+    var c3 = '<div class="more__foot"><a class="hi-btn hi-btn--secondary" href="api/logout">' + ico('sign-out') + 'Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div>'
+      + '<p class="pg__quiet">Money, the week, weather, light colours, the TV remote, music and the other settings are on the bedroom screen.</p>';
+    return pageFrame('This phone', '', '', c1 + c2 + pinCard() + c3);
   }
   // More: every other place in the app, and the settings people reach for most
   function moreHtml(){
@@ -474,16 +514,15 @@
       + btn('secondary hi-btn--block', 'Settings', 'data-act="set" data-v="' + esc(ui.set || 'lights') + '"', 'sliders-horizontal')
       + '<div class="more__foot"><a class="hi-btn hi-btn--quiet hi-btn--sm" href="api/logout">Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div>';
   }
-  function pMore(){ return '<div class="p"><h1 class="p__title">More</h1>' + moreHtml() + nav() + '</div>'; }
 
   // ---------- detail pages: everything else the app does opens from a card, with the rail kept and a back button ----------
   // ui.page names the page, ui.stack the pages behind it, ui.f holds what the person has typed or picked on it so far.
-  var PAGES = { lists: 'Lists', week: 'Week', pay: 'Hours and pay', event: 'Add an event', inbox: 'Inbox', weather: 'Weather', car: 'Car', carlink: 'Connect the car', money2: 'Money details', settings: 'Settings', timer: 'Kitchen timer' };
-  function openPage(p, f){ if (ui.page && ui.page !== p) ui.stack.push(ui.page); ui.page = p; ui.f = f || {}; ui.sheet = null; ui.arm = ''; render(); if (MODE === 'phone') window.scrollTo(0, 0); if (p === 'car' && CAR && CAR.linked) carStatus(false); if (p === 'settings') { loadLights(); loadDevices(); loadSet(ui.set); } }
+  var PAGES = { lists: 'Lists', week: 'Week', pay: 'Hours and pay', event: 'Add an event', inbox: 'Inbox', weather: 'Weather', car: 'Car', carlink: 'Connect the car', phone: 'This phone', money2: 'Money details', settings: 'Settings', timer: 'Kitchen timer' };
+  function openPage(p, f){ if (ui.page && ui.page !== p) ui.stack.push(ui.page); ui.page = p; ui.f = f || {}; ui.sheet = null; ui.arm = ''; render(); if (MODE === 'phone') window.scrollTo(0, 0); if (p === 'car' && CAR && CAR.linked) carStatus(false); if (p === 'settings') { loadLights(); loadDevices(); loadSet(ui.set); } if (p === 'phone'){ loadDevices(); loadSet('who'); } }
   // what a settings page needs that the rest of the app doesn't keep fresh
   function loadSet(k){ if (k === 'health') loadBattery(); if (k === 'routines') loadRoutines(); if (k === 'assist') loadAssist(); if (k === 'alarms') loadAlarms(); if (k === 'who') api('api/lock').then(function(l){ LK = l; render(); }, function(){}); }
   function back(){ ui.page = ui.stack.pop() || null; ui.f = {}; ui.sheet = null; ui.arm = ''; render(); }
-  function placeName(){ return { today: 'Today', room: 'Room', money: 'Money', more: 'More' }[ui.screen] || 'Today'; }
+  function placeName(){ if (MODE === 'phone') return PLAY === 'a' ? 'Home' : ui.screen === 'house' ? 'House' : 'Today'; return { today: 'Today', room: 'Room', money: 'Money', more: 'More' }[ui.screen] || 'Today'; }
   function pageFrame(title, sub, keys, body){
     var isTab = !ui.stack.length && TAB_PAGES[curTab()];
     var head = (isTab ? '' : '<button class="hi-btn hi-btn--quiet hi-btn--icon" type="button" data-back aria-label="Back to ' + esc(ui.stack.length ? PAGES[ui.stack[ui.stack.length - 1]] : placeName()) + '">' + ico('caret-left') + '</button>')
@@ -1073,8 +1112,12 @@
       + input('ptmac', 'Their phone’s Wi-Fi address', fv('ptmac', pt ? pt.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"', 'iPhone: Settings, Wi-Fi, ⓘ, Wi-Fi Address, with Private Wi-Fi Address off for the home Wi-Fi. Android: About phone, Wi-Fi MAC address.') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
       + (pt && !pt.fromCar ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'Forget ' + pt.name + '’s phone', 'data-act="ptoff"', 'trash') + '</div>' : '')
       + '<p class="pg__quiet">Home it only sees whether a phone is on the home Wi-Fi. Nothing switches on or off for your partner’s phone.</p>', '', 'sw');
+    return cols('1fr 1fr', c1 + pinCard());
+  }
+  function pinCard(){
+    var a = (DEV || {}).away || {}, L = LK || {};
     var base = L.rule === 'on' ? L.base : '';
-    var now1 = L.rule !== 'on' ? (L.hasPin ? (a.hasPhone ? 'The rule is off: the bedroom screen never asks.' : 'Save your phone under TV, PS5 and away, then switch this on.') : 'Choose a PIN to switch this on.')
+    var now1 = L.rule !== 'on' ? (L.hasPin ? (a.hasPhone ? 'The rule is off: the bedroom screen never asks.' : (MODE === 'phone' ? 'Tap Use this phone above, then switch this on.' : 'Save your phone under TV, PS5 and away, then switch this on.')) : 'Choose a PIN to switch this on.')
       : base === 'open' ? 'Right now: open, your phone is home.' : base === 'house' ? 'Right now: house controls only. ' + (L.partnerName || 'Your partner') + ' is home and you are not.' : 'Right now: locked, nobody’s phone is home.';
     var c2 = card('PIN for the bedroom screen', '', ready(true, 'Your phone is home', 'Everything works, no PIN', base === 'open' ? '' : 'is-waiting')
       + ready(true, 'Only your partner’s phone is home', 'The house works. Money, Inbox, car and Settings ask for the PIN', base === 'house' ? '' : 'is-waiting')
@@ -1083,7 +1126,7 @@
       + setting('Ask when my phone is away', now1, swHtml(L.on, 'Ask for the PIN when my phone is away', 'data-act="lockon"'))
       + (L.hasPin ? '<div class="hi-card__foot">' + btn(armed('pinoff') ? 'danger hi-btn--block' : 'quiet hi-btn--block', armed('pinoff') ? 'Tap again to remove the PIN' : 'Remove the PIN', 'data-act="pinoff"', 'trash') + '</div>' : '')
       + '<p class="pg__quiet">A right PIN opens the screen for 15 minutes. Five wrong tries mean a 15 minute wait. Your phone and other browsers still sign in with your password, and starting the car here still needs your phone at home.</p>', '', 'sp');
-    return cols('1fr 1fr', c1 + c2);
+    return c2;
   }
 
   // ---------- Settings: scenes that do more, and simple routines ----------
@@ -1405,11 +1448,12 @@
   }
 
   // ---------- draw ----------
-  var PAGEFN = { lists: pLists, week: pWeek, pay: pPay, event: pEvent, inbox: pInbox, weather: pWeather, car: pCar, carlink: pCarLink, money2: pMoney2, settings: pSettings };
+  var PAGEFN = { lists: pLists, week: pWeek, pay: pPay, event: pEvent, inbox: pInbox, weather: pWeather, car: pCar, carlink: pCarLink, money2: pMoney2, settings: pSettings, phone: pPhone };
   function render(){
     if (!S || ui.dragging) return;
     view();
     if (ui.page && !PAGEFN[ui.page]) ui.page = null;
+    if (MODE === 'phone' && ui.page && ui.page !== 'phone'){ ui.page = null; ui.stack = []; }   // the other pages are on the bedroom screen only
     var lv = level(), asleep = sleeping(), idle = !asleep && lv !== 'locked' && idleNow();
     var held = lv === 'house' && (ui.page ? !!HELD[ui.page] : ui.screen === 'money');
     if (asleep) ui.sheet = null;   // a sheet nobody touched for a while closes when the night clock comes up
@@ -1423,7 +1467,7 @@
     var html, pg = ui.page && PAGEFN[ui.page];
     if (lv === 'locked') html = dLocked(asleep);
     else if (MODE === 'display') html = asleep ? dSleep() : idle ? dDayClock() : held ? heldHtml() : pg ? pg() : ui.screen === 'room' ? dRoom() : ui.screen === 'money' ? dMoney() : dToday();
-    else html = held ? heldHtml() : pg ? pg() : ui.screen === 'room' ? pRoom() : ui.screen === 'money' ? pMoney() : ui.screen === 'more' ? pMore() : pToday();
+    else html = pg ? pg() : PLAY === 'a' ? pOne() : ui.screen === 'house' ? pHouse() : pToday();
     stage.innerHTML = html;
     var sh = document.getElementById('sheet'), want = asleep || idle ? '' : sheetHtml(), was = sh.hidden ? '' : sh.dataset.k;
     if (!want && ui.sheet && !asleep && !idle) ui.sheet = null;   // what the sheet was about is gone (a to-do ticked from the phone, a light forgotten)
@@ -1439,6 +1483,7 @@
     oskShow();
   }
   function go(screen){
+    if (MODE === 'phone'){ ui.screen = screen === 'house' && PLAY === 'b' ? 'house' : 'today'; store.set('pscreen', ui.screen); ui.sheet = null; ui.page = null; ui.stack = []; ui.f = {}; render(); window.scrollTo(0, 0); return; }
     if (TAB_PAGES[screen]){ ui.sheet = null; ui.stack = []; ui.page = null; openPage(screen); return; }
     ui.screen = screen; store.set('screen', screen); ui.sheet = null; ui.page = null; ui.stack = []; ui.f = {}; render(); if (MODE === 'phone') window.scrollTo(0, 0); }
 
@@ -1622,6 +1667,8 @@
     // devices and away
     dfind: function(){ post('api/devices/find', {}).then(loadDevices, oops); },
     hfind: function(){ toast('Looking for your devices…'); Promise.all([api('api/lights/find', {}).then(function(l){ if (l && l.bulbs) LIGHTS = l; }, function(){}), api('api/devices/find', {}).then(function(d){ if (d && d.away) DEV = d; }, function(){})]).then(function(){ toast('Looked again.'); render(); }); },
+    playout: function(t, d){ PLAY = d.v === 'b' ? 'b' : 'a'; store.set('playout', PLAY); ui.screen = 'today'; store.set('pscreen', 'today'); toast(PLAY === 'a' ? 'One screen on this phone' : 'Two tabs on this phone'); render(); },
+    lightsall: function(t){ var on = !litLights().length; I.setTile(t, on); busy('lightsall', function(){ return lightsSet('all', { on: on }); }); },
     thisphone: function(){ post('api/away/this-phone', { phone: 'your phone' }).then(loadDevices, oops); },
     welcome: function(){ post('api/away/settings', { welcome: !(DEV && DEV.away && DEV.away.welcome) }).then(loadDevices, oops); },
     awayafter: function(t, d){ var cur = DEV && DEV.away && DEV.away.after || 20, n = Math.max(+d.min, Math.min(+d.max, cur + +d.d)); DEV.away.after = n; render(); clearTimeout(ACT.awayT); ACT.awayT = setTimeout(function(){ post('api/away/settings', { after: n }).then(loadDevices, oops); }, 700); },
@@ -1822,7 +1869,7 @@
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
     }
     setInterval(tick, 1000);
-    window.addEventListener('hashchange', function(){ var h = location.hash.slice(1); if (h && h !== ui.screen && ['today', 'room', 'money', 'more', 'inbox', 'week'].indexOf(h) >= 0) go(h); });
+    window.addEventListener('hashchange', function(){ var h = location.hash.slice(1); if (h && h !== ui.screen && (MODE === 'phone' ? ['today', 'house'] : ['today', 'room', 'money', 'inbox', 'week']).indexOf(h) >= 0) go(h); });
   }
   start();
 })();

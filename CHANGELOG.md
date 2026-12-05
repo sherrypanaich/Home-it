@@ -1,5 +1,17 @@
 # What's new in Home it
 
+## v2.11.0 · December 5, 2026
+
+**A simpler phone.** The phone is now a small remote for leaving, being out and coming home. The bedroom screen keeps everything else. Each phone picks its own layout.
+
+### New
+- **One screen (the default).** No tabs: the car (Start, Lock, locked and fuel in one line), one Lights switch for every light, Heading out or I'm home, what needs you, and your to-dos. One line on top has the day, the weather now and your next shift or leave time.
+- **Two tabs, for the phone that stays at home.** Today has what needs you and your to-dos. House has the car, each light, the TV, the PS5, Heading out and Goodnight.
+- **This phone.** A small link at the bottom: pick the layout for this phone, make it the phone Away goes by, set the bedroom screen PIN, and sign out.
+
+### Changed
+- On the phone, Money, the week, hours and pay, adding an event, the weather page, the kitchen timer, the other lists, light colours and scenes, the TV remote, music and the other settings no longer show. They are still on the bedroom screen, and your assistant can still use them. Nothing was removed from Home it.
+
 ## v2.10.0 · December 4, 2026
 
 **Priorities, and the odometer for Drive it.** Every to-do and everything under "Needs you" can be Low, Medium or High, with High shown first everywhere. Drive it, the new delivery-driving app, reads the car's odometer through Home it, so the logbook fills itself in and Home it keeps the Hyundai sign-in to itself.

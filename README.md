@@ -92,7 +92,7 @@ The PIN is 4 to 8 digits, kept only as a salted hash in `data/lock.json`. A phon
 
 ## Start the car (Hyundai Bluelink, Canada)
 
-Swipe to the **Car** page (or tap the Car card on Home, or the Car card on the phone's Today) to warm up or cool down the car before you leave. Home it picks the run time and climate from the weather where you live:
+Swipe to the **Car** page (or tap the Car card on Home, or the Car card on the phone) to warm up or cool down the car before you leave. Home it picks the run time and climate from the weather where you live:
 
 | Feels like | Run time | Inside | Front defrost | Seat, wheel, rear window |
 |---|---|---|---|---|
@@ -149,7 +149,7 @@ With your name added, the installer also puts Home it in the apps menu and opens
 
 Out of the box Home it only listens on the computer itself (127.0.0.1), so nothing else on your network or the internet can open it. ### The phone screen
 
-Phones get their own screen at `/phone` (opened automatically on a small screen): a quick way to add and tick to-dos, shifts and events with one thumb. To use it, set `HOST=0.0.0.0` in `home-it.env` and reach the laptop over something private like Tailscale, or a tunnel you trust. Anything changed on the phone shows on the big screen straight away.
+Phones get their own screen at `/phone` (opened automatically on a small screen): a small remote for leaving, being out and coming home. Each phone picks its layout under "This phone" at the bottom: **One screen** (car, one Lights switch, Heading out, Needs you, to-dos) or **Two tabs** (Today for lists; House for the car, each light, the TV, PS5, Heading out and Goodnight). The choice is kept on that phone only. Money, the week, weather, light colours, the TV remote, music and the other settings stay on the bedroom screen. To use it, set `HOST=0.0.0.0` in `home-it.env` and reach the laptop over something private like Tailscale, or a tunnel you trust. Anything changed on the phone shows on the big screen straight away.
 
 ### With Docker
 
