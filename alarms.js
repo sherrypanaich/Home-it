@@ -15,7 +15,7 @@ const path = require('path');
 module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped = () => {}, removed = () => {}, now = () => Date.now(), tickMs = 5000 }) {
   const FILE = path.join(DATA_DIR, 'alarms.json');
   let all = {};
-  try { all = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+  all = require('./sidefile').readJson(FILE, () => ({}));   // a damaged file is kept aside and its copy put back
   const save = () => { const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all, null, 1), { mode: 0o600 }); fs.renameSync(tmp, FILE); };
   const mine = uid => (all[uid] = all[uid] || []);
   const ringing = new Map();   // uid -> { a, since, last, count }
@@ -92,11 +92,18 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped =
         all[uid] = mine(uid).filter(a => a.at > t);
         // one that repeats comes back for its next day, whether or not this one could ring
         for (const a of due) if (a.days && a.days.length) { const d = new Date(a.at), next = nextOn(d.getHours(), d.getMinutes(), a.days, t); if (next) all[uid].push(Object.assign({}, a, { id: rid(), at: next })); }
+        // One rings at a time, so each can be stopped or snoozed: the earliest rings, and the others (two in the same
+        // minute, or one that comes while another is ringing) wait a minute and ring after it.
+        const live = due.filter(a => t - a.at <= 30 * 60e3);   // the laptop was off: don't ring for something long gone
+        const first = ringing.has(uid) ? null : live[0];
+        for (const a of live) if (a !== first) {
+          const later = Object.assign({}, a, { at: t + 60e3 }); delete later.days;   // its repeat is already set for its next day
+          all[uid].push(later);
+        }
         all[uid].sort((x, y) => x.at - y.at); save(); changed(uid);
-        for (const a of due) {
-          if (t - a.at > 30 * 60e3) continue;   // the laptop was off: don't ring for something long gone
-          ringing.set(uid, { a, since: t, last: t, count: 1 });
-          ring(uid, { kind: a.kind, id: a.id, t: a.t, music: a.music, first: true, repeats: !!(a.days && a.days.length), auto: a.auto || '' });
+        if (first) {
+          ringing.set(uid, { a: first, since: t, last: t, count: 1 });
+          ring(uid, { kind: first.kind, id: first.id, t: first.t, music: first.music, first: true, repeats: !!(first.days && first.days.length), auto: first.auto || '' });
         }
       }
       const r = ringing.get(uid);

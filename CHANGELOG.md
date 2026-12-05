@@ -26,6 +26,33 @@
 
 Needs Budget it 1.6 for the payday and Split it 2.2 or later for groups and chores. Everything else works as before without them.
 
+## v2.11.4 · December 5, 2026
+
+**Safer and steadier.** Fixes from the December 5 review: the bedroom screen, sign-in guessing, the home PIN, calendars, alarms and backups.
+
+### Security
+- **The bedroom screen can't switch off its own limits.** Turning off "This is the bedroom laptop" now needs your phone at home and the screen on the Home it computer itself, so nobody at the screen can drop the phone-at-home checks on the car, invites, your account and the money apps. Signing your assistants out from the bedroom screen needs your phone home too.
+- **Nobody can lock you out by typing your name.** Wrong passwords aimed at your account slow it down, one try at a time, but never block it (the same as Split it and Budget it). An address still waits 15 minutes after 5 misses, five wrong sign-in codes end that sign-in, and ten in an hour pause codes for the account.
+- **Changing your password signs your assistants out.** The keys Split it and Budget it use to reach Home it stay; "Sign out assistants" leaves them too (`node server.js mcp-revoke NAME` removes them). Turning on a sign-in code asks for your password.
+- **Wrong home PINs wait longer each time** (15 minutes, an hour, 6 hours, then a day, until a right PIN), and each wait leaves a note in your Inbox.
+- **Signing out ends that sign-in's live updates** and clears the phone's offline copy of the screen. A bedroom screen held back by the PIN no longer receives the words of reminders and answers. At most 20 live updates per person.
+- **What the microphone hears stays out of the system log.** Only the outcome is logged; set VOICE_DEBUG=1 to log the words while fixing voice.
+- The assistant sign-in page looks up an assistant's address at most 20 times an hour per visitor and remembers addresses that failed; the code step needs the return address again, and a refreshed sign-in ends the older one.
+- Voice setup pins the Python packages it installs and refuses a model download that differs from the one this laptop had before (or from VOICE_MODEL_SHA / VOICE_SPEAKER_SHA when set).
+- `./apps link` passes keys on standard input instead of the command line.
+
+### Fixed
+- **A big or old calendar no longer freezes Home it,** and a daily event that started years ago still shows. Feeds are read up to 5,000 events and 2 MB.
+- **Two alarms in the same minute both ring,** one after the other, and each can be stopped or snoozed.
+- **A routine still runs when the minute timer is late** (it checks every minute since the last look, up to 10).
+- **An odd reply from a device on the Wi-Fi can't crash Home it,** and an unexpected error saves your data and restarts cleanly.
+- Dates and times in a change must be text, and an everyday word ("okay", "the") can't become a way to say the wake word.
+
+### Improved
+- **The smaller data files can't be wiped by damage.** The at-home rule, devices, lights, routines, alarms, Spotify, the car and assistant sign-ins get a daily copy (.bak) that is put back if a file is damaged (the damaged one is kept), and a dated copy of all of them goes in data/backups every day, 30 kept.
+- **Updates are tested beside the running app,** in a separate copy, so the app never runs untested files; a failed check is tried once more, the data files are copied aside before a restart, and a skipped update leaves a note in your Inbox.
+- `./apps update` uses Home it's update.sh (released versions only, after the tests).
+
 ## v2.11.3 · December 5, 2026
 
 **Start car fits the weather better.** Rain or fog on a mild evening no longer turns on the defrosters or a longer run.

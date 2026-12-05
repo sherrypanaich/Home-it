@@ -13,7 +13,7 @@ const { execFile } = require('child_process');
 
 module.exports = function backlight({ DATA_DIR, SYS = process.env.BACKLIGHT_DIR || (process.env.NODE_TEST_CONTEXT ? '/nonexistent-backlight' : '/sys/class/backlight'), exec = execFileP } = {}) {
   const FILE = path.join(DATA_DIR, 'backlight.json');
-  let saved = {}; try { saved = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+  let saved = {}; try { saved = require('./sidefile').readJson(FILE, () => ({})); } catch {}
   const keep = () => { try { fs.writeFileSync(FILE, JSON.stringify(saved)); } catch {} };
   let now = saved.dim ? 'dim' : 'full', busy = Promise.resolve();   // dimmed when the app stopped: the usual is already saved
 

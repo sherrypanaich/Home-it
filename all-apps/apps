@@ -126,10 +126,15 @@ case "$cmd" in
     if have docker && [ -f "$COMPOSE" ] && docker compose -f "$COMPOSE" ps -q 2>/dev/null | grep -q .; then
       docker compose -f "$COMPOSE" build --pull && docker compose -f "$COMPOSE" up -d
     fi
+    # An app with its own update.sh (Home it) updates through it: only to a released version, after its tests pass,
+    # and back to the old one if it doesn't start. The others follow their main branch.
+    upd() { local a="$1" d="$2"
+      if [ -x "$d/update.sh" ] || [ -f "$d/update.sh" ]; then ( cd "$d" && bash ./update.sh ) && say "$(nice "$a"): checked for a new version"
+      elif [ -d "$d/.git" ]; then git -C "$d" pull --ff-only && act restart "$a"; fi; }
     for a in $ALL; do w="$(where "$a")"
       case "$(kind "$w")" in
-        folder) git -C "$(spot "$w")" pull --ff-only && act restart "$a";;
-        service) d="$(dir "$a")"; [ -d "$d/.git" ] && git -C "$d" pull --ff-only && act restart "$a";;
+        folder) upd "$a" "$(spot "$w")";;
+        service) upd "$a" "$(dir "$a")";;
         docker) docker compose -f "$COMPOSE" ps --services 2>/dev/null | grep -qx "$a" || say "$(nice "$a"): updated by whatever started its container (Coolify updates from GitHub by itself)";;
       esac
     done;;
@@ -143,8 +148,9 @@ case "$cmd" in
     # Home it asks the other two from this computer, so it uses their addresses here (SPLIT_IT_LOCAL in apps.conf to change)
     sl="$(conf SPLIT_IT_LOCAL)"; sl="${sl:-http://localhost:$(port split-it)}"
     bl="$(conf BUDGET_IT_LOCAL)"; bl="${bl:-http://localhost:$(port budget-it)}"
-    RUN_ENV="APP_URL=$sl APP_KEY=$ks" run home-it link-split "$who" </dev/null
-    RUN_ENV="APP_URL=$bl APP_KEY=$kb" run home-it link-budget "$who" </dev/null
+    # keys go in on standard input, never on a command line other programs on the laptop could read
+    printf '%s\n' "$ks" | RUN_ENV="APP_URL=$sl" run home-it link-split "$who"
+    printf '%s\n' "$kb" | RUN_ENV="APP_URL=$bl" run home-it link-budget "$who"
     printf '%s\n' "$ks" | run budget-it link-split "$who" | sed 's/^.*): //'
     # Drive it, when it's on this computer too: it reads the car's odometer through Home it (never the Hyundai sign-in itself)
     if [ "$(where drive-it)" != none ] && up drive-it; then

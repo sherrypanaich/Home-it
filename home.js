@@ -705,6 +705,8 @@
       const heard = word(a.heard), role = VOICE_ROLES.includes(a.role) ? a.role : 'other', means = role === 'call' ? '' : word(a.means, 40);
       need(heard && heard.split(' ').length <= 3, 'Type the word Jar hears, up to three words.');
       need(role === 'call' || means, 'Say what it means.');
+      // another way to say the wake word must not be a word people say all the time, or Jar wakes up at every sentence
+      need(role !== 'call' || !heard.split(' ').every(w => EVERYDAY.has(w)), '“' + heard + '” is said all the time, so it can’t wake Jar. Pick a word that sounds like Jar.');
       need(heard !== means, 'That word already means itself.');
       const v = s.voice, old = v.words.find(x => x.heard === heard);
       if (old && old.from === 'you' && a.from === 'training') return 'Kept your own meaning for “' + heard + '”';
@@ -750,8 +752,16 @@
   function doneAsk(s, w, now) { for (const x of s.inbox || []) if (x.key === 'jar-word:' + w && !x.done) x.done = now || Date.now(); }
   function apply(s, op, args, ctx) {
     const fn = Object.prototype.hasOwnProperty.call(OPS, op) ? OPS[op] : bad('Unknown change: ' + op);
-    return fn.call(ctx, s, args && typeof args === 'object' ? args : {});
+    const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+    // Days and times are always text (2026-12-05, 14:30): a list or an object where one belongs is refused here,
+    // before any change, so it can never be saved by an op that forgets to check
+    for (const k of DATE_KEYS) if (a[k] != null && typeof a[k] !== 'string') bad('The ' + k + ' should be text, like 2026-12-05 or 14:30.');
+    return fn.call(ctx, s, a);
   }
+  const EVERYDAY = new Set(('a an the and or but if so to of in on at by for from with up down out off i me my you your we it its this that there here ' +
+    'is are was be do does did have has can will no yes yeah ok okay oh hey hi hello um uh hmm ah please thanks just what how why who when where ' +
+    'one two go get got like know see now well right yep nope sure').split(' '));
+  const DATE_KEYS = ['date', 'day', 'due', 'time', 'start', 'end', 'until', 'from', 'at'];
   // Fill in anything an older or hand-edited file is missing, so the rest can trust the shape.
   function fix(s) {
     const b = blank();

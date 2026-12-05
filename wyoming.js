@@ -23,11 +23,15 @@ function reader(onEvent) {
     for (;;) {
       if (!head) {
         const nl = buf.indexOf(10); if (nl < 0) return;
-        head = JSON.parse(buf.subarray(0, nl).toString('utf8')); buf = buf.subarray(nl + 1);
+        let h = null; try { h = JSON.parse(buf.subarray(0, nl).toString('utf8')); } catch {}
+        buf = buf.subarray(nl + 1);
+        if (!h || typeof h !== 'object' || Array.isArray(h)) continue;   // a line that isn't a message is skipped, never a crash
+        head = h;
       }
       const dl = head.data_length || 0, pl = head.payload_length || 0;
       if (buf.length < dl + pl) return;
-      const data = Object.assign({}, head.data || {}, dl ? JSON.parse(buf.subarray(0, dl).toString('utf8')) : {});
+      let extra = {}; try { extra = dl ? JSON.parse(buf.subarray(0, dl).toString('utf8')) : {}; } catch {}
+      const data = Object.assign({}, head.data && typeof head.data === 'object' ? head.data : {}, extra && typeof extra === 'object' ? extra : {});
       const payload = buf.subarray(dl, dl + pl);
       buf = buf.subarray(dl + pl);
       const ev = { type: head.type, data, payload }; head = null;
