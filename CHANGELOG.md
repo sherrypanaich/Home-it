@@ -2,12 +2,14 @@
 
 ## v2.12.0 · December 5, 2026
 
-**A new look.** Home it now matches Budget it, Split it and Drive it: one glowing card for the number you open a page for, and Today always fits the screen.
+**A new look.** Home it now matches Budget it, Split it and Drive it: one glowing card for the number you open a page for, a light or dark phone screen your choice, and Today always fits the screen.
 
 ### Improved
 - **Money: Safe to spend is a glowing amber card,** with Owed to you underneath it. When you’re over, the card turns soft red instead.
 - **Phone lists are easier to read.** A to-do’s title gets the full width, and its tag and time sit on a quiet line under it instead of squeezing the title into three short lines.
 
+- **A light phone screen.** This phone, Look: Auto, Day or Night, kept on each phone. Auto is light by day and dark in the evening like before; Day keeps the phone light even at night. The bedroom screen keeps its own setting.
+- **The same tab bar as Budget it, Split it and Drive it** on the two-tab phone: the same size, icons and labels, with the current page filled in.
 - **Today shows what’s still ahead.** By the afternoon, the morning’s gym and dentist no longer push your shift down to “2 more later”. What’s next comes first, with “2 earlier today” under it.
 - **Late to-dos show late.** A to-do whose time has passed (“Email the landlord, 12:00 PM”) turns red, like Needs you does.
 - **Money lines up.** Coming up shows the cents on every bill ($55.00 beside $16.49), and an over budget reads “$15 over”, not “$15 OVER”.

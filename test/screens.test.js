@@ -145,3 +145,36 @@ test('Today on the display shows what is still ahead, and a to-do whose time has
     assert.deepStrictEqual(r.late, ['Email the landlord'], 'its 12:00 PM has passed');
   } finally { await browser.close(); }
 });
+
+test('the phone has its own look: Auto, Day or Night, kept on that phone; the display is untouched', { skip: why, timeout: 60000 }, async () => {
+  const b = spawnSync(process.execPath, [path.join(ROOT, 'build-preview.js')], { cwd: ROOT });
+  assert.strictEqual(b.status, 0, 'the preview builds: ' + b.stderr);
+  const browser = await pw.chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
+    const page = await ctx.newPage(), errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.addInitScript(() => { const d = new Date(); d.setHours(21, 30, 0, 0); window.HI_FAKE_NOW = d.getTime(); localStorage.setItem('homeit2.playout', 'a'); });
+    await page.goto(pathToFileURL(path.join(ROOT, 'preview', 'phone.html')).href);
+    await page.waitForSelector('#stage > *'); await page.waitForTimeout(300);
+    const theme = () => page.evaluate(() => document.querySelector('[data-theme]').getAttribute('data-theme'));
+    const auto = await theme();
+    await page.evaluate(() => { const g = document.querySelector('[data-page="phone"]'); if (g) g.click(); }); await page.waitForTimeout(200);
+    const seg = await page.$$eval('[data-act="plook"]', bs => bs.map(x => x.textContent));
+    assert.deepStrictEqual(seg, ['Auto', 'Day', 'Night'], 'worded like every other app');
+    await page.click('[data-act="plook"][data-v="day"]'); await page.waitForTimeout(200);
+    assert.strictEqual(await theme(), 'day', 'a light phone screen at night when you pick Day');
+    assert.strictEqual(await page.evaluate(() => localStorage.getItem('homeit2.plook')), 'day');
+    await page.goto(pathToFileURL(path.join(ROOT, 'preview', 'phone.html')).href); await page.waitForSelector('#stage > *'); await page.waitForTimeout(300);
+    assert.strictEqual(await theme(), 'day', 'kept on this phone (' + await page.evaluate(() => Object.keys(localStorage).join(',')) + ')');
+    await page.evaluate(() => { const g = document.querySelector('[data-page="phone"]'); if (g) g.click(); }); await page.waitForTimeout(200);
+    await page.click('[data-act="plook"][data-v="auto"]'); await page.waitForTimeout(200);
+    assert.strictEqual(await theme(), auto, 'Auto goes back to what it was');
+    assert.deepStrictEqual(errs, []);
+    // the bedroom display ignores the phone's choice
+    const d = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    await d.addInitScript(() => { const x = new Date(); x.setHours(13, 5, 0, 0); window.HI_FAKE_NOW = x.getTime(); localStorage.setItem('homeit2.plook', 'night'); });
+    await d.goto(pathToFileURL(path.join(ROOT, 'preview', 'index.html')).href); await d.waitForSelector('#stage > *'); await d.waitForTimeout(300);
+    assert.notStrictEqual(await d.evaluate(() => document.querySelector('[data-theme]').getAttribute('data-theme')), 'sleep');
+    assert.strictEqual(await d.evaluate(() => document.querySelector('[data-theme]').getAttribute('data-theme')), 'day', 'the display follows its own setting in the afternoon');
+  } finally { await browser.close(); }
+});
