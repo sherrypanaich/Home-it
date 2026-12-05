@@ -212,7 +212,7 @@
   function inboxRow(x){
     // one from another app can't be ticked here: a tap opens that app, where it's done
     if (x.ask) return '<button class="hi-check hi-check--go" type="button" data-act="sheet" data-v="earlier"><span class="hi-check__box">' + ico('alarm', '', 'hi-ico--sm') + '</span><span class="hi-check__text">' + esc(x.t) + '</span><span class="hi-check__meta">Answer</span></button>';
-    if (x.app) return '<button class="hi-check hi-check--go" type="button" data-app=""' + esc(x.app) + '" aria-label="' + esc(dots(x.t) + ', open ' + H.APP_NAMES[x.app]) + '"><span class="hi-check__box">' + ico('arrow-square-out', '', 'hi-ico--sm') + '</span><span class="hi-check__text">' + esc(dots(x.t)) + '</span>'
+    if (x.app) return '<button class="hi-check hi-check--go" type="button" data-app="' + esc(x.app) + '" aria-label=""' + esc(dots(x.t) + ', open ' + H.APP_NAMES[x.app]) + '"><span class="hi-check__box">' + ico('arrow-square-out', '', 'hi-ico--sm') + '</span><span class="hi-check__text">' + esc(dots(x.t)) + '</span>'
       + '<span class="hi-check__meta">' + esc(H.APP_NAMES[x.app]) + '</span></button>';
     var due = x.due ? H.dueLabel(x.due, V.date) : '';
     return '<button class="hi-check' + (due === 'late' ? ' is-late' : '') + '" aria-pressed="false" data-inbox="' + esc(x.id) + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
@@ -314,6 +314,8 @@
     return bu.more.lines.map(function(l){ var i = l.indexOf(': '); return i > 0 ? { name: l.slice(0, i), note: l.slice(i + 2).replace(/ - /g, ', ').replace(/ OVER\b/g, ' over') } : { name: l, note: '' }; });
   }
   function bills(){ var bu = MONEY.budget; return H.billList(S, bu && bu.bills, V.date, 30).filter(function(b){ return !b.paid; }); }
+  // "REAL CDN SUPERSTORE #1520 BRAMPTON ON, you paid $84.32" from Split it reads "Real Canadian Superstore, you paid $84.32"
+  function plainLine(l){ var m = /^(.*?)(, (?:you|[^,]{1,40}) paid .*)$/.exec(String(l || '')); return m ? H.nice(m[1]) + m[2] : l; }
   function moneyRow(icon, kind, name, note, amt, cls){
     return '<div class="hi-money' + (cls ? ' ' + cls : '') + '"><span class="hi-disc' + (kind ? ' hi-disc--' + kind : '') + '">' + ico(icon) + '</span><div><p class="hi-money__name">' + esc(name) + '</p>' + (note ? '<p class="hi-money__note">' + esc(note) + '</p>' : '') + '</div>' + (amt ? '<span class="hi-money__amount">' + money(amt) + '</span>' : '') + '</div>';
   }
@@ -526,7 +528,7 @@
     return '<div class="more__grid">' + link('check-circle', 'Lists', H.listKeys(S).length + ' lists', 'data-page="lists"') + link('calendar-blank', 'Week', w.mins ? H.fmtHours(w.mins) + ' of shifts' : 'Shifts and plans', 'data-page="week"')
       + link('bell-ringing', 'Inbox', need ? need + ' need you' : 'All clear', 'data-page="inbox"') + link('cloud-sun', 'Weather', WX && WX.ok ? deg(WX.temp) + ' now' : '', 'data-page="weather"')
       + link('car-profile', 'Car', CAR && CAR.linked ? 'Start, lock, check' : 'Connect it', 'data-page="' + (CAR && CAR.linked ? 'car' : 'carlink') + '"') + link('clock-countdown', 'Timer', TM ? (TM.name || 'Timer') + ' ' + tmText(tmLeft()) : 'Kitchen timer', 'data-act="sheet" data-v="timer"')
-      + link('calendar-blank', 'Add an event', '', 'data-page="event"') + link('squares-four', 'Apps', 'Split it and Budget it', 'data-act="sheet" data-v="apps"') + '</div>'
+      + link('calendar-blank', 'Add an event', '', 'data-page="event"') + link('squares-four', 'Apps', 'Split it, Budget it', 'data-act="sheet" data-v="apps"') + '</div>'
       + '<div class="hi-card more__card">' + setting('Hide amounts', 'Money shows as dots until you turn it off', swHtml(ui.priv, 'Hide amounts', 'data-private'))
       + setting('Company', 'Hides money and pay until tomorrow', swHtml(company(), 'Company', 'data-company')) + '</div>'
       + (LK && LK.rule === 'on' && LK.openUntil ? btn('secondary hi-btn--block', 'Lock this screen now', 'data-act="locknow"', 'lock-key') : '')
@@ -798,7 +800,7 @@
     var c2 = card('Who owes who', cap('From Split it'), (sr.length ? sr.map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Everyone is square.' : 'Split it isn’t linked yet.') + '</p>')
       + (sp ? '<div class="hi-card__foot">' + (sp.ok && sp.big ? '<p class="pg__quiet">' + esc(sp.big === 'All square' ? 'All square' : (sp.owe ? 'You owe ' : 'Owed to you ') + '') + (sp.big === 'All square' ? '' : money(sp.big)) + '</p>' : '') + btn('secondary hi-btn--block', 'Settle up in Split it', 'data-app="split"') + '</div>' : ''), '', 'mw');
     var lately = sp && sp.more && sp.more.lines || [];
-    var c3 = card('Recent in Split it', '', lately.length ? lately.map(function(l){ return moneyRow('receipt', '', l, '', ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Nothing new lately.' : 'Split it isn’t linked yet.') + '</p>', '', 'ml');
+    var c3 = card('Recent in Split it', '', lately.length ? lately.map(function(l){ return moneyRow('receipt', '', plainLine(l), '', ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Nothing new lately.' : 'Split it isn’t linked yet.') + '</p>', '', 'ml');
     return pageFrame('Money details', esc(updatedAgo()), btn('quiet', ui.priv ? 'Show amounts' : 'Hide amounts', 'data-private', ui.priv ? 'eye' : 'eye-slash') + btn('secondary', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four'), '<div class="pg__wrap' + priv + '">' + cols('1fr 1fr 1fr', c1 + c2 + c3) + '</div>');
   }
 
@@ -1468,6 +1470,21 @@
 
   // ---------- draw ----------
   var PAGEFN = { lists: pLists, week: pWeek, pay: pPay, event: pEvent, inbox: pInbox, weather: pWeather, car: pCar, carlink: pCarLink, money2: pMoney2, settings: pSettings, phone: pPhone };
+  // The " · " between details never ends a line or starts the next one: each detail becomes a piece that wraps whole.
+  function wholeDetails(rootEl){
+    var els = rootEl.querySelectorAll('.hi-money__note, .hi-notice__note, .hi-shift small, .hi-setting__note, .pg__quiet');
+    for (var i = 0; i < els.length; i++){
+      var el = els[i]; if (el.textContent.indexOf(' · ') < 0 || el.querySelector('.hi-dots')) continue;
+      var parts = [document.createElement('span')], kids = Array.prototype.slice.call(el.childNodes);
+      kids.forEach(function(n){
+        if (n.nodeType === 3) n.textContent.split(' · ').forEach(function(b, k){ if (k) parts.push(document.createElement('span')); if (b.trim()) parts[parts.length - 1].appendChild(document.createTextNode(b)); });
+        else parts[parts.length - 1].appendChild(n);
+      });
+      var box = document.createElement('span'); box.className = 'hi-dots';
+      parts.forEach(function(x){ if (x.childNodes.length) box.appendChild(x); });
+      el.textContent = ''; el.appendChild(box);
+    }
+  }
   function render(){
     if (!S || ui.dragging) return;
     view();
@@ -1487,10 +1504,10 @@
     if (lv === 'locked') html = dLocked(asleep);
     else if (MODE === 'display') html = asleep ? dSleep() : idle ? dDayClock() : held ? heldHtml() : pg ? pg() : ui.screen === 'room' ? dRoom() : ui.screen === 'money' ? dMoney() : dToday();
     else html = pg ? pg() : PLAY === 'a' ? pOne() : ui.screen === 'house' ? pHouse() : pToday();
-    stage.innerHTML = html;
+    stage.innerHTML = html; wholeDetails(stage);
     var sh = document.getElementById('sheet'), want = asleep || idle ? '' : sheetHtml(), was = sh.hidden ? '' : sh.dataset.k;
     if (!want && ui.sheet && !asleep && !idle) ui.sheet = null;   // what the sheet was about is gone (a to-do ticked from the phone, a light forgotten)
-    sh.innerHTML = want; sh.hidden = !want; sh.dataset.k = want ? ui.sheet : '';
+    sh.innerHTML = want; sh.hidden = !want; sh.dataset.k = want ? ui.sheet : ''; if (want) wholeDetails(sh);
     if (fk){ var el = document.querySelector(fk); if (el){ el.focus(); try { if (sel && sel[0] != null) el.setSelectionRange(sel[0], sel[1]); } catch(e){} } }
     else if (want && was !== ui.sheet && (ui.sheet === 'todo' || ui.sheet === 'newlist') && !(MODE === 'display' && !ui.osk && matchMedia('(pointer: coarse)').matches)){ var f1 = sh.querySelector('input'); if (f1) f1.focus(); }
     document.querySelectorAll('[data-scroll]').forEach(function(el){ if (scrolls[el.dataset.scroll]) el.scrollTop = scrolls[el.dataset.scroll]; });
