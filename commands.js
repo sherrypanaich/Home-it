@@ -302,13 +302,22 @@
 
   // Your own words (ctx.mine, see mywords.js) are swapped in first. When that reads worse than what was heard
   // ("lights of" taught as "lights off", but the sentence was something else), the plain reading wins.
+  // "turn off the tv in 5 minutes", "lights off at 11", "everything off in an hour": said for later, and these can only
+  // be done right away. Doing it now would be the wrong thing, so the sentence counts as not understood instead.
+  // (Lights do have a timer: "lights off in 10 minutes" is read before this as its own command.)
+  const LATER = /\b(?:in|after) (?:\d+|a|an|half an?|a few|a couple of) ?(?:more )?(?:second|sec|minute|min|hour|hr)s?\b/;
+  const AT_TIME = /\bat (?:\d{1,2}(?:(?::| )\d{2})?(?: ?(?:am|pm|a m|p m|oclock))?|noon|midnight)$/;
+  function nowOnly(c) {
+    const off = ((c.kind === 'tv' || c.kind === 'ps5') && c.act === 'off') || c.kind === 'alloff' || (c.kind === 'lights' && c.want && c.want.on === false);
+    return off && (LATER.test(c.heard) || AT_TIME.test(c.heard)) ? { kind: 'unknown', heard: c.heard } : c;
+  }
   function parse(text, ctx) {
     ctx = ctx || {};
     const mine = MW && ctx.mine && ctx.mine.length ? ctx.mine : null, s = norm(text);
-    if (!mine || teachIn(s)) return parseOne(s, ctx);   // teaching a word is read as said
+    if (!mine || teachIn(s)) return nowOnly(parseOne(s, ctx));   // teaching a word is read as said
     const swapped = MW.apply(s, mine);
-    if (swapped === s) return parseOne(s, ctx);
-    const plain = parseOne(s, ctx), own = parseOne(swapped, ctx), sc = c => c.score != null ? c.score : 1;
+    if (swapped === s) return nowOnly(parseOne(s, ctx));
+    const plain = nowOnly(parseOne(s, ctx)), own = nowOnly(parseOne(swapped, ctx)), sc = c => c.score != null ? c.score : 1;
     if (own.kind === 'unknown' || (plain.kind !== 'unknown' && sc(plain) > sc(own))) return plain;
     return own;
   }
@@ -409,12 +418,15 @@
     if (mc) return out(mc);
 
     // Goodnight: the screen goes dark and the lights go off
-    if (has(s, /\bgood ?night\b|\bgoing to (bed|sleep)\b|\bbed ?time mode\b/)) return out({ kind: 'goodnight' });
+    // ("not a good night", "I'm not going to bed yet" are not it)
+    if (has(s, /\bgood ?night\b|\bgoing to (bed|sleep)\b|\bbed ?time mode\b/) && !has(s, /\b(dont|do not|never|not|isnt|wasnt)\b/)) return out({ kind: 'goodnight' });
 
     // the car
     if (has(s, /\b(car|engine|elantra|hyundai)\b/) && !has(s, /\btimer\b|\bcount ?down\b/)) {
       // "don't start the car", "cancel the car start", "never mind the car": a no, never a start
-      if (has(s, /\b(dont|do not|never|not) (start|warm|heat|turn on|run|cool)\b/)) return out({ kind: 'no' });
+      // (any "don't" in a sentence about the car, whatever comes after it: "don't unlock the car" used to unlock it.
+      // "Don't forget to lock the car" is the one that means do it.)
+      if (has(s, /\b(?:dont|do not|never|not|no need to|shouldnt|wont|cant|cannot)\b(?! forget\b)/)) return out({ kind: 'no' });
       if (has(s, /^(cancel|never ?mind|forget)\b/)) return out({ kind: 'cancel' });
       // a question ("is the car on", "is the car locked", "how much gas") shows the Car page; it doesn't ask to start
       if (has(s, /^(is|are|did|does|do|was|whats|what|how|where|wheres|when|why|which)\b/)) return out({ kind: 'page', page: 'car' });

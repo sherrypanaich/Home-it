@@ -44,3 +44,24 @@ test('a sentence that only mentions the car, the TV or an alarm goes where it wa
   assert.equal(P('turn the car off').act, 'stop'); assert.equal(P('unlock the car').act, 'unlock');
   assert.equal(P('put the lights on').kind, 'lights'); assert.equal(P('put the tv on').kind, 'tv'); assert.equal(P('add bohemian rhapsody to the queue').kind, 'music');
 });
+
+test('"don’t" never does the thing, and "later" is never done right now', () => {
+  const P = t => C.parse(C.norm(t), ctx);
+  // any "don't" about the car is a no, whatever it is about ("don't unlock the car" used to unlock it)
+  for (const t of ['don’t unlock the car', 'please don’t ever unlock the car', 'do not lock the car', 'never stop the car', 'do not turn the car off', 'you shouldn’t start the car', 'no need to warm up the car'])
+    assert.equal(P(t).kind, 'no', t + ' -> ' + JSON.stringify(P(t)));
+  assert.equal(P('don’t forget to lock the car').act, 'lock');
+  for (const [t, act] of [['unlock the car', 'unlock'], ['lock the car', 'lock'], ['stop the car', 'stop'], ['start the car', 'start']]) assert.deepEqual([P(t).kind, P(t).act], ['car', act], t);
+  // "not a good night" is not goodnight
+  assert.equal(P('good night').kind, 'goodnight'); assert.equal(P('going to bed').kind, 'goodnight');
+  assert.notEqual(P('not a good night').kind, 'goodnight'); assert.notEqual(P('it wasn’t a good night').kind, 'goodnight');
+  // said for later, where only "now" exists: not done now (they used to switch off at once)
+  for (const t of ['turn off the tv in 5 minutes', 'tv off at noon', 'turn off the playstation in 20 minutes', 'lights off at 11', 'lights off at 11 pm', 'lights off at 10 30', 'everything off in an hour', 'turn everything off after 10 minutes'])
+    assert.equal(P(t).kind, 'unknown', t + ' -> ' + JSON.stringify(P(t)));
+  // the ones that are for now, and the lights' own timer, are what they were
+  assert.deepEqual([P('turn off the tv').kind, P('turn off the tv').act], ['tv', 'off']);
+  assert.deepEqual(P('turn the lights off').want, { on: false });
+  assert.deepEqual([P('lights off in 10 minutes').kind, P('lights off in 10 minutes').minutes], ['sleep', 10]);
+  assert.equal(P('turn on the lights at 50 percent').want.dimming, 50);
+  assert.equal(P('everything off').kind, 'alloff');
+});
