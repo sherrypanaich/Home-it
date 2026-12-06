@@ -474,7 +474,7 @@
     return c;
   }
   function nowOnly(c) {
-    if (c.kind && !NOT_ACTS.includes(c.kind) && (SAYS_NO.test(c.heard || '') || NOT_DO.test(c.heard || '') || STOP_ING.test(c.heard || ''))) return { kind: 'no', heard: c.heard };
+    if (c.kind && !NOT_ACTS.includes(c.kind) && !(c.kind === 'alarm' && c.act === 'off' && /^(?:dont|do not) wake me\b/.test(c.heard || '')) && (SAYS_NO.test(c.heard || '') || NOT_DO.test(c.heard || '') || STOP_ING.test(c.heard || ''))) return { kind: 'no', heard: c.heard };
     return forLater(c, c.heard || '') ? { kind: 'later', heard: c.heard } : otherDay(c);
   }
   // An alarm or a reminder for another day (tomorrow, a weekday, or one that repeats) with no am or pm said. For today
@@ -728,8 +728,14 @@
     const early = listAdd(s, ctx);
     if (early && !(/^put\b/.test(s) && !/ list$/.test(s) && /^(the |my |all the |all )?(\w+ )?(lights?|lamps?|tv|television|telly|car|music|volume|alarm|timer|heat|heating|it|them)$/.test(early.t))) return out(early);
 
+    // "nap for 20 minutes", "power nap, 20 minutes": an alarm that long from now
+    if (/^(?:im (?:going to |gonna )?(?:take|taking|have|having) a |i am (?:going to )?(?:take|taking) a |(?:take|taking) a )?(?:power |quick |short )?nap\b/.test(s) && minutesIn(s) != null) return out({ kind: 'alarm', act: 'set', music: false, tomorrow: false, at: null, inMin: minutesIn(s) });
     // alarms: "wake me up at 6 30", "set an alarm for 7 am with music", "cancel my alarm", "when is my alarm"
     if (has(s, /\balarms?\b|\bwake me( up)?\b|\bget me up\b|\b(need|have|want) to (wake|get) up\b|\bwake up (at|by)\b/)) {
+      // "skip tomorrow's alarm" (it read the alarms out), "don't wake me tomorrow" (it was taken for a no): tomorrow's alarm, off
+      if (/^(?:skip|no) (?:tomorrows?|my|the) (?:morning )?alarm(?: tomorrow)?$|^(?:dont|do not) wake me(?: up)?(?: tomorrow| in the morning| tomorrow morning)?$/.test(s)) return out({ kind: 'alarm', act: 'off', all: false, tomorrow: true });
+      // "wake me up an hour before my shift": that long before the next shift starts (it set an alarm for an hour from now)
+      if (/\bbefore (?:work|my shift|the shift|my next shift|i start)\b/.test(s) && minutesIn(s) != null && !has(s, /\b(cancel|delete|remove|clear|turn off|stop|off)\b/)) return out({ kind: 'alarm', act: 'set', before: minutesIn(s), music: has(s, /\b(music|spotify|song|songs|playlist)\b/) });
       if (has(s, /\b(cancel|delete|remove|clear|turn off|stop|off|no)\b/)) return out({ kind: 'alarm', act: 'off', all: has(s, /\b(all|alarms)\b/) });
       if (has(s, /^(when|what|whats|is|do i have|did i set|are there|any)\b|\bwhat time is my\b/)) return out({ kind: 'ask', what: 'alarms' });
       const mins = minutesIn(s), c = clockIn(s) || (mins == null ? compactClock(s) : null);

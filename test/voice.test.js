@@ -420,6 +420,17 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     await post('/api/voice', { text: 'cancel the timer' });
     assert.equal(await tool('home_command', { command: 'set a timer for 5 minutes' }), 'Timer for 5 minutes'); assert.equal((await timers()).length, 1);
     assert.equal(await tool('home_command', { command: 'lock the car and turn off the lights' }), 'The car can only be locked or turned off from the home screen or the phone. All lights off');
+    // "wake me up an hour before my shift": that long before the next shift (it set an alarm for an hour from now)
+    { const H3 = require('../home'), tm = H3.addDays(H3.ymd(new Date()), 1);
+      await post('/api/op', { op: 'shift.add', args: { date: tm, start: '09:00', end: '17:00' } });
+      await post('/api/voice', { text: 'cancel all alarms' });
+      r = await post('/api/voice', { text: 'wake me up an hour before my shift' }); assert.equal(r.say, 'Alarm set for 8 AM tomorrow, 1 hour before your 9 AM shift');
+      r = await post('/api/voice', { text: 'wake me up 90 minutes before work' }); assert.equal(r.say, 'Alarm set for 7:30 AM tomorrow, 1 hour 30 minutes before your 9 AM shift');
+      r = await post('/api/voice', { text: 'skip tomorrows alarm' }); assert.match(r.say, /^Cancelled your (7:30|8) AM tomorrow alarm$/);
+      r = await post('/api/voice', { text: 'dont wake me tomorrow' }); assert.match(r.say, /^Cancelled your (7:30|8) AM tomorrow alarm$/);
+      r = await post('/api/voice', { text: 'nap for 20 minutes' }); assert.match(r.say, /^Alarm set for /);
+      await post('/api/voice', { text: 'cancel all alarms' });
+      const st = (await get('/api/state')).state; for (const x of st.shifts.filter(x => x.date === tm)) await post('/api/op', { op: 'shift.del', args: { id: x.id } }); }
     // yes or no is true or false: the word "false" is read as no (it counted as yes, so Away went on and everything was
     // switched off), and anything else is refused
     await post('/api/voice', { text: 'bedroom lights on' }); assert.equal(b1.st.state, true);

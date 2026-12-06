@@ -539,3 +539,15 @@ test('two rooms named for one thing: each gets the same', () => {
   // "to minimum" is the lowest brightness (it just switched them on)
   assert.deepEqual(p('lights to minimum'), { kind: 'lights', target: 'all', want: { dimming: 10 } });
 });
+
+test('alarms: before my shift, skip tomorrow, a nap', () => {
+  const p = t => { const { heard, score, ...c } = C.parse(t, {}); return c; };
+  // it used to set an alarm for an hour from now
+  assert.deepEqual(p('wake me up an hour before my shift'), { kind: 'alarm', act: 'set', before: 60, music: false });
+  assert.deepEqual(p('wake me up 90 minutes before work'), { kind: 'alarm', act: 'set', before: 90, music: false });
+  // "skip tomorrow's alarm" read the alarms out, and "don't wake me tomorrow" was taken for a plain no
+  for (const t of ['skip tomorrows alarm', 'dont wake me tomorrow']) assert.deepEqual(p(t), { kind: 'alarm', act: 'off', all: false, tomorrow: true }, t);
+  for (const t of ['do not wake me up at 7', 'dont cancel my alarm']) assert.deepEqual(p(t), { kind: 'no' }, t);
+  assert.deepEqual(p('nap for 20 minutes'), { kind: 'alarm', act: 'set', music: false, tomorrow: false, at: null, inMin: 20 });
+  assert.equal(p('wake me in 8 hours').inMin, 480);
+});

@@ -908,6 +908,15 @@ async function runVoice(uid, words, free, o = {}) {
         alarms.remove(uid, a => a.id === one.id);
         return { say: 'Cancelled your ' + whenWords(one.at) + ' alarm' };
       }
+      if (c.before) {   // "wake me up an hour before my shift": that long before the next shift starts
+        const now = new Date(), x = H.nextShift(stateOf(uid), today(), now.getHours() * 60 + now.getMinutes());
+        if (!x) return { say: 'There’s no shift coming up to wake you for' };
+        const when = new Date(x.date + 'T' + x.start + ':00').getTime() - c.before * 60e3;
+        if (when < Date.now() + 60e3) return { say: 'That is already past. Your shift starts at ' + sayTime(x.start) };
+        const a = await tryIt(() => alarms.add(uid, 'alarm', { when, music: c.music })); if (typeof a === 'string') return { say: a };
+        const twin = twinOf(uid, a); if (twin) { alarms.remove(uid, y => y.id === a.id, true); return { say: 'You already have an alarm for ' + whenWords(twin.at) }; }
+        return { say: 'Alarm set for ' + whenWords(a.at) + ', ' + howLong(c.before * 60) + ' before your ' + sayTime(x.start) + ' shift' };
+      }
       // "change my alarm to 8": with one alarm of your own, that alarm moves (it keeps its days and its music)
       const old = c.change ? alarms.list(uid, 'alarm').filter(x => !x.auto) : [];
       const was = old.length === 1 ? old[0] : null;
