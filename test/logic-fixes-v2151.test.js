@@ -355,6 +355,9 @@ test('"go home" opens the home screen, and pages the screen has can be opened by
   for (const s of ['go home', 'show home', 'home screen', 'go to the home screen', 'go back home']) assert.deepEqual([p(s).kind, p(s).page], ['page', 'today'], s);
   assert.equal(p('open settings').page, 'settings'); assert.equal(p('show my pay').page, 'pay'); assert.equal(p('show the calendar').page, 'week');
   assert.equal(p('im home').kind, 'away'); assert.equal(p('how many hours do i work this week').kind, 'ask');
+  // "what day is tomorrow" is a question about the date (it read out tomorrow's shifts)
+  for (const q of ['what day is tomorrow', 'whats the date tomorrow', 'what is tomorrows date']) assert.equal(p(q).what, 'date', q);
+  assert.equal(p('whats tomorrow').what, 'tomorrow'); assert.equal(p('do i work tomorrow').what, 'tomorrow');
   // "show the timer" asks how long is left (it asked "For how long?")
   assert.deepEqual([p('show the timer').kind, p('show the timer').what], ['ask', 'timer']);
 });

@@ -45,6 +45,8 @@
 - **Assistants hear both halves.** When an assistant sent "lock the car and turn off the lights", the lights went off but the answer was only that the car can't be locked from there. The answer now says both.
 - **The same alarm twice is one alarm.** "Set an alarm for 7" said twice, or heard twice, set two alarms that rang one after the other. The second time Home it now says "You already have an alarm for 7 AM". The same reminder said twice is one reminder.
 - **Said twice, on the list once.** "Add eggs to shopping" said twice, or heard twice, left two eggs on the list. The second time Home it says "eggs is already on Shopping". The same goes for a to-do or an event an assistant sends twice.
+- **"Am I working now?" is about now.** In the middle of a shift it answered with the shift after this one ("You work Thursday, 9 AM to 5 PM", meaning next week). It now says "You're at work until 4 AM", or "Not right now" and when work is next. "Do I work today?" after the shift says you worked today. A shift a week or more away is said as "next Thursday, January 7".
+- **"What's the date tomorrow?" is tomorrow's.** It gave today's date, and "what day is tomorrow" read out tomorrow's shifts instead of the day. "What's the date on Friday" gives Friday's.
 - **"Go home" opens the home screen.** "Show home" was answered with nothing, and "go to the home screen" was not understood. "Open settings", "show my pay" and "show the calendar" open those pages, and "show the timer" says how long is left.
 - **"Honk the horn", "open the trunk".** Car things said without the word car got "I didn't catch that". They now get the same answer as with it: Home it can only start, stop and lock the car.
 

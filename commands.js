@@ -765,7 +765,7 @@
     if (/^(?:go (?:back )?home|(?:the )?(?:home|main) (?:screen|page))$/.test(s)) return out({ kind: 'page', page: 'today' });
 
     // questions
-    if (has(s, /\bwhat (day|date) is it\b|\bwhats the date\b|\bwhat is the date\b|\btodays date\b|\bwhat day is today\b|^(date|the date)$/)) return out({ kind: 'ask', what: 'date' });
+    if (has(s, /\bwhat (day|date) is it\b|\bwhats the date\b|\bwhat is the date\b|\btodays date\b|\bwhat day is today\b|^(date|the date)$|\bwhat (?:day|date) is tomorrow\b|\btomorrows date\b/)) return out({ kind: 'ask', what: 'date' });   // "what day is tomorrow" got tomorrow's shifts, not the day
     if (has(s, /\bgood ?morning\b|\bmorning (briefing|update|report)\b|\bbrief me\b|\bwhats (new|up) today\b/)) return out({ kind: 'ask', what: 'morning' });
     if (has(s, /\b(bills?|due|payments?)\b/) && has(s, /\b(what|whats|which|any|when|whens|do i|have i|did i|is|are|show|tell)\b|^bills?$/)) return out({ kind: 'ask', what: 'bills' });
     if (has(s, /^(is|was|did|has) (the |my )?(rent|hydro|internet|phone|insurance|car payment|\w+ bill)\b.*\b(paid|pay|due|late|gone out|come out)\b|^(did i pay|have i paid) (the |my )?(rent|hydro|internet|phone|insurance|car payment|\w+ bill)\b/)) return out({ kind: 'ask', what: 'bills' });   // "is rent paid"

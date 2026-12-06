@@ -961,7 +961,17 @@ async function runVoice(uid, words, free, o = {}) {
         const st = c.what === 'tv' ? d.power : d.state;
         return { say: st === 'on' ? 'Yes, ' + name + ' is on' : st === 'off' ? 'No, ' + name + ' is off' : st === 'rest' ? 'The PS5 is in rest mode' : 'I can’t tell if ' + name + ' is on right now' };
       }
-      if (c.what === 'date') { const d = new Date(); return { say: 'It’s ' + d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }) }; }
+      if (c.what === 'date') {   // "what's the date tomorrow" is tomorrow's (it said today's)
+        const said = String(c.heard || ''), tm = /\btomorrows?\b/.test(said), d = new Date(); if (tm) d.setDate(d.getDate() + 1);
+        // "what's the date on Friday": the coming Friday's
+        const wd = !tm && /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.exec(said);
+        if (wd) {
+          const ahead = ((['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(wd[1]) - d.getDay() + 7) % 7) || (/\bnext\b/.test(said) ? 7 : 0);
+          d.setDate(d.getDate() + ahead);
+          return { say: (ahead ? wd[1][0].toUpperCase() + wd[1].slice(1) + ' is ' : 'Today is ' + wd[1][0].toUpperCase() + wd[1].slice(1) + ', ') + d.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) };
+        }
+        return { say: (tm ? 'Tomorrow is ' : 'It’s ') + d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }) };
+      }
       if (c.what === 'alarms') {
         const l = alarms.list(uid, 'alarm');
         if (!l.length) return { say: 'You don’t have any alarms' };
@@ -994,8 +1004,20 @@ async function runVoice(uid, words, free, o = {}) {
           if (sh) return { say: 'Next is work at ' + sayTime(sh.start) };
           return { say: 'Nothing else today' + (x ? '. Next work is ' + (x.date === H.addDays(t, 1) ? 'tomorrow' : dayName(x.date)) + ' at ' + sayTime(x.start) : '') };
         }
+        // a shift a week or more away is "next Thursday, January 7" (said on a Thursday, "You work Thursday" sounded like today)
+        const dayOf = y => y.date === t ? 'today' : y.date === H.addDays(t, 1) ? 'tomorrow' : y.date > H.addDays(t, 6) ? 'next ' + dayName(y.date) + ', ' + new Date(y.date + 'T12:00').toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) : dayName(y.date);
+        // "am I working now", "do I work today": about now and today first. They used to get only the shift after this
+        // one: in the middle of a shift "am I working now" said "You work Thursday", next week's.
+        const asked = String(c.heard || ''), aboutNow = /\b(?:now|at work|on shift)\b/.test(asked), aboutToday = /\btoday\b/.test(asked);
+        if (c.what === 'nextshift' && (aboutNow || aboutToday)) {
+          const v = await dayNow(uid), sh = v.shift, hours = y => sayTime(y.start) + ' to ' + sayTime(y.end), then = x ? '. Next work is ' + dayOf(x) + ' at ' + sayTime(x.start) : '';
+          if (v.phase === 'working') return { say: 'You’re at work until ' + sayTime(sh.end) };
+          if (aboutNow) return { say: 'Not right now' + (v.phase === 'before' || v.phase === 'soon' ? '. Work today is ' + hours(sh) : then) };
+          if (v.phase === 'done') return { say: 'You worked today, ' + hours(sh) + then };
+          if (v.phase === 'off') return { say: 'No work today' + then };
+        }
         if (!x) return { say: 'No shifts coming up' };
-        const day = x.date === t ? 'today' : x.date === H.addDays(t, 1) ? 'tomorrow' : dayName(x.date);
+        const day = dayOf(x);
         if (c.what === 'leave') {
           const v = x.date === t ? await dayNow(uid) : null, extra = v && v.shift && v.shift.start === x.start ? v.extra : 0, lv = H.mins(x.start) - (+s.settings.travel || 0) - extra;
           return { say: 'Work ' + day + ' at ' + sayTime(x.start) + '. Leave by ' + sayTime(H.hhmm(Math.max(0, lv))) + (x.date === t && lv > nm ? ', in ' + inWords(Date.now() + (lv - nm) * 60e3) : '') + (extra ? '. That has ' + extra + ' extra minutes for the roads' : '') + (v && v.scrape ? '. The windshield needs scraping' : '') };

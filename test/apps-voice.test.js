@@ -205,3 +205,20 @@ test('an app that stops taking the key, or stops answering, gets a heads-up in t
   mode.split = 'ok';
   assert.ok(await until(async () => !(await state()).inbox.some(i => i.key === 'app:split')));
 });
+
+test('"am I working now" is about now, "do I work today" about today, and tomorrow’s date is tomorrow’s', async () => {
+  // (shifts from the payday test above: three days ago and in two days; none today)
+  let r = await heard('Jar, am I working now?'); assert.match(r.say, /^Not right now\. Next work is \w+ at 9 AM$/);
+  r = await heard('Jar, do I work today?'); assert.match(r.say, /^No work today\. Next work is \w+ at 9 AM$/);
+  // a shift that is on now: it started an hour ago, on whatever day that was, and runs two hours
+  const st = new Date(Date.now() - 3600e3), hm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const add = await call('/api/op', { op: 'shift.add', args: { date: ymd(st), start: hm(st), end: hm(new Date(st.getTime() + 2 * 3600e3)) } }); assert.equal(add.status, 200, JSON.stringify(add.json));
+  // it used to say the shift after this one ("You work Thursday, 9 AM to 5 PM")
+  r = await heard('Jar, am I working now?'); assert.match(r.say, /^You’re at work until \d/);
+  r = await heard('Jar, am I working today?'); assert.match(r.say, /^You’re at work until \d/);
+  const tm = new Date(); tm.setDate(tm.getDate() + 1);
+  r = await heard('Jar, what’s the date tomorrow?'); assert.equal(r.say, 'Tomorrow is ' + tm.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }));   // it said today's
+  r = await heard('Jar, what day is tomorrow?'); assert.match(r.say, /^Tomorrow is \w+day, \w+ \d+$/);
+  const wd = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][(new Date().getDay() + 3) % 7], d3 = new Date(); d3.setDate(d3.getDate() + 3);
+  r = await heard('Jar, what is the date on ' + wd + '?'); assert.equal(r.say, wd[0].toUpperCase() + wd.slice(1) + ' is ' + d3.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }));
+});
