@@ -212,7 +212,7 @@
   function inboxRow(x){
     // one from another app can't be ticked here: a tap opens that app, where it's done
     if (x.ask) return '<button class="hi-check hi-check--go" type="button" data-act="sheet" data-v="earlier"><span class="hi-check__box">' + ico('alarm', '', 'hi-ico--sm') + '</span><span class="hi-check__text">' + esc(x.t) + '</span><span class="hi-check__meta">Answer</span></button>';
-    if (x.app) return '<button class="hi-check hi-check--go" type="button" data-app="' + esc(x.app) + '" aria-label=""' + esc(dots(x.t) + ', open ' + H.APP_NAMES[x.app]) + '"><span class="hi-check__box">' + ico('arrow-square-out', '', 'hi-ico--sm') + '</span><span class="hi-check__text">' + esc(dots(x.t)) + '</span>'
+    if (x.app) return '<button class="hi-check hi-check--go" type="button" data-app="' + esc(x.app) + '" aria-label="' + esc(dots(x.t) + ', open ' + H.APP_NAMES[x.app]) + '"><span class="hi-check__box">' + ico('arrow-square-out', '', 'hi-ico--sm') + '</span><span class="hi-check__text">' + esc(dots(x.t)) + '</span>'
       + '<span class="hi-check__meta">' + esc(H.APP_NAMES[x.app]) + '</span></button>';
     var due = x.due ? H.dueLabel(x.due, V.date) : '';
     return '<button class="hi-check' + (due === 'late' ? ' is-late' : '') + '" aria-pressed="false" data-inbox="' + esc(x.id) + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
@@ -385,10 +385,23 @@
   }
   // a column of amounts lines up: always the cents ($55.00 beside $16.49, not $55)
   function cents2(n){ return (n < 0 ? '-' : '') + '$' + Math.abs(+n).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-  function billRow(b){
-    var when = b.days < 0 ? 'Late, was due ' + H.fmtDate(b.due) : b.days === 0 ? 'Due today' : b.days === 1 ? 'Due tomorrow' : H.DAYS_LONG[H.dow(b.due)] + ', ' + H.fmtDate(b.due).replace(/^\S+ /, '');
+  function billRow(b, short){
+    var when = b.days < 0 ? 'Late, was due ' + H.fmtDate(b.due) : b.days === 0 ? (short ? 'Today' : 'Due today') : b.days === 1 ? (short ? 'Tomorrow' : 'Due tomorrow') : short ? H.fmtDate(b.due).replace(/^(\S+) /, '$1, ') : H.DAYS_LONG[H.dow(b.due)] + ', ' + H.fmtDate(b.due).replace(/^\S+ /, '');
     var late = b.days < 0, bn = billName(b.n);
     return moneyRow(billIcon(bn.name, b.sub), late ? 'alert' : b.days <= 1 ? 'glow' : '', bn.name, when + (bn.auto ? ' · auto-pays' : b.sub ? ' · subscription' : ''), b.a != null ? cents2(b.a) : '', late ? 'hi-money--late' : b.days <= 1 ? 'hi-money--soon' : '');
+  }
+  // under the Safe to spend figure: what the next seven days take, and the very next bill
+  function safeTiles(bl){
+    if (!bl.length) return '';
+    var week = bl.filter(function(b){ return b.days <= 7 && b.a != null; }), sum = week.reduce(function(t, b){ return t + (+b.a || 0); }, 0), nx = bl.filter(function(b){ return b.days >= 0; })[0] || bl[0];
+    var when = nx.days < 0 ? 'late' : nx.days === 0 ? 'today' : nx.days === 1 ? 'tomorrow' : H.fmtDate(nx.due);
+    return '<div class="money__tiles"><div class="money__tile"><p class="hi-caption">Due in 7 days</p><p class="money__tilev">' + money(cents2(sum)) + '</p><p class="money__tilen">' + week.length + (week.length === 1 ? ' bill' : ' bills') + '</p></div>'
+      + '<div class="money__tile"><p class="hi-caption">Next bill</p><p class="money__tilev">' + (nx.a != null ? money(cents2(nx.a)) : '–') + '</p><p class="money__tilen">' + esc(billName(nx.n).name) + ', ' + esc(when) + '</p></div></div>';
+  }
+  // the foot of Coming up: how many bills and what they add up to; the fit pass adds "N more" when the card is full
+  function billTotal(bl){
+    var sum = bl.reduce(function(t, b){ return t + (+b.a || 0); }, 0);
+    return '<div class="money__total"><span>' + bl.length + (bl.length === 1 ? ' bill' : ' bills') + '<span data-fit-more data-all="' + bl.length + '"></span></span><span class="money__totalv">' + money(cents2(sum)) + '</span></div>';
   }
   function updatedAgo(){
     var at = Math.max((MONEY.split && MONEY.split.at) || 0, (MONEY.budget && MONEY.budget.at) || 0); if (!at) return '';
@@ -473,7 +486,7 @@
     var bu = MONEY.budget, sp = MONEY.split, bl = bills(), sr = splitRows(), br = budgetRows();
     return '<div class="money' + priv + '">' + nav(true)
       + '<section class="money__side"><p class="hi-caption">' + esc(updatedAgo()) + '</p><h1 class="money__title">Money</h1>'
-      + (bu ? '<div class="money__safe' + (!bu.ok ? ' money__safe--quiet' : bu.owe ? ' money__safe--over' : '') + '">' + reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', bu.ok ? String(bu.sub || '').replace(/^safe to spend · /, '').replace(/^./, function(c){ return c.toUpperCase(); }) : 'Budget it isn’t answering') + '</div>' : '')
+      + (bu ? '<div class="money__safe' + (!bu.ok ? ' money__safe--quiet' : bu.owe ? ' money__safe--over' : '') + '">' + reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', bu.ok ? String(bu.sub || '').replace(/^safe to spend · /, '').replace(/^./, function(c){ return c.toUpperCase(); }) : 'Budget it isn’t answering') + (bu.ok ? safeTiles(bl) : '') + '</div>' : '')
       + (sp ? '<div class="money__owed">' + reading(sp.owe ? 'You owe' : 'Owed to you', bigOf(sp) ? '<span class="hi-amount hi-amount--left">' + esc(sp.big) + '</span>' : '–', sp.ok ? (sp.big === 'All square' ? 'Nobody owes anything' : 'In Split it') : 'Split it isn’t answering') + '</div>' : '')
       + '<div class="hi-setting money__hide"><span>Hide amounts<span class="hi-setting__note">Dots until you turn it off</span></span><button class="hi-switch" role="switch" aria-checked="' + ui.priv + '" aria-label="Hide amounts" data-private></button></div>'
       + '<div class="money__keys">' + btn('quiet', 'Details', 'data-page="money2"', 'chart-bar') + btn('quiet', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four') + '</div></section>'
@@ -482,7 +495,7 @@
       + (sp ? '<div class="hi-card money__card money__card--fill"><div class="money__head"><p class="hi-caption">Friends</p><p class="hi-caption">From Split it</p></div>' + (sr.length ? sr.slice(0, 4).map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="money__foot">Everyone is square.</p>') + '</div>' : '')
       + '</section>'
       + '<section class="hi-card money__card money__card--fill"><div class="money__head"><p class="hi-caption">Coming up</p><p class="hi-caption">Next 30 days</p></div>'
-      + (bl.length ? bl.slice(0, 7).map(billRow).join('') : '<p class="money__foot">No bills due in the next 30 days.</p>') + '</section>'
+      + (bl.length ? '<div class="money__list" data-fit>' + bl.slice(0, 10).map(function(b){ return billRow(b, true); }).join('') + '</div>' + billTotal(bl) : '<p class="money__foot">No bills due in the next 30 days.</p>') + '</section>'
       + '</div>';
   }
 
@@ -742,8 +755,9 @@
     var iv = H.inboxView(S, Date.now(), V.date), open = iv.open, bl = bills();
     var items = open.map(function(x){
       var due = x.due ? H.dueLabel(x.due, V.date) : '', late = due === 'late';
-      var note = [x.note, due ? (late ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + (x.time ? ' at ' + H.fmtTime(x.time) : '') : '', x.amt != null ? H.cents(x.amt) : '', x.from ? 'From ' + x.from : ''].filter(Boolean).join(' · ');
-      return '<div class="hi-notice"><span class="hi-disc' + (late || H.prio(x) === 'high' ? ' hi-disc--alert' : '') + '">' + ico({ bill: 'receipt', reply: 'arrow-clockwise', remind: 'bell-ringing', info: 'sparkle' }[x.kind] || 'check') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(x.t) + '</p>' + (note || prioTag(x) ? '<p class="hi-notice__note">' + prioTag(x) + esc(note) + '</p>' : '') + '</div>'
+      // what it is about on its own line; under it the priority, when, how much and who sent it
+      var note = [due ? (late ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + (x.time ? ' at ' + H.fmtTime(x.time) : '') : '', x.amt != null ? H.cents(x.amt) : '', x.from ? 'From ' + x.from : ''].filter(Boolean).join(' · ');
+      return '<div class="hi-notice"><span class="hi-disc' + (late || H.prio(x) === 'high' ? ' hi-disc--alert' : '') + '">' + ico({ bill: 'receipt', reply: 'arrow-clockwise', remind: 'bell-ringing', info: 'sparkle' }[x.kind] || 'check') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(x.t) + '</p>' + (x.note ? '<p class="hi-notice__note">' + esc(x.note) + '</p>' : '') + (note || prioTag(x) ? '<p class="hi-notice__note ib__meta' + (late ? ' is-late' : '') + '">' + prioTag(x) + esc(note) + '</p>' : '') + '</div>'
         + '<span class="pg__nkeys">' + (x.url ? '<a class="hi-btn hi-btn--quiet hi-btn--sm" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open</a>' : '') + iconBtn('pencil-simple', 'More for ' + x.t, 'data-act="sheet" data-v="ib" data-k="' + esc(x.id) + '"', true) + btn('quiet', 'Later', 'data-act="snooze" data-v="' + esc(x.id) + '"', '', true) + btn('secondary', x.kind === 'bill' ? 'Paid' : 'Done', 'data-inbox="' + esc(x.id) + '"', 'check', true) + '</span></div>';
     }).join('');
     var addf = '<form class="pg__add" data-act-form="ibadd"><label class="hi-field"><input class="hi-field__input" data-f="ibt" value="' + esc(fv('ibt', '')) + '" placeholder="Add something that needs you" aria-label="Add to the Inbox" maxlength="80" autocomplete="off"></label><button class="hi-btn hi-btn--secondary hi-btn--icon" aria-label="Add">' + ico('plus', 'bold') + '</button></form>';
@@ -782,14 +796,16 @@
       return notice(a.kind === 'statement' ? 'cloud' : 'warning', a.kind === 'statement' ? 'cool' : 'alert', a.name + (a.until ? ', until ' + whenText(a.until).replace(/^Today, /, '') : ''), (a.area ? a.area + '. ' : '') + (txt.length > 170 ? txt.slice(0, 167) + '…' : txt));
     }).join('');
     var left = '<div class="hi-page__col"><section class="hi-card pg__stack">' + reading('Now', deg(WX.temp), s[1] + ' · feels like ' + deg(WX.feels))
-      + '<div class="pg__two"><div><p class="hi-caption">High</p><p class="hi-agenda__time">' + deg(WX.hi) + '</p></div><div><p class="hi-caption">Low</p><p class="hi-agenda__time">' + deg(WX.lo) + '</p></div></div>'
-      + (WX.sunrise ? '<p class="pg__quiet">' + ico('sun-horizon', '', 'hi-ico--sm') + ' Sunrise ' + H.fmtTime(WX.sunrise) + ' · sunset ' + H.fmtTime(WX.sunset) + '</p>' : '') + '</section>'
+      + '<div class="wx__facts"><div><p class="hi-caption">High</p><p class="hi-agenda__time">' + deg(WX.hi) + '</p></div><div><p class="hi-caption">Low</p><p class="hi-agenda__time">' + deg(WX.lo) + '</p></div>'
+      + (WX.sunrise ? '<div><p class="hi-caption">Sunrise</p><p class="hi-agenda__time">' + H.fmtTime(WX.sunrise).replace(/ ?([AP]M)$/, '<small>$1</small>') + '</p></div><div><p class="hi-caption">Sunset</p><p class="hi-agenda__time">' + H.fmtTime(WX.sunset).replace(/ ?([AP]M)$/, '<small>$1</small>') + '</p></div>' : '') + '</div></section>'
       + '<section class="hi-card pg__stack"><div class="pg__iconhead"><span class="hi-disc hi-disc--glow">' + ico('coat-hanger') + '</span><p class="hi-caption">What to wear</p></div><p class="hi-notice__title">' + esc(wear[0]) + '</p>' + (wear[1] ? '<p class="hi-notice__note">' + esc(wear[1]) + '</p>' : '') + '</section></div>';
     var snow = hs.some(function(h){ return (h.code >= 71 && h.code <= 77) || h.code === 85 || h.code === 86; });
     var hours = hs.length ? '<div class="hi-hours">' + hs.map(function(h, i){ var k = sky(h.code, true), hr = +h.t.slice(0, 2);
       return '<div class="hi-hour' + (i === 0 ? ' is-now' : '') + '"><span class="hi-hour__t">' + (i === 0 ? 'Now' : (hr % 12 || 12) + (i === 1 || hr === 0 || hr === 12 ? (hr < 12 ? ' AM' : ' PM') : '')) + '</span>' + ico(k[0]) + '<span class="hi-hour__deg">' + deg(h.temp) + '</span><span class="hi-hour__wet">' + (h.rain >= 20 ? h.rain + '%' : '&nbsp;') + '</span></div>'; }).join('') + '</div>' : '<p class="pg__quiet">No hour by hour forecast right now.</p>';
-    var days = (WX.days || []).slice(0, 6).map(function(d){ var k = sky(d.code, true); return moneyRow(k[0], '', H.DAYS_LONG[H.dow(d.date)], k[1] + (d.rain >= 30 ? ' · ' + d.rain + '% chance' : ''), deg(d.hi) + ' / ' + deg(d.lo)); }).join('');
-    var right = '<div class="hi-page__col">' + (warn ? '<div class="wx__alerts">' + warn + '</div>' : '') + card('Next 12 hours', cap(snow ? 'Chance of snow' : 'Chance of rain'), hours, 'pg__keep') + card('Next days', '', days, '', 'wd') + '</div>';
+    // the next days side by side, so the whole week reads without scrolling
+    var dl = (WX.days || []).slice(0, 6), days = dl.length ? '<div class="wx__days" style="--n:' + dl.length + '">' + dl.map(function(d, i){ var k = sky(d.code, true);
+      return '<div class="wx__day"><span class="hi-hour__t">' + (i === 0 ? 'Tomorrow' : H.DAYS_LONG[H.dow(d.date)].slice(0, 3)) + '</span>' + ico(k[0]) + '<span class="wx__sky">' + esc(k[1]) + '</span><span class="wx__hilo"><b>' + deg(d.hi) + '</b> ' + deg(d.lo) + '</span><span class="hi-hour__wet">' + (d.rain >= 30 ? d.rain + '%' : '&nbsp;') + '</span></div>'; }).join('') + '</div>' : '<p class="pg__quiet">No forecast for the next days right now.</p>';
+    var right = '<div class="hi-page__col">' + (warn ? '<div class="wx__alerts">' + warn + '</div>' : '') + card('Next 12 hours', cap(snow ? 'Chance of snow' : 'Chance of rain'), hours, 'pg__keep') + card('Next days', cap('High and low'), days, 'pg__keep') + '</div>';
     return pageFrame('Weather', esc(WX.city || S.settings.city || '') + (WX.stale ? ' · showing the last forecast' : ''), btn('quiet', 'Change city', 'data-act="set" data-v="general"', 'map-pin'), cols('340px 1fr', left + right));
   }
 
@@ -806,6 +822,12 @@
     return a;
   }
   function carStatus(fresh){ if (!CAR || !CAR.linked) return; ui.carAsk = true; render(); return api('api/car/status' + (fresh ? '?fresh=1' : '')).then(function(c){ CAR = c; ui.carAsk = false; render(); }, function(e){ ui.carAsk = false; oops(e); render(); }); }
+  // what the next start will do, in one line above the Start button: minutes, heat, and what else comes on
+  function planLine(){
+    var pl = CAR && CAR.plan; if (!pl) return '';
+    var extra = [pl.defrost ? (pl.rear ? 'front and rear defrost' : 'defrost') : pl.rear ? 'rear defrost' : '', pl.wheel ? 'heated wheel' : '', pl.seats && pl.seats !== 'off' ? 'seat ' + pl.seats : ''].filter(Boolean);
+    return '<div class="car__plan"><span class="hi-disc hi-disc--sm hi-disc--glow">' + ico('thermometer-simple') + '</span><div><p class="car__plant">Next start: ' + esc(pl.minutes + ' min to ' + pl.temp + '°') + '</p><p class="hi-money__note">' + esc(extra.length ? extra.join(' · ').replace(/^./, function(c){ return c.toUpperCase(); }) : 'Heat only') + '</p></div></div>';
+  }
   function pCar(){
     if (!CAR || !CAR.linked) return pCarLink();
     var t = CAR.status, c = CAR.car || {}, probs = t ? carProblems(t) : [], l = CAR.lock, lockBusy = l && l.state === 'sending';
@@ -820,7 +842,7 @@
     var run = CAR.run, on = run && run.state === 'on', moving = run && (run.state === 'sending' || run.state === 'waiting');
     var startBtn = on ? btn('secondary', 'Turn car off', 'data-car="stop"', 'power') : '<button class="hi-btn hi-btn--primary" type="button" data-car="start"' + (moving ? ' disabled' : '') + '>' + ico('car-profile', 'fill') + (moving ? 'Starting…' : Date.now() - ui.carArm < 5000 ? 'Tap again to start' : 'Start car') + '</button>';
     var left = card('Right now', probs.length ? pill('alert', 'warning', probs.length === 1 ? '1 thing needs you' : probs.length + ' things need you') : t ? pill('cool', 'check', 'All good') : '', '<div class="pg__rows">' + now1 + '</div>'
-      + '<div class="hi-card__foot">' + (run && run.msg && (moving || on || run.state === 'failed') ? '<p class="pg__quiet">' + esc(run.msg) + '</p>' : '') + '<div class="pg__two">' + startBtn + btn('secondary', 'Change this start', 'data-act="sheet" data-v="carstart"', 'sliders-horizontal') + '</div></div>', '', 'cn');
+      + '<div class="hi-card__foot">' + (run && run.msg && (moving || on || run.state === 'failed') ? '<p class="pg__quiet">' + esc(run.msg) + '</p>' : planLine()) + '<div class="pg__two">' + startBtn + btn('secondary', 'Change this start', 'data-act="sheet" data-v="carstart"', 'sliders-horizontal') + '</div></div>', '', 'cn');
     var log = (CAR.log || []).map(function(x){
       var what = x.kind === 'lock' ? 'Locked' : x.kind === 'unlock' ? 'Unlocked' : 'Started';
       var from = x.from === 'phone' ? ' from your phone' : x.from === 'voice' ? ' by voice' : x.from === 'night check' ? ' by the night check' : ' from the display';
@@ -1555,6 +1577,17 @@
       el.textContent = ''; el.appendChild(box);
     }
   }
+  // A list marked data-fit shows only the rows that fit whole; the foot beside it says how many more there are.
+  function fitRows(rootEl){
+    var lists = rootEl.querySelectorAll('[data-fit]');
+    for (var i = 0; i < lists.length; i++){
+      var box = lists[i], kids = box.children, end = box.getBoundingClientRect().bottom, hidden = 0;
+      for (var k = 0; k < kids.length; k++){ if (kids[k].getBoundingClientRect().bottom > end + 0.5){ kids[k].hidden = true; hidden++; } }
+      var shown = kids.length - hidden; if (shown > 0 && shown < kids.length) kids[shown - 1].classList.add('is-last');
+      var more = box.parentNode.querySelector('[data-fit-more]');
+      if (more){ var rest = (+more.getAttribute('data-all') || kids.length) - shown; more.textContent = rest > 0 ? ' · ' + rest + ' more in Budget it' : ''; }
+    }
+  }
   function render(){
     if (!S || ui.dragging) return;
     // a finger on the screen, or a list still gliding after a swipe: redraw a moment later, so the swipe isn't cut short
@@ -1577,7 +1610,7 @@
     if (lv === 'locked') html = dLocked(asleep);
     else if (MODE === 'display') html = asleep ? dSleep() : idle ? dDayClock() : held ? heldHtml() : pg ? pg() : ui.screen === 'room' ? dRoom() : ui.screen === 'money' ? dMoney() : dToday();
     else html = pg ? pg() : PLAY === 'a' ? pOne() : ui.screen === 'house' ? pHouse() : pToday();
-    stage.innerHTML = html; wholeDetails(stage);
+    stage.innerHTML = html; wholeDetails(stage); fitRows(stage);
     var sh = document.getElementById('sheet'), want = asleep || idle ? '' : sheetHtml(), was = sh.hidden ? '' : sh.dataset.k;
     if (!want && ui.sheet && !asleep && !idle) ui.sheet = null;   // what the sheet was about is gone (a to-do ticked from the phone, a light forgotten)
     sh.innerHTML = want; sh.hidden = !want; sh.dataset.k = want ? ui.sheet : ''; if (want) wholeDetails(sh);

@@ -1,5 +1,19 @@
 # What's new in Home it
 
+## v2.15.0 · December 6, 2026
+
+**More at a glance on the bedside screen.** Money, Weather, the Inbox and the Car page each show a little more without a tap, and nothing new to learn.
+
+### Improved
+- **Money: what the next week takes.** The Safe to spend card now carries two small tiles: what is due in the next 7 days and how many bills that is, and the very next bill with its day. Coming up ends with a total line (how many bills, and what they add up to), and each bill's day is short ("Wed, Dec 9") so a row stays on two lines. When the card is full it says how many more are in Budget it instead of cutting a row in half.
+- **Weather: the whole week without scrolling.** The next six days sit side by side with the sky, the high and low and the chance of rain or snow. High, low, sunrise and sunset are four even readings under the temperature.
+- **Inbox: one line for the details.** Each item shows what it is about, then one line with its priority, day, amount and who sent it. A late one turns red.
+- **Car: what the next start will do.** Above Start car is one line: how long it warms up, to what temperature, and whether the defrost, wheel and seat come on.
+
+### Fixed
+- Sunrise and sunset on the Weather page no longer wrap in the wrong order.
+- Screen readers now read the name of a Split it or Budget it item under Needs you.
+
 ## v2.14.0 · December 6, 2026
 
 **Swipe, type and see your money at a glance on the bedside screen.** Lists scroll with your finger, a small keyboard comes up when you tap a typing box with the laptop folded, and the Money screen shows budgets as bars.
