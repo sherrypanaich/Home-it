@@ -122,7 +122,7 @@
     '<can> (set|turn|make|put|dim|brighten|change|bring) [<all>] [<the>] [{where}] [<lights>] [(in|on)] [<the>] [{where}] (to|at) {percent} <pls>',
     '[<all>] [<the>] [{where}] <lights> [(to|at)] {percent}', '[{where}] brightness [(to|at)] {percent}', '<can> (set|turn|change) [<the>] brightness [(to|at)] {percent} [in] [<the>] [{where}]',
     '<can> dim [<the>] [{where}] [<lights>] to {percent}', '{percent} [brightness] [in] [<the>] [{where}]'
-  ], v => ({ kind: 'lights', target: where(v), want: { dimming: Math.max(10, Math.min(100, v.percent)) } }));
+  ], v => ({ kind: 'lights', target: where(v), want: +v.percent === 0 ? { on: false } : { dimming: Math.max(10, Math.min(100, v.percent)) } }));   // 0 percent is off
   add('lights.dim', ['<can> (dim|lower|darken) [<all>] [<the>] [{where}] [<lights>] [(in|on)] [<the>] [{where}] [a (bit|little)] <pls>',
     '<can> (make|turn) [<the>] [{where}] [<lights>] (dimmer|darker|lower|down|less bright) [a (bit|little)] <pls>', '<can> turn down [<the>] [{where}] <lights> <pls>', '<lights> down',
     '(its|it is|the lights are) too bright [in here]', 'dimmer', 'darker', 'a bit darker'],

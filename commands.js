@@ -190,10 +190,11 @@
     // a number said last is the brightness ("lights 30", "bedroom lights 50"), unless it is part of the light's own name ("Light 2")
     const rest = t ? words(s).replace(' ' + t.n + ' ', ' ').trim() : s;
     const pct = /\b(\d{1,3}) ?percent\b/.exec(s) || /\b(?:to|at|brightness|level)\b \b(\d{1,3})\b/.exec(s) || /(?:^| )(\d{1,3})$/.exec(rest);
+    if (pct && +pct[1] === 0) { x.want = { on: false }; return x; }   // "lights 0 percent" is off (it used to be 10%)
     if (pct) x.want.dimming = Math.max(10, Math.min(100, +pct[1]));
     else if (has(s, /\bhalf\b/)) x.want.dimming = 50;
     else if (has(s, /\b(full|max|maximum|all the way up)\b/)) x.want.dimming = 100;
-    else if (has(s, /\b(dim|dimmer|darker|lower|down|less bright|too bright)\b/)) x.want.step = -25;
+    else if (has(s, /\b(dim|dimmer|darker|lower|down|less bright|too bright|less light|not so bright|too much light)\b/)) x.want.step = -25;   // ("less light" used to switch them on)
     else if (has(s, /\b(brighter|brighten|lighter|up|more light|too dark)\b/)) x.want.step = 25;
     const c = COLORS.find(k => words(s).includes(' ' + k + ' '));
     if (c) x.want.color = c;
@@ -206,6 +207,27 @@
     if (x.want.step) { delete x.want.temp; }
     if (!Object.keys(x.want).length) x.want.on = true;
     return x;
+  }
+
+  // "turn off all the lights except the bedroom", "lights off but leave the kitchen on": every light but that one.
+  // (It used to do the opposite: the bedroom, the one room named, went off and the rest stayed on.)
+  // "lights off in the kitchen and on in the bedroom": two rooms, each its own way (it used to switch the bedroom off).
+  function lightsApart(s, ctx) {
+    let m = /^(.*\b(?:lights?|lamps?)\b.*?) (?:except for|except|but not|apart from|other than|besides|but leave|and leave|but keep|and keep) (.+)$/.exec(s);
+    if (m) {
+      if (AT_TIME.test(m[1]) || CLOCK_AT.test(m[1])) return { kind: 'later' };   // "lights off at 11 except the bedroom"
+      const keep = target(m[2], ctx), c = keep && !target(m[1], ctx) ? lightCmd(m[1], ctx, null) : null;
+      if (c && c.kind === 'lights') return Object.assign(c, { target: 'all-but:' + keep.t });
+    }
+    // "turn everything off except the bedroom lights": everything off can't leave one thing out yet, and says so
+    // (it used to switch the bedroom off with the rest)
+    if (/\b(everything|all of it)\b.* (?:except for|except|but not|apart from|other than|besides|but leave|but keep) ./.test(s) && /\b(off|out|down)\b/.test(s)) return { kind: 'cant', what: 'except' };
+    m = /^(?:turn |switch |put )?(?:the )?lights? (on|off) in (?:the )?(.+?) (?:and|but) (?:turn (?:them )?|leave (?:them )?|keep (?:them )?)?(on|off) in (?:the )?(.+)$/.exec(s);
+    if (m && m[1] !== m[3]) {
+      const a = target(m[2], ctx), b = target(m[4], ctx);
+      if (a && b && a.t !== b.t) return { kind: 'multi', parts: [{ kind: 'lights', target: a.t, want: { on: m[1] === 'on' } }, { kind: 'lights', target: b.t, want: { on: m[3] === 'on' } }] };
+    }
+    return null;
   }
 
   // Priority words: "high priority", "low priority", "medium priority", "urgent", "important"
@@ -473,6 +495,8 @@
     // "when do I get paid" (Split it and Budget it do the work; Home it asks first and says what happened)
     const money = moneyCmd(s) || choreCmd(s) || listOff(s, ctx) || shopAdd(s, ctx) || payAsk(s);
     if (money) return out(Object.assign(money, { score: 5 }));
+    const apart = lightsApart(s, ctx);
+    if (apart) return out(Object.assign(apart, { score: 5 }));
 
     // Home it's sentence templates first (intents.js): the most specific sentence wins, and a tie asks which one
     const hit = intentOf(s, ctx);

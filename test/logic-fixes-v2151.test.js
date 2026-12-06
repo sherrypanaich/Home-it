@@ -181,3 +181,29 @@ test('lists by voice: taking something off ticks it, and what can’t be done sa
   assert.deepEqual(p('add milk to the shopping list'), { kind: 'todo', t: 'milk', list: 'shop', listName: 'Shopping' });
   assert.equal(p('remove the alarm').kind, 'alarm'); assert.equal(p('i did the laundry').kind, 'chore'); assert.equal(p('i did the laundry').lists, undefined);
 });
+
+test('"all the lights except the bedroom" leaves the bedroom alone', async () => {
+  const lc = { rooms: ['Bedroom', 'Kitchen'], lights: [{ mac: 'a8bb50000003', name: 'Desk lamp' }], lists: [] };
+  const p = said => { const { heard, score, ...c } = C.parse(said, lc); return c; };
+  // it used to do the opposite: the one room named went off and the rest stayed on
+  assert.deepEqual(p('turn off all the lights except the bedroom'), { kind: 'lights', target: 'all-but:room:Bedroom', want: { on: false } });
+  assert.deepEqual(p('lights off but leave the kitchen on'), { kind: 'lights', target: 'all-but:room:Kitchen', want: { on: false } });
+  assert.deepEqual(p('turn off the lights except the desk lamp'), { kind: 'lights', target: 'all-but:mac:a8bb50000003', want: { on: false } });
+  assert.equal(p('lights off at 11 except the bedroom').kind, 'later'); assert.equal(p('don’t turn off the lights except the bedroom').kind, 'no');
+  assert.deepEqual(p('turn everything off except the bedroom lights'), { kind: 'cant', what: 'except' }); assert.equal(p('turn everything off').kind, 'alloff');
+  // two rooms, each its own way (it used to switch the bedroom off)
+  assert.deepEqual(p('turn the lights off in the kitchen and on in the bedroom').parts, [{ kind: 'lights', target: 'room:Kitchen', want: { on: false } }, { kind: 'lights', target: 'room:Bedroom', want: { on: true } }]);
+  // "less light" dims (it used to switch them on), and 0 percent is off (it used to be 10%)
+  assert.deepEqual(p('less light').want, { step: -25 }); assert.deepEqual(p('lights 0 percent').want, { on: false }); assert.deepEqual(p('lights 5 percent').want, { dimming: 10 });
+  assert.deepEqual(p('turn off the bedroom lights'), { kind: 'lights', target: 'room:Bedroom', want: { on: false } });
+  // and the lights themselves: every bulb but the bedroom's gets the command
+  const fs = require('fs'), os = require('os'), path = require('path'), DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-lt-')), sent = [];
+  const wiz = { set: async (b, w) => { sent.push(b.name + (w.on === false ? ' off' : ' on')); }, find: async () => [], get: async () => ({ state: true, dimming: 50 }) };
+  fs.writeFileSync(path.join(DIR, 'lights.json'), JSON.stringify({ u: { bulbs: [{ mac: 'a8bb50000001', ip: '10.0.0.5', name: 'Bed lamp', room: 'Bedroom' }, { mac: 'a8bb50000002', ip: '10.0.0.6', name: 'Counter', room: 'Kitchen' }, { mac: 'a8bb50000003', ip: '10.0.0.7', name: 'Desk lamp', room: '' }], schedules: [], sleep: null } }));
+  const L = require('../lights')({ DATA_DIR: DIR, readBody: null, send: null, changed: () => {}, wiz });
+  try {
+    const said = await L.apply('u', 'all-but:room:Bedroom', L.want({ on: false }));
+    assert.deepEqual(sent.sort(), ['Counter off', 'Desk lamp off']); assert.match(String(said), /except Bedroom/);
+    sent.length = 0; await L.apply('u', 'all-but:mac:a8bb50000003', L.want({ on: false })); assert.deepEqual(sent.sort(), ['Bed lamp off', 'Counter off']);
+  } finally { L.stop && L.stop(); fs.rmSync(DIR, { recursive: true, force: true }); }
+});
