@@ -104,3 +104,8 @@ test('a timer set by voice shows its countdown as a pill, read from the alarms t
   // the tapped timer still lives in the page; the voice one must never start it, or it would ring twice
   assert.doesNotMatch(JS, /d\.timer\b/);
 });
+
+test('a long Safe to spend figure steps its size down so it stays inside its card', () => {
+  assert.match(JS, /function fitBig\(t\)\{ var n = String\(t \|\| ''\)\.length; return n <= 7 \? '' : ' style="font-size:' \+ \(n === 8 \? 50 : n === 9 \? 44 : n === 10 \? 40 : 36\) \+ 'px"'; \}/);
+  assert.match(JS, /'<span class="hi-amount hi-amount--left"' \+ fitBig\(bu\.big\) \+ '>'/);
+});
