@@ -735,7 +735,13 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       for (const [k, def] of Object.entries(t.inputSchema?.properties || {})) {
         const v = args[k]; if (v == null) continue;
         const types = [].concat(def.type || []);
-        if (types.includes('string') && !types.includes('object') && typeof v === 'object') throw new Error(`${k} has to be text.`);
+        if (types.includes('string') && !types.includes('object') && (typeof v === 'object' || typeof v === 'boolean')) throw new Error(`${k} has to be text.`);
+        // yes or no has to be true or false. The words "true" and "false" are read as meant; anything else is refused.
+        // (away: "false" used to count as yes: Away went on and everything at home was switched off.)
+        if (types.length === 1 && types[0] === 'boolean' && typeof v !== 'boolean') {
+          const w = typeof v === 'string' ? v.trim().toLowerCase() : '';
+          if (w === 'true' || w === 'yes') args[k] = true; else if (w === 'false' || w === 'no') args[k] = false; else throw new Error(`${k} has to be true or false.`);
+        }
         if ((types.includes('number') || types.includes('integer')) && !types.includes('string') && typeof v !== 'number') {
           const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
           if (!Number.isFinite(n)) throw new Error(`${k} has to be a number.`);

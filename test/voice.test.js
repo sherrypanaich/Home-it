@@ -420,6 +420,13 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     await post('/api/voice', { text: 'cancel the timer' });
     assert.equal(await tool('home_command', { command: 'set a timer for 5 minutes' }), 'Timer for 5 minutes'); assert.equal((await timers()).length, 1);
     assert.equal(await tool('home_command', { command: 'lock the car and turn off the lights' }), 'The car can only be locked or turned off from the home screen or the phone. All lights off');
+    // yes or no is true or false: the word "false" is read as no (it counted as yes, so Away went on and everything was
+    // switched off), and anything else is refused
+    await post('/api/voice', { text: 'bedroom lights on' }); assert.equal(b1.st.state, true);
+    assert.doesNotMatch(await tool('set_away', { away: 'false' }), /Away: lights off/); assert.equal(b1.st.state, true);
+    assert.match(await tool('set_away', { away: 'maybe' }), /away has to be true or false/); assert.equal(b1.st.state, true);
+    assert.match(await tool('set_away', { away: { a: 1 } }), /away has to be true or false/); assert.equal(b1.st.state, true);
+    assert.match(await tool('add_todo', { text: true }), /text has to be text/);
     assert.match(await tool('set_away', { away: true }), /Away: lights off/);
     assert.equal(b1.st.state, false);
   } finally { proc.kill(); await new Promise(r => proc.on('exit', r)); fs.rmSync(DATA2, { recursive: true, force: true }); }
