@@ -521,3 +521,21 @@ test('reminders: a time with nothing to say, a when that can’t be kept, the li
   // again, later: the one that just rang ("remind me again in 10 minutes" made a reminder called "again")
   for (const t of ['remind me again in 10 minutes', 'snooze the reminder', 'remind me again later']) assert.deepEqual(p(t), { kind: 'snooze' }, t);
 });
+
+test('two rooms named for one thing: each gets the same', () => {
+  const cx = { rooms: ['Bedroom', 'Kitchen', 'Living room'], lights: [{ mac: 'x1', name: 'Desk lamp' }], lists: [] };
+  const p = t => { const { heard, score, ...c } = C.parse(t, cx); return c; };
+  const both = want => ({ kind: 'multi', parts: [{ kind: 'lights', target: 'room:Bedroom', want }, { kind: 'lights', target: 'room:Kitchen', want }] });
+  // only the last room named used to be done
+  for (const t of ['kitchen and bedroom lights off', 'kitchen and bedroom off', 'lights off in the kitchen and bedroom']) assert.deepEqual(p(t), both({ on: false }), t);
+  assert.deepEqual(p('kitchen and bedroom lights to 30 percent'), both({ dimming: 30 }));
+  assert.deepEqual(p('dim the kitchen and bedroom to 30'), both({ dimming: 30 }));          // it dimmed one a step and set the other to 30
+  assert.deepEqual(p('make the kitchen and bedroom blue'), both({ color: 'blue' }));
+  assert.equal(p('kitchen bedroom and living room lights off').parts.length, 3);
+  // two things to do are still read one by one, and one room is one room
+  assert.deepEqual(p('kitchen lights off and turn on the bedroom'), { kind: 'multi', parts: [{ kind: 'lights', target: 'room:Kitchen', want: { on: false } }, { kind: 'lights', target: 'room:Bedroom', want: { on: true } }] });
+  assert.deepEqual(p('kitchen lights off'), { kind: 'lights', target: 'room:Kitchen', want: { on: false } });
+  assert.deepEqual(p('all lights off except kitchen'), { kind: 'lights', target: 'all-but:room:Kitchen', want: { on: false } });
+  // "to minimum" is the lowest brightness (it just switched them on)
+  assert.deepEqual(p('lights to minimum'), { kind: 'lights', target: 'all', want: { dimming: 10 } });
+});

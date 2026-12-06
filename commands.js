@@ -212,6 +212,7 @@
     if (pct) x.want.dimming = Math.max(10, Math.min(100, +pct[1]));
     else if (has(s, /\bhalf\b/)) x.want.dimming = 50;
     else if (has(s, /\b(full|max|maximum|all the way up)\b/)) x.want.dimming = 100;
+    else if (has(s, /\b(min|minimum|lowest|all the way down|as low as (it|they) (goes?|can))\b/)) x.want.dimming = 10;   // "lights to minimum" used to just switch them on
     else if (has(s, /\b(dim|dimmer|dimming|dimmed|darker|lower|down|less bright|too bright|less light|not so bright|too much light)\b/)) x.want.step = -25;   // ("less light" used to switch them on)
     else if (has(s, /\b(brighter|brighten|lighter|up|more light|too dark)\b/)) x.want.step = 25;
     const c = COLORS.find(k => words(s).includes(' ' + k + ' '));
@@ -536,6 +537,21 @@
     if (Math.abs(Math.round(ex) - c.min) < 1.01 && Math.abs(ex * 60 - Math.round(ex) * 60) > 0.5) c.sec = Math.max(5, Math.round(ex * 60));
     return c;
   }
+  // Two or three rooms (or lights) named for one thing to do: "kitchen and bedroom lights off", "lights off in the
+  // kitchen and bedroom", "dim the kitchen and bedroom to 30". Each gets the same. (Only the last room named was done,
+  // and "dim the kitchen and bedroom to 30" dimmed one a step and set the other to 30.)
+  function roomsToo(c, ctx) {
+    const h = c.heard || '';
+    if (c.kind !== 'lights' || !/^(room|mac):/.test(c.target || '')) return c;
+    const parts = h.split(/ (?:and then|and also|and|then) /);
+    if (parts.slice(1).some(p => DOING.test(p))) return c;   // "kitchen lights off and turn on the bedroom": two things to do, read part by part
+    const named = [];
+    for (const r of ctx.rooms || []) { const n = find(h, r); if (n) named.push({ t: 'room:' + r, n }); }
+    for (const l of ctx.lights || []) { const n = find(h, l.name); if (n) named.push({ t: 'mac:' + l.mac, n }); }
+    const ts = named.filter(x => !named.some(y => y !== x && y.n.length > x.n.length && y.n.includes(x.n))).map(x => x.t).filter((t, i, a) => a.indexOf(t) === i);
+    if (ts.length < 2 || ts.length > 4 || !ts.includes(c.target)) return c;
+    return Object.defineProperty({ kind: 'multi', parts: ts.map(t => ({ kind: 'lights', target: t, want: c.want })), heard: h }, 'score', { value: ts.length + 1 });
+  }
   function andToo(c, ctx) {
     const h = c.heard || '';
     if (!THINGS.includes(c.kind) || !/ (?:and|then) /.test(h)) return c;
@@ -556,7 +572,7 @@
   function parse(text, ctx) {
     ctx = ctx || {};
     const mine = MW && ctx.mine && ctx.mine.length ? ctx.mine : null, s = norm(text);
-    const one = t => andToo(laterToo(secsToo(nowOnly(askOnly(parseOne(t, ctx)))), ctx), ctx);
+    const one = t => andToo(roomsToo(laterToo(secsToo(nowOnly(askOnly(parseOne(t, ctx)))), ctx), ctx), ctx);
     if (!mine || teachIn(s)) return one(s);   // teaching a word is read as said
     const swapped = MW.apply(s, mine);
     if (swapped === s) return one(s);
