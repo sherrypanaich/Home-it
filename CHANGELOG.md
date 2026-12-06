@@ -27,6 +27,7 @@
 - **"Snooze for 10 minutes" snoozes for 10.** It was always 9, whatever was said.
 - **"Remind me tomorrow morning to take out the trash"** asks "What time tomorrow morning?" and keeps the day. The reminder used to be called "tomorrow morning to take out the trash", and "remind me to call mom tomorrow" became a to-do for today called "call mom tomorrow".
 - **The car: what Home it can't reach.** "Flash the lights on the car" asked "Start the car?". The horn, the lights, the trunk and the windows now get "I can only start, stop and lock the car". "Preheat the car" and "defrost the car" ask to start it, and "how much gas do I have", "what's my range" and "what's the odometer" open the Car page.
+- **$1,650.00 for assistants too.** Bills and Inbox amounts read to an assistant lost the comma over a thousand dollars ("$1650.00").
 - **February 30 is not a day.** An event, a shift or a bill's due day on a day that doesn't exist (February 30, April 31) was saved and listed as "Tuesday, Feb 30". It is now refused, from the screen and from your assistant. Snoozing an Inbox item until such a day is refused too, instead of quietly meaning two days later.
 - **Copy last week doesn't double a day.** Copying last week's shifts skipped a day only when a one-off shift was already there. A repeating shift at the same time now counts too.
 

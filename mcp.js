@@ -18,6 +18,8 @@
 //   2025-11-25 and older   the initialize handshake, as before. Nothing about it changed.
 // It also offers ready-made routines (MCP "prompts"): wording that is known to work with these tools.
 'use strict';
+// Money in a line for an assistant, with the comma the screens use: "$1,650.00" (it was "$1650.00")
+const dollars = v => (v < 0 ? '-' : '') + '$' + Math.abs(+v || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -578,7 +580,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       inputSchema: { type: 'object', properties: { show: { type: 'string', enum: ['open', 'all'], description: 'open (default): open and snoozed. all: also finished ones.' } } },
       run(uid, a) {
         const s = h.stateOf(uid), now = Date.now(), v = H.inboxView(s, now, h.today()), d = new Date();
-        const line = x => `- [${H.KIND_NAMES[x.kind]}] ${x.t}${x.who ? ' (' + x.who + ')' : ''}${x.amt != null ? ' $' + x.amt.toFixed(2) : ''}${x.due ? ' · due ' + x.due + (x.time ? ' ' + x.time : '') : ''}${prioNote(x)} · id ${x.id}${x.key ? ' · key ' + x.key : ''}`;
+        const line = x => `- [${H.KIND_NAMES[x.kind]}] ${x.t}${x.who ? ' (' + x.who + ')' : ''}${x.amt != null ? ' ' + dollars(x.amt) : ''}${x.due ? ' · due ' + x.due + (x.time ? ' ' + x.time : '') : ''}${prioNote(x)} · id ${x.id}${x.key ? ' · key ' + x.key : ''}`;
         const out = [v.open.length ? `Open (${v.open.length}):\n` + v.open.map(line).join('\n') : 'Nothing open on the Inbox.'];
         if (v.snoozed.length) out.push(`Snoozed (${v.snoozed.length}):\n` + v.snoozed.map(x => line(x) + ' · back ' + H.whenBack(x.snooze, d)).join('\n'));
         if (a.show === 'all' && v.done.length) out.push(`Finished this week (${v.done.length}):\n` + v.done.map(line).join('\n'));
@@ -622,7 +624,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         const m = await h.money(uid).catch(() => ({})), hidden = !!m.hidden, out = [];
         const bills = hidden ? [] : H.billList(s, m.budget && m.budget.bills, t, n).filter(b => !b.paid);
         const when = d => d < t ? 'late (' + d + ')' : d === t ? 'today' : d === H.addDays(t, 1) ? 'tomorrow' : H.fmtDate(d, true);
-        if (bills.length) out.push('Bills:\n' + bills.map(b => `- ${b.n}${b.a != null ? ' $' + b.a.toFixed(2) : ''} · ${when(b.due)}${b.sub ? ' (subscription)' : ''}${b.src === 'inbox' ? ' · on the Inbox' : ''}`).join('\n'));
+        if (bills.length) out.push('Bills:\n' + bills.map(b => `- ${b.n}${b.a != null ? ' ' + dollars(b.a) : ''} · ${when(b.due)}${b.sub ? ' (subscription)' : ''}${b.src === 'inbox' ? ' · on the Inbox' : ''}`).join('\n'));
         else if (hidden) out.push('Bills are hidden while company mode is on.');
         else if (!m.budget) out.push('Budget it isn’t linked, so only bills sent to the Inbox show.');
         const items = H.inboxView(s, Date.now(), t).open.filter(x => x.due && x.due <= last && x.kind !== 'bill');
@@ -648,7 +650,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         if (pay) out.push(`Next pay: ${H.fmtDate(pay.next, true)}${pay.amount ? `, usually about $${Math.round(pay.amount).toLocaleString('en-CA')}` : ''}${pay.every ? ' (' + pay.every + ')' : ''}.`
           + (ph.worked || ph.planned ? ` Shifts since the last pay: ${H.fmtHours(ph.worked)} worked, ${H.fmtHours(ph.planned)} still scheduled${ph.gross ? `, about $${Math.round(ph.gross).toLocaleString('en-CA')} before tax at $${ph.rate}/hour` : ''}.` : ''));
         const bills = H.billList(s, m.budget && m.budget.bills, t, 14).filter(b => !b.paid);
-        if (bills.length) out.push('Bills in the next two weeks:\n' + bills.map(b => `- ${b.n}${b.a != null ? ' $' + b.a.toFixed(2) : ''} · ${b.days < 0 ? 'late (' + b.due + ')' : b.days === 0 ? 'today' : H.fmtDate(b.due, true)}${b.sub ? ' (subscription)' : ''}`).join('\n'));
+        if (bills.length) out.push('Bills in the next two weeks:\n' + bills.map(b => `- ${b.n}${b.a != null ? ' ' + dollars(b.a) : ''} · ${b.days < 0 ? 'late (' + b.due + ')' : b.days === 0 ? 'today' : H.fmtDate(b.due, true)}${b.sub ? ' (subscription)' : ''}`).join('\n'));
         const needs = appNeeds(m);
         out.push(needs.length ? 'Waiting in Split it and Budget it:\n' + needs.map(needLine).join('\n') : (m.split || m.budget ? 'Nothing is waiting in Split it or Budget it.' : ''));
         return out.filter(Boolean).join('\n\n');
