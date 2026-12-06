@@ -576,3 +576,12 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; -webkit-user
 /* v2.15.0 sheets: one button alone in the row takes the whole width (TV Done, timer Start), so every sheet ends the same way */
 .hi-sheet__keys > :only-child { grid-column: 1 / -1; }
 .pg__tsheet .hi-timer__keys > .hi-btn:only-child { flex: 1; }
+/* v2.15.0 phone car card: Lock takes the room its words need (it ran into its own edge), Start car takes the rest; on a very narrow phone, or while both say something long, Lock goes underneath */
+.ps__car { display: flex; flex-wrap: wrap; }
+.ps__car .hi-btn { width: auto; min-width: auto; flex: 3 0 auto; }
+.ps__car .hi-btn + .hi-btn { flex: 1 0 auto; }
+/* v2.15.0 PIN card: the typing box and the switch each get air and a line, like the rows above them */
+.hi-ready + .pg__inline { padding-top: var(--space-3); }
+.pg__inline + .hi-setting { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+/* a link dressed as a button (Sign out) reads like the buttons beside it: no underline */
+a.hi-btn { text-decoration: none; }
