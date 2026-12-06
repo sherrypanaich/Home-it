@@ -413,6 +413,11 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match((await tool('remove_event', { what: 'dent' })).content[0].text, /Removed “Dentist downtown”/);
   // the Inbox: an assistant sends things that need the person, and ticks them off
   assert.match((await tool('add_update', { title: 'Reply to Maya', kind: 'reply', person: 'Maya', key: 'mail-1', due: 'nope' })).content[0].text, /due day/);
+  // text has to be text and a number a number before a tool runs (a title sent as an object was saved as "[object Object]")
+  let odd = await tool('add_update', { title: { a: 1 }, kind: 'reply' }); assert.equal(odd.isError, true); assert.equal(odd.content[0].text, 'title has to be text.');
+  odd = await tool('add_update', { title: 'Pay hydro', kind: 'bill', amount: 'lots' }); assert.equal(odd.isError, true); assert.equal(odd.content[0].text, 'amount has to be a number.');
+  odd = await tool('set_lights', { on: false, off_in_minutes: 'soon' }); assert.equal(odd.isError, true); assert.equal(odd.content[0].text, 'off_in_minutes has to be a number.');
+  assert.ok(!(await tool('list_updates', {})).content[0].text.includes('[object Object]'));
   assert.match((await tool('add_update', { title: 'Reply to Maya', kind: 'reply', person: 'Maya', key: 'mail-1' })).content[0].text, /Added to your inbox: “Reply to Maya”/);
   assert.match((await tool('add_update', { title: 'Reply to Maya about Saturday', kind: 'reply', key: 'mail-1' })).content[0].text, /Updated/);
   assert.match((await tool('add_update', { title: 'Hydro bill', kind: 'bill', amount: 84.12, due: '2099-01-05' })).content[0].text, /Added/);

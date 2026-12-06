@@ -721,7 +721,19 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
     const t = tools.find(x => x.name === params.name && (!x.keyOnly || who.kind === 'key'));
     if (!t) return null;
     try {
-      const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {};
+      const given = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {}, args = { ...given };
+      // What a tool says is text must be text, and a number a number, before the tool sees it: a list or an object where a
+      // title belongs was saved as "[object Object]", and a word where minutes belong gave "off in NaN min".
+      for (const [k, def] of Object.entries(t.inputSchema?.properties || {})) {
+        const v = args[k]; if (v == null) continue;
+        const types = [].concat(def.type || []);
+        if (types.includes('string') && !types.includes('object') && typeof v === 'object') throw new Error(`${k} has to be text.`);
+        if ((types.includes('number') || types.includes('integer')) && !types.includes('string') && typeof v !== 'number') {
+          const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+          if (!Number.isFinite(n)) throw new Error(`${k} has to be a number.`);
+          args[k] = n;
+        }
+      }
       const out = await t.run(who.uid, args), text = typeof out === 'string' ? out : out.text;
       return { content: [{ type: 'text', text }], ...(out && typeof out === 'object' && out.data ? { structuredContent: out.data } : {}) };
     } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; }

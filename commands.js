@@ -302,13 +302,33 @@
 
   // Your own words (ctx.mine, see mywords.js) are swapped in first. When that reads worse than what was heard
   // ("lights of" taught as "lights off", but the sentence was something else), the plain reading wins.
+  // "turn off the tv in 5 minutes", "lights off at 11", "everything off in an hour": said for later, and these can only
+  // be done right away. Doing it now would be the wrong thing, so the sentence counts as not understood instead.
+  // (Lights do have a timer: "lights off in 10 minutes" is read before this as its own command.)
+  const LATER = /\b(?:in|after) (?:\d+|a|an|half an?|a few|a couple of) ?(?:more )?(?:second|sec|minute|min|hour|hr)s?\b/;
+  const AT_TIME = /\bat (?:\d{1,2}(?:(?::| )\d{2})?(?: ?(?:am|pm|a m|p m|oclock))?|noon|midnight)$/;
+  // "don't turn off the lights", "do not wake me up at 7", "I don't want the lights on", "please don't turn everything
+  // off": a sentence that starts by saying no is never the thing itself. (It used to switch the lights off, set the
+  // alarm, and so on.) "Don't forget to …" means do it, and words inside a to-do or a reminder are left alone.
+  const SAYS_NO = /^(?:(?:please|ok|okay|hey|no|and|so|actually|jarvis) )*(?:dont|do not|never|i dont want|i do not want|we dont want|you dont need to|no need to)\b(?! forget\b)/;
+  // The same in the middle of a sentence, when the "not" sits right before the doing word: "can you not turn off the
+  // lights", "you don't have to turn off the lights", "let's not turn on the TV", "I said don't turn off the TV",
+  // "it's not time to turn off the lights", "I'm not going to bed". "Lights not too bright" and "wake me at 7, not 8"
+  // have no doing word after the "not" and are left alone.
+  const NOT_DO = /(?<!\bwhy )\b(?:dont|do not|never|not|shouldnt|no need to)(?: (?:have to|need to|want to|want you to|ever|even|you|please|time to))* (?:turn|switch|shut|set|start|stop|lock|unlock|wake|open|close|play|pause|dim|put|kill|cut|arm|go|going)\b/;
+  const NOT_ACTS = ['todo', 'remind', 'unknown', 'vague', 'ask', 'page', 'teach', 'train', 'yes', 'no', 'cancel', 'help'];
+  function nowOnly(c) {
+    if (c.kind && !NOT_ACTS.includes(c.kind) && (SAYS_NO.test(c.heard || '') || NOT_DO.test(c.heard || ''))) return { kind: 'no', heard: c.heard };
+    const off = ((c.kind === 'tv' || c.kind === 'ps5') && c.act === 'off') || c.kind === 'alloff' || (c.kind === 'lights' && c.want && c.want.on === false);
+    return off && (LATER.test(c.heard) || AT_TIME.test(c.heard)) ? { kind: 'unknown', heard: c.heard } : c;
+  }
   function parse(text, ctx) {
     ctx = ctx || {};
     const mine = MW && ctx.mine && ctx.mine.length ? ctx.mine : null, s = norm(text);
-    if (!mine || teachIn(s)) return parseOne(s, ctx);   // teaching a word is read as said
+    if (!mine || teachIn(s)) return nowOnly(parseOne(s, ctx));   // teaching a word is read as said
     const swapped = MW.apply(s, mine);
-    if (swapped === s) return parseOne(s, ctx);
-    const plain = parseOne(s, ctx), own = parseOne(swapped, ctx), sc = c => c.score != null ? c.score : 1;
+    if (swapped === s) return nowOnly(parseOne(s, ctx));
+    const plain = nowOnly(parseOne(s, ctx)), own = nowOnly(parseOne(swapped, ctx)), sc = c => c.score != null ? c.score : 1;
     if (own.kind === 'unknown' || (plain.kind !== 'unknown' && sc(plain) > sc(own))) return plain;
     return own;
   }
@@ -409,12 +429,15 @@
     if (mc) return out(mc);
 
     // Goodnight: the screen goes dark and the lights go off
-    if (has(s, /\bgood ?night\b|\bgoing to (bed|sleep)\b|\bbed ?time mode\b/)) return out({ kind: 'goodnight' });
+    // ("not a good night", "I'm not going to bed yet" are not it)
+    if (has(s, /\bgood ?night\b|\bgoing to (bed|sleep)\b|\bbed ?time mode\b/) && !has(s, /\b(dont|do not|never|not|isnt|wasnt)\b/)) return out({ kind: 'goodnight' });
 
     // the car
     if (has(s, /\b(car|engine|elantra|hyundai)\b/) && !has(s, /\btimer\b|\bcount ?down\b/)) {
       // "don't start the car", "cancel the car start", "never mind the car": a no, never a start
-      if (has(s, /\b(dont|do not|never|not) (start|warm|heat|turn on|run|cool)\b/)) return out({ kind: 'no' });
+      // (any "don't" in a sentence about the car, whatever comes after it: "don't unlock the car" used to unlock it.
+      // "Don't forget to lock the car" is the one that means do it.)
+      if (has(s, /\b(?:dont|do not|never|not|no need to|shouldnt|wont|cant|cannot)\b(?! forget\b)/)) return out({ kind: 'no' });
       if (has(s, /^(cancel|never ?mind|forget)\b/)) return out({ kind: 'cancel' });
       // a question ("is the car on", "is the car locked", "how much gas") shows the Car page; it doesn't ask to start
       if (has(s, /^(is|are|did|does|do|was|whats|what|how|where|wheres|when|why|which)\b/)) return out({ kind: 'page', page: 'car' });

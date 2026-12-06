@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# apps: start, stop, update and link Split it, Budget it and Home it together, on one computer.
+# apps: start, stop, update and link Split it, Budget it and Home it (and Drive it, when it is here) on one computer.
 #
 #   ./apps start              start all three (or name some: ./apps start split-it home-it)
 #   ./apps stop | restart     the same, the other way
 #   ./apps status             which are running, and where to open them
 #   ./apps link YOURNAME      link them for you: Home it shows your Split it and Budget it money and opens them
 #                             already signed in, and Budget it can send charges to Split it. If Drive it is on this
-#                             computer too, it gets the car's odometer through Home it. Run it again any time.
+#                             computer too, it gets the car's odometer through Home it and pay and car costs through
+#                             Budget it. Run it again any time.
 #   ./apps update             get the newest version of each and restart it
 #   ./apps logs split-it      the app's latest messages (Ctrl+C to stop watching)
 #   ./apps install            first time only: build and start all three in Docker from compose.yaml
@@ -55,6 +56,9 @@ where() {
   echo none
 }
 repo() { case "$1" in budget-it) echo Budget-it;; home-it) echo Home-it;; drive-it) echo Drive-it;; *) echo "$1";; esac; }
+# Drive it joins the others when it is on this computer too: status shows it, and start, stop and update include it.
+# (It used to be left out of all of them, so it had to be started and updated by hand.)
+[ "$(where drive-it)" != none ] && ALL="$ALL drive-it"
 # The folder a service or folder install runs from (for its commands and for updates)
 dir() {
   local w d; w="$(where "$1")"
@@ -156,8 +160,12 @@ case "$cmd" in
     if [ "$(where drive-it)" != none ] && up drive-it; then
       kh="$(run home-it mcp-key "$who" </dev/null | grep -o '[A-Za-z0-9_-]\{30,\}' | head -n1)"
       hl="$(conf HOME_IT_LOCAL)"; hl="${hl:-http://localhost:$(port home-it)}"
-      if [ -n "$kh" ]; then RUN_ENV="APP_URL=$hl APP_KEY=$kh" run drive-it link-home "$who" </dev/null
+      # (keys on standard input here too; a Drive it older than 1.0.1 only reads APP_KEY and says so)
+      if [ -n "$kh" ]; then printf '%s\n' "$kh" | RUN_ENV="APP_URL=$hl" run drive-it link-home "$who"
       else say "Couldn’t make a Home it key for Drive it. Is “$who” a person in Home it?"; fi
+      # ...and it picks up pay and car costs from the bank through Budget it, with the same key Home it uses there.
+      # (This step was missing: Drive it stayed unlinked from Budget it unless someone linked it by hand.)
+      printf '%s\n' "$kb" | RUN_ENV="APP_URL=$bl" run drive-it link-budget "$who"
     fi
     say "" "Done. Open Home it: your Split it and Budget it cards fill in within a minute, and Your apps (the four squares) opens them signed in.";;
   install)
@@ -168,5 +176,5 @@ case "$cmd" in
       "  docker exec -it budget-it node server.js add-user YOURNAME" \
       "  docker exec -it home-it node server.js add-user YOURNAME" \
       "  ./apps link YOURNAME";;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//';;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//';;
 esac
