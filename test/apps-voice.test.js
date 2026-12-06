@@ -67,6 +67,8 @@ const ANSWERS = {
   budget: {
     safe_to_spend: () => ({ text: 'Safe to spend', data: { safe: 500, perDay: 50, until: day(6), currency: 'CAD', bills: [], payday: { next: day(6), days: 6, last: day(-8), amount: 1412.5, every: 'every 2 weeks' } } }),
     add_cash_purchase: a => ({ text: `Added "${a.what}": $${a.amount.toFixed(2)} CAD on ${day(0)}, in Dining.` }),
+    budget_status: () => ({ text: '2026-12: $1,107.83 left of $3,030.00. About $31.20 a day for everyday spending.\n\nDining out: $291.10 of $250.00, $41.10 OVER\nGroceries: $144.27 of $300.00, $155.73 left ($6.23/day)\nHome & bills: $1,650.00 of $1,900.00, $250.00 left - nearly used up' }),
+    spending_summary: () => ({ text: '2026-12 so far\nMoney in: $2,850.00\nMoney out: $2,301.07 (transfers left out)\n\nHome & bills: $1,650.00 (2026-11: $1,867.10)\nDining out: $291.10 (2026-11: $180.15)\n  - Coffee: $63.85 (2026-11: $0.00)\nGroceries: $144.27 (2026-11: $449.46)' }),
     can_i_afford: a => ({ text: 'afford', data: a.amount <= 100 ? { ok: true, comfy: true, low: { date: day(0), bal: 400 } } : a.amount <= 450 ? { ok: true, comfy: false, low: { date: day(3), bal: 50 } } : { ok: false, comfy: false, low: { date: day(20), bal: -2500.4 } } })
   }
 };
@@ -229,4 +231,27 @@ test('"am I working now" is about now, "do I work today" about today, and tomorr
   r = await heard('Jar, when is the next holiday?'); assert.match(r.say, /^The next holiday is [A-Z].+, (today|tomorrow|\w+day, \w+ \d+)$/);
   r = await heard('Jar, is today a holiday?'); assert.match(r.say, /^(Yes, today is |No\. The next holiday is )/);
   r = await heard('Jar, what is the date on ' + wd + '?'); assert.equal(r.say, wd[0].toUpperCase() + wd.slice(1) + ' is ' + d3.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }));
+});
+
+test('money questions get their own answers, not the same two totals', async () => {
+  const say = async t => (await heard('Jar, ' + t)).say;
+  // Split it, person by person (the fake Split it says Mo owes $40)
+  assert.equal(await say('who owes me money?'), 'Mo owes you $40.00');
+  assert.equal(await say('how much does Mo owe me?'), 'Mo owes you $40.00');
+  assert.equal(await say('does Jo owe me anything?'), 'Nothing is owed between you and Jo in Split it');
+  assert.equal(await say('how much do I owe?'), 'You don’t owe anyone');
+  // Budget it's budgets and the month so far
+  assert.equal(await say('am I over budget?'), 'You’re over in Dining out. $1,107.83 left of $3,030.00 this month');
+  assert.equal(await say('how much is left in my grocery budget?'), 'Groceries: $144.27 spent of $300.00, $155.73 left');
+  assert.equal(await say('am I over my dining budget?'), 'Dining out: $291.10 spent of $250.00, $41.10 over');
+  assert.equal(await say('how much is left in my pet budget?'), 'There’s no budget for pet. Your budgets are Dining out, Groceries, Home & bills');
+  assert.equal(await say('how much did I spend this month?'), 'You’ve spent $2,301.07 this month');
+  assert.equal(await say('how much did I spend on groceries?'), 'You’ve spent $144.27 on Groceries this month');
+  assert.equal(await say('what did I spend on coffee this month?'), 'You’ve spent $63.85 on Coffee this month');
+  // "did I get paid" is about pay (it was taken for a chore), and the last pay was 8 days ago
+  assert.match(await say('did I get paid?'), /^Not lately\. Your last pay came in on \w+day the \d+(st|nd|rd|th)\. Payday is \w+day the \d+(st|nd|rd|th), in 6 days\. Last time it was about 1,413 dollars\.$/);
+  // the plain questions still get the totals
+  assert.match(await say('how much money do I have?'), /^Split it: \$40\.00 owed to you in total\. Budget it: \$500\.00 safe to spend$/);
+  // an app that can't be reached says so
+  mode.split = 'down'; assert.equal(await say('who owes me money?'), 'I can’t reach Split it right now'); mode.split = 'ok';
 });

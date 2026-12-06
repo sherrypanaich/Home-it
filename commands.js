@@ -381,12 +381,15 @@
     const t = m[1].trim();
     // "did Alex pay me", "did you hear me": a question, not a chore that is done ("did the dishes" still is)
     if (/^did /.test(s) && (/^(i|you|we|he|she|they|it|anyone|anybody|someone|somebody)\b/.test(t) || (t.split(' ').length >= 3 && !/^did (the|my) /.test(s)))) return null;
+    if (/^did /.test(s) && /\b(?:pay|paycheque|paycheck|cheque|deposit)\b/.test(t)) return null;   // "did my paycheque come in": about pay
     if (!t || t.split(' ').length > 5 || /^(it|that|this|them|everything|all|work|for (the|to)day|today|my shift|the timer|timer|the alarm|alarm)$/.test(t) || /\b(lights?|tv|ps5|music|car|alarm|timer)\b/.test(t)) return null;
     return { kind: 'chore', t };
   }
   // "when do I get paid", "when is payday", "how much is my next paycheque"
   function payAsk(s) {
     if (/^(?:when (?:do|will) i (?:get paid|get my (?:pay|paycheque|paycheck|cheque|check))(?: next)?|when is (?:my )?(?:next )?(?:pay ?day|pay|paycheque|paycheck|pay cheque)|whens (?:my )?(?:next )?(?:pay ?day|paycheque|paycheck)|(?:how much|what) (?:is|will) (?:my )?(?:next )?(?:pay|paycheque|paycheck|pay cheque)(?: be)?|how much (?:will|do) i (?:get paid|make)(?: next| this (?:time|week|pay))?|next (?:pay ?day|paycheque|paycheck)|pay ?day)$/.test(s)) return { kind: 'ask', what: 'pay' };
+    // "did I get paid", "has my pay come in" (it was taken for a chore: "Did you mean I did the dishes?")
+    if (/^(?:did i get paid|have i (?:been|got) paid|did (?:my |the )?(?:pay|paycheque|paycheck|deposit)(?: cheque)? (?:come|go) (?:in|through)|has (?:my |the )?(?:pay|paycheque|paycheck|deposit)(?: cheque)? (?:come|gone)(?: in| through)?)(?: yet| today)?$/.test(s)) return { kind: 'ask', what: 'pay', did: true };
     return null;
   }
 
@@ -604,6 +607,22 @@
     if (/^(?:when is|whens|whats|what is) the next (?:stat |statutory |public )?holiday$/.test(s)) return out({ kind: 'ask', what: 'holiday', score: 5 });
     // "what do I have this week", "what's on this week": the Week page (it read today out)
     if (/^(?:what do i have|whats on|what is on|whats happening|whats my schedule|what is my schedule)(?: for)? this week$/.test(s)) return out({ kind: 'page', page: 'week', score: 5 });
+    // Money questions with an answer of their own. They all used to get the same two totals ("Split it: ... owed to
+    // you in total. Budget it: ... safe to spend"), whatever was asked.
+    const NOBODY = /^(?:anyone|anybody|someone|somebody|people|everyone|everybody|money|anything|you|me|much|total)$/;
+    let mq = /^who owes me(?: money| anything)?$|^(?:does|do) (?:anyone|anybody|people) owe me(?: money| anything)?$/.exec(s);
+    if (mq) return out({ kind: 'ask', what: 'owes', dir: 'me', score: 5 });
+    mq = /^(?:how much|what) (?:does|do) (\w+) owe me$|^(?:does|do) (\w+) owe me(?: (?:any )?money| anything)?$/.exec(s);
+    if (mq && !NOBODY.test(mq[1] || mq[2])) return out({ kind: 'ask', what: 'owes', dir: 'me', who: mq[1] || mq[2], score: 5 });
+    mq = /^who do i owe(?: money)?(?: to)?$|^(?:how much|what) do i owe(?: in total| people| everyone)?$|^do i owe (?:anyone|anybody|people)(?: (?:any )?money| anything)?$/.exec(s);
+    if (mq) return out({ kind: 'ask', what: 'owes', dir: 'i', score: 5 });
+    mq = /^(?:how much|what) do i owe (\w+)$|^do i owe (\w+)(?: (?:any )?money| anything)?$/.exec(s);
+    if (mq && !NOBODY.test(mq[1] || mq[2])) return out({ kind: 'ask', what: 'owes', dir: 'i', who: mq[1] || mq[2], score: 5 });
+    if (/^am i over (?:my |the )?budget$|^how(?:s| is) (?:my|the) budget(?: doing| looking)?$|^how am i doing (?:on|with) (?:my |the )?budgets?$|^am i (?:on|within|under) budget$/.test(s)) return out({ kind: 'ask', what: 'budget', score: 5 });
+    mq = /^how much (?:is|do i have) left in (?:my |the )?(.+?) budget$|^how much (?:is|do i have) left for (.+)$|^am i over (?:my |the )?(.+?) budget$|^am i over on (.+)$|^how(?:s| is) my (.+?) budget(?: doing)?$/.exec(s);
+    if (mq) return out({ kind: 'ask', what: 'budget', cat: mq[1] || mq[2] || mq[3] || mq[4] || mq[5], score: 5 });
+    mq = /^(?:how much|what) (?:did|have) i spen[dt](?: so far)?(?: on (.+?))?(?: this month| so far)?$/.exec(s);
+    if (mq) return out({ kind: 'ask', what: 'budget', spent: true, ...(mq[1] ? { cat: mq[1] } : {}), score: 5 });
     // "what are my chores", "whose turn is it to take out the trash", "is it my turn for the dishes": Split it's chores
     if (/^(?:what|which) (?:are my chores|chores (?:do i have|are mine|are due|are left|do i need to do)(?: today| this week)?|chores)$|^(?:do i have|are there|any) (?:any )?chores(?: today| this week| to do| left)*$|^(?:my )?chores$/.test(s)) return out({ kind: 'ask', what: 'chores', score: 5 });
     const turn = /^whose turn (?:is it )?(?:to do |to |for |on )?(?:the |my )?(.+?)(?: chore)?$/.exec(s) || /^is it my turn (?:to do |to |for |on )?(?:the |my )?(.+?)(?: chore)?$/.exec(s) || /^who (?:does|is doing|takes out|is taking out) (?:the |my )?(.+?)(?: chore)?(?: this week| today| next)?$/.exec(s);

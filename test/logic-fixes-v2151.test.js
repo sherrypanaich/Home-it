@@ -264,7 +264,7 @@ test('the car: what Home it can’t reach says so, and gas is asked without the 
   for (const s of ['flash the lights on the car', 'honk the horn on the car', 'open the trunk of the car', 'roll down the car windows']) assert.deepEqual(p(s), { kind: 'cant', what: 'car' }, s);
   for (const s of ['preheat the car', 'defrost the car', 'warm up the car', 'turn on the car']) assert.deepEqual(p(s), { kind: 'car', act: 'start' }, s);
   for (const s of ['how much gas do I have', 'what’s my range', 'how far can I drive', 'what’s the odometer', 'is the car trunk open']) assert.deepEqual(p(s), { kind: 'page', page: 'car' }, s);
-  assert.equal(p('how much did I spend on gas').what, 'money'); assert.equal(p('don’t flash the car lights').kind, 'no');
+  assert.equal(p('how much did I spend on gas').what, 'budget');   // a money question (now Budget it's spending on gas), not the Car page assert.equal(p('don’t flash the car lights').kind, 'no');
   assert.deepEqual(p('lock the car'), { kind: 'car', act: 'lock' });
 });
 
@@ -373,4 +373,16 @@ test('questions about the shift: when it ends, how long it is, the weekend, the 
   assert.equal(p('when is my next day off').what, 'dayoff');
   assert.deepEqual(p('is tomorrow a holiday'), { kind: 'ask', what: 'holiday', day: 'tomorrow' }); assert.deepEqual(p('when is the next holiday'), { kind: 'ask', what: 'holiday' });
   assert.deepEqual(p('what do I have this week'), { kind: 'page', page: 'week' }); assert.equal(p('whats on today').what, 'today');
+});
+
+test('money questions are read for what they ask', () => {
+  const C = require('../commands.js'), p = t => { const { heard, score, ...c } = C.parse(t, {}); return c; };
+  assert.deepEqual(p('who owes me money'), { kind: 'ask', what: 'owes', dir: 'me' }); assert.deepEqual(p('how much does Alex owe me'), { kind: 'ask', what: 'owes', dir: 'me', who: 'alex' });
+  assert.deepEqual(p('how much do I owe'), { kind: 'ask', what: 'owes', dir: 'i' }); assert.deepEqual(p('do I owe Alex money'), { kind: 'ask', what: 'owes', dir: 'i', who: 'alex' });
+  assert.deepEqual(p('am I over budget'), { kind: 'ask', what: 'budget' }); assert.deepEqual(p('how much is left in my grocery budget'), { kind: 'ask', what: 'budget', cat: 'grocery' });
+  assert.deepEqual(p('how much did I spend on groceries'), { kind: 'ask', what: 'budget', spent: true, cat: 'groceries' }); assert.deepEqual(p('how much did I spend this month'), { kind: 'ask', what: 'budget', spent: true });
+  for (const s of ['did I get paid', 'has my pay come in', 'did my paycheque come in']) assert.deepEqual(p(s), { kind: 'ask', what: 'pay', did: true }, s);
+  // what stays as it was
+  for (const s of ['how much money do I have', 'whats my balance', 'how much can I spend']) assert.deepEqual(p(s), { kind: 'ask', what: 'money' }, s);
+  assert.equal(p('did the dishes').kind, 'chore'); assert.equal(p('how much is left on the timer').what, 'timer'); assert.equal(p('when do I get paid').what, 'pay'); assert.equal(p('when do I get paid').did, undefined);
 });

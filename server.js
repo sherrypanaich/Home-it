@@ -698,13 +698,18 @@ function tickSay(uid, t, key, listName) {
   return { say: t + (key ? ' isn’t on your ' + (listName || 'list') + ' list' : ' isn’t on your lists') };
 }
 // "When do I get paid": the payday from Budget it, and your shifts since the last one times your rate
-async function paySay(uid) {
+async function paySay(uid, did) {
   const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return 'Money is hidden in company mode.';
   const pay = m.budget && m.budget.payday, s = stateOf(uid), t = today(), now = new Date(), h = H.payHours(s, pay, t, now.getHours() * 60 + now.getMinutes()), bits = [];
+  if (pay && did) {   // "did I get paid": the last pay Budget it saw, then the next one
+    const ago = pay.last ? Math.round((new Date(t + 'T12:00') - new Date(pay.last + 'T12:00')) / 864e5) : null;
+    bits.push(ago == null ? 'I don’t know when your last pay came in' : ago <= 4 ? 'Yes, your pay came in ' + (ago <= 0 ? 'today' : ago === 1 ? 'yesterday' : 'on ' + dayName(pay.last)) : 'Not lately. Your last pay came in on ' + dayName(pay.last) + ' the ' + ordinal(+pay.last.slice(8)));
+  }
   if (pay) {
     const days = Math.round((new Date(pay.next + 'T12:00') - new Date(t + 'T12:00')) / 864e5);
     bits.push('Payday is ' + (days === 0 ? 'today' : days === 1 ? 'tomorrow' : dayName(pay.next) + ' the ' + ordinal(+pay.next.slice(8)) + ', in ' + days + ' days'));
     if (pay.amount) bits.push('Last time it was about ' + sayDollars(Math.round(pay.amount)));
+    if (did) return bits.join('. ') + '.';   // the hours since are for "when do I get paid"
   } else bits.push(linkOf(uid, 'budget') ? 'Budget it hasn’t spotted your payday yet. It needs two paycheques' : 'Link Budget it and I can tell you your payday');
   const n = v => Math.round(v / 6) / 10, hrs = (v, more) => n(v) + (more ? ' more' : '') + ' hour' + (n(v) === 1 ? '' : 's');
   if (h.worked || h.planned) {
@@ -1018,26 +1023,62 @@ async function runVoice(uid, words, free, o = {}) {
         if (!l.length) return { say: 'Your inbox is clear' };
         return { say: l.length + ' thing' + (l.length > 1 ? 's' : '') + ' in your inbox. ' + l.slice(0, 4).map(x => x.t).join('. ') + (l.length > 4 ? '. And ' + (l.length - 4) + ' more' : ''), do: { page: 'inbox' } };
       }
-      if ((c.what === 'bills' || c.what === 'money' || c.what === 'pay') && o.noMoney) return { say: 'I’ll keep money for when it’s just you. It’s on your phone.' };
-      if (c.what === 'pay') return { say: await paySay(uid) };
+      if (['bills', 'money', 'pay', 'owes', 'budget'].includes(c.what) && o.noMoney) return { say: 'I’ll keep money for when it’s just you. It’s on your phone.' };
+      if (c.what === 'pay') return { say: await paySay(uid, c.did) };
+      if (c.what === 'owes') {   // "who owes me", "how much does Alex owe me", "how much do I owe": Split it's balances, person by person
+        const m0 = await moneyFor(uid).catch(() => ({})); if (m0.hidden) return { say: 'Money is hidden in company mode.' };
+        const link = linkOf(uid, 'split'); if (!link) return { say: 'Link Split it and I can tell you' };
+        try {
+          const r = await askApp(link, 'get_balances'), d = r.data, ppl = d && Array.isArray(d.people) ? d.people.filter(p => p && typeof p.name === 'string' && typeof p.amount === 'number' && Math.abs(p.amount) >= 0.005) : null;
+          if (!ppl) return { say: r.text.split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2)).slice(0, 5).join('. ') || r.text.split('\n')[0].slice(0, 200) };
+          const cash = v => '$' + v.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), line = p => p.amount < 0 ? 'You owe ' + H.text(p.name, 30) + ' ' + cash(-p.amount) : H.text(p.name, 30) + ' owes you ' + cash(p.amount);
+          if (c.who) {
+            const hit = ppl.filter(p => CMD.norm(p.name).split(' ').includes(c.who));
+            return { say: hit.length ? hit.map(line).join('. ') : 'Nothing is owed between you and ' + c.who[0].toUpperCase() + c.who.slice(1) + ' in Split it' };
+          }
+          const list = ppl.filter(p => c.dir === 'me' ? p.amount > 0 : p.amount < 0).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+          if (!list.length) return { say: c.dir === 'me' ? 'Nobody owes you anything' : 'You don’t owe anyone' };
+          return { say: list.slice(0, 5).map(line).join('. ') + (list.length > 5 ? '. And ' + (list.length - 5) + ' more' : '') };
+        } catch { return { say: 'I can’t reach Split it right now' }; }
+      }
+      if (c.what === 'budget') {   // "am I over budget", "how much is left in my grocery budget", "how much did I spend on groceries"
+        const m0 = await moneyFor(uid).catch(() => ({})); if (m0.hidden) return { say: 'Money is hidden in company mode.' };
+        const link = linkOf(uid, 'budget'); if (!link) return { say: 'Link Budget it and I can tell you' };
+        const stem = w => CMD.norm(w).replace(/^(?:the|my) /, '').replace(/(?:ies|y|s)$/, ''), like = (a, b) => { const x = stem(a), y = stem(b); return !!x && !!y && (x.includes(y) || y.includes(x)); };
+        try {
+          if (c.spent) {   // Budget it's month so far: "Money out: $..." and a line per category
+            const lines = (await askApp(link, 'spending_summary')).text.split('\n').map(l => l.trim());
+            if (!c.cat) { const out = lines.map(l => /^Money out: (\$[\d,]+(?:\.\d\d)?)/.exec(l)).find(Boolean); return { say: out ? 'You’ve spent ' + out[1] + ' this month' : lines[0].slice(0, 160) }; }
+            const hit = lines.map(l => /^(?:- )?([^:$]+): (\$[\d,]+(?:\.\d\d)?)/.exec(l)).filter(Boolean).find(x => like(x[1], c.cat));
+            return { say: hit ? 'You’ve spent ' + hit[2] + ' on ' + hit[1].trim() + ' this month' : 'Nothing spent on ' + c.cat + ' this month that I can see' };
+          }
+          const lines = (await askApp(link, 'budget_status')).text.split('\n').map(l => l.trim()).filter(Boolean);
+          const rows = lines.map(l => /^([^:]+): (\$[\d,]+(?:\.\d\d)?) of (\$[\d,]+(?:\.\d\d)?), (\$[\d,]+(?:\.\d\d)?) (left|OVER)/.exec(l)).filter(Boolean);
+          if (!rows.length) return { say: (lines[0] || 'Budget it had no answer').slice(0, 160) };
+          const row = x => x[1] + ': ' + x[2] + ' spent of ' + x[3] + ', ' + x[4] + (x[5] === 'left' ? ' left' : ' over');
+          if (c.cat) { const hit = rows.find(x => like(x[1], c.cat)); return { say: hit ? row(hit) : 'There’s no budget for ' + c.cat + '. Your budgets are ' + rows.map(x => x[1]).join(', ') }; }
+          const over = rows.filter(x => x[5] === 'OVER'), head = /^[\d-]+: (-?)(\$[\d,]+(?:\.\d\d)?) left of (\$[\d,]+(?:\.\d\d)?)/.exec(lines[0]);
+          return { say: (over.length ? 'You’re over in ' + over.map(x => x[1]).join(' and ') : 'No budget is over') + (head ? '. ' + head[2] + (head[1] ? ' over the ' + head[3] + ' you budgeted this month' : ' left of ' + head[3] + ' this month') : '') };
+        } catch { return { say: 'I can’t reach Budget it right now' }; }
+      }
       if (c.what === 'bills') {
         const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return { say: 'Money is hidden in company mode.' };
         const t = today(), b = H.billList(s, m.budget && m.budget.bills, t, 14).filter(x => !x.paid);
         if (!b.length) return { say: 'No bills due in the next two weeks' };
         const when = d => d < t ? 'late' : d === t ? 'today' : d === H.addDays(t, 1) ? 'tomorrow' : 'on ' + dayName(d) + (d > H.addDays(t, 6) ? ' the ' + ordinal(+d.slice(8)) : '');   // "Sunday the 13th" (it said "the 13")
-        return { say: b.slice(0, 5).map(x => x.n + (x.a != null ? ', ' + Math.round(x.a) + ' dollars,' : '') + ' due ' + when(x.due)).join('. ') + (b.length > 5 ? '. And ' + (b.length - 5) + ' more' : '') };
+        return { say: b.slice(0, 5).map(x => x.n + (x.a != null ? ', ' + Math.round(x.a) + ' dollars,' : '') + (x.due < t ? ' is late' : ' due ' + when(x.due))).join('. ') + (b.length > 5 ? '. And ' + (b.length - 5) + ' more' : '') };   // (a late one was said as "due late")
       }
       if (c.what === 'nextshift' || c.what === 'leave' || c.what === 'next') {
         const now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), t = today(), x = H.nextShift(s, t, nm);
+        // a shift a week or more away is "next Thursday, January 7" (said on a Thursday, "You work Thursday" sounded like today)
+        const dayOf = y => y.date === t ? 'today' : y.date === H.addDays(t, 1) ? 'tomorrow' : y.date > H.addDays(t, 6) ? 'next ' + dayName(y.date) + ', ' + new Date(y.date + 'T12:00').toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) : dayName(y.date);
         if (c.what === 'next') {
           const ev = H.eventsOn(s, t).filter(e => !e.d && e.time && H.mins(e.time) > nm).sort((a, b) => a.time.localeCompare(b.time))[0];
           const sh = x && x.date === t ? x : null;
           if (ev && (!sh || H.mins(ev.time) < H.mins(sh.start))) return { say: 'Next is ' + ev.t + ' at ' + sayTime(ev.time) };
           if (sh) return { say: 'Next is work at ' + sayTime(sh.start) };
-          return { say: 'Nothing else today' + (x ? '. Next work is ' + (x.date === H.addDays(t, 1) ? 'tomorrow' : dayName(x.date)) + ' at ' + sayTime(x.start) : '') };
+          return { say: 'Nothing else today' + (x ? '. Next work is ' + dayOf(x) + ' at ' + sayTime(x.start) : '') };
         }
-        // a shift a week or more away is "next Thursday, January 7" (said on a Thursday, "You work Thursday" sounded like today)
-        const dayOf = y => y.date === t ? 'today' : y.date === H.addDays(t, 1) ? 'tomorrow' : y.date > H.addDays(t, 6) ? 'next ' + dayName(y.date) + ', ' + new Date(y.date + 'T12:00').toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) : dayName(y.date);
         // "am I working now", "do I work today": about now and today first. They used to get only the shift after this
         // one: in the middle of a shift "am I working now" said "You work Thursday", next week's.
         const asked = String(c.heard || ''), aboutNow = /\b(?:now|at work|on shift)\b/.test(asked), aboutToday = /\btoday\b/.test(asked);
