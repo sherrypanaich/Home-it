@@ -280,13 +280,26 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     assert.equal(r.say, 'Added milk to Shopping');
     assert.equal((await get('/api/state')).state.lists.shop[0].t, 'milk');
     r = await post('/api/voice', { text: 'start the car' }); assert.deepEqual(r.do, { car: 'confirm' });
-    r = await post('/api/voice', { text: 'timer five minutes' }); assert.deepEqual(r.do, { timer: 5 });
+    // A timer set by voice is kept by the server and rings like an alarm. (It used to be left to the open screen,
+    // which never counted it down: the timer was said and nothing rang.)
+    const timers = async () => (await get('/api/alarms')).alarms.filter(a => a.kind === 'timer');
+    r = await post('/api/voice', { text: 'timer five minutes' }); assert.equal(r.say, 'Timer for 5 minutes'); assert.ok(!r.do || r.do.timer == null, JSON.stringify(r.do));
+    let tm = await timers(); assert.equal(tm.length, 1); assert.ok(Math.abs(tm[0].at - Date.now() - 5 * 60e3) < 5000, 'it rings in five minutes');
+    r = await post('/api/voice', { text: 'how long is left on the timer' }); assert.equal(r.say, 'About 5 minutes left on the timer');
+    r = await post('/api/voice', { text: 'set a timer for 90 seconds' }); assert.equal(r.say, 'Timer for 1 minute 30 seconds');
+    tm = await timers(); assert.equal(tm.length, 1, 'a new timer takes over'); assert.ok(Math.abs(tm[0].at - Date.now() - 90e3) < 5000, 'ninety seconds, not two minutes');
+    r = await post('/api/voice', { text: 'set a timer for 30 seconds' }); assert.equal(r.say, 'Timer for 30 seconds');
+    r = await post('/api/voice', { text: 'how much time is left' }); assert.equal(r.say, 'Less than a minute left on the timer');
+    r = await post('/api/voice', { text: 'cancel the timer' }); assert.equal(r.say, 'Timer off'); assert.equal((await timers()).length, 0);
+    r = await post('/api/voice', { text: 'cancel the timer' }); assert.equal(r.say, 'There’s no timer');
+    r = await post('/api/voice', { text: 'how long is left on the timer' }); assert.equal(r.say, 'There’s no timer running');
+    r = await post('/api/voice', { text: 'set a timer for 2 hours' }); assert.equal(r.say, 'Timer for 2 hours');
     r = await post('/api/voice', { text: 'what is this' }); assert.equal(r.missed, true);
     // v2.15.1: said for later is not done now, a question about a weekday is about that day, and "on <day>" is that day once
     r = await post('/api/voice', { text: 'start the car at 7' }); assert.match(r.say, /can’t do that for later yet/); assert.ok(!r.do || !r.do.car, JSON.stringify(r.do));
     r = await post('/api/voice', { text: 'start the car tomorrow morning' }); assert.match(r.say, /can’t do that for later yet/);
     // adding time to a timer or pausing it isn't there yet: it says so and leaves the running timer alone
-    r = await post('/api/voice', { text: 'add five minutes to the timer' }); assert.match(r.say, /can’t add time to a timer yet/); assert.ok(!r.do || r.do.timer == null, JSON.stringify(r.do));
+    r = await post('/api/voice', { text: 'add five minutes to the timer' }); assert.match(r.say, /can’t add time to a timer yet/); assert.equal((await timers()).length, 1, 'the running timer is left alone');
     // taking something off a list ticks it off (it used to read the list out); a list that isn't there says so
     r = await post('/api/voice', { text: 'add bread to the shopping list' }); assert.equal(r.say, 'Added bread to Shopping');
     r = await post('/api/voice', { text: 'remove bread from the shopping list' }); assert.equal(r.say, 'Ticked off bread');
@@ -309,9 +322,9 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     await post('/api/voice', { text: 'cancel all alarms' });
     r = await post('/api/voice', { text: 'flash the lights on the car' }); assert.match(r.say, /^I can only start, stop and lock the car/); assert.ok(!r.do || !r.do.car, JSON.stringify(r.do));
     r = await post('/api/voice', { text: 'stop turning off the lights' }); assert.equal(r.say, 'Okay, I won’t');
-    // two things in one breath are both done, and what a part leaves to the screen (the timer, the car's question) is passed on
+    // two things in one breath are both done, and what a part leaves to the screen (the car's question) is passed on
     r = await post('/api/voice', { text: 'set a timer for 10 minutes and turn off the lights' });
-    assert.equal(r.say, 'Timer for 10 minutes. All lights off'); assert.deepEqual(r.do, { timer: 10 }, 'the screen is told to start the timer (this used to be dropped)');
+    assert.equal(r.say, 'Timer for 10 minutes. All lights off'); tm = await timers(); assert.equal(tm.length, 1); assert.ok(Math.abs(tm[0].at - Date.now() - 10 * 60e3) < 5000, 'the timer runs (it used to be dropped)');
     r = await post('/api/voice', { text: 'turn off the lights and start the car' });
     assert.equal(r.say, 'All lights off. Start the car? Say yes or tap Start'); assert.deepEqual(r.do, { car: 'confirm' });
     // this one used to cancel an alarm and do nothing else
@@ -323,7 +336,7 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     r = await post('/api/voice', { text: 'volume 20' }); assert.match(r.say, /can’t set the TV’s volume to a number/);
     r = await post('/api/voice', { text: 'when is sunset' }); assert.match(r.say, /^Sunset is at \d+(:\d\d)? PM today$|^I can’t get the weather right now\.$/);
     assert.ok(!(await get('/api/state')).state.lists.today.some(x => /shift/.test(x.t)), 'no to-do called "a shift tomorrow 9 to 5"');
-    r = await post('/api/voice', { text: 'pause the timer' }); assert.match(r.say, /can’t pause a timer yet/); assert.ok(!r.do || r.do.timer == null);
+    r = await post('/api/voice', { text: 'pause the timer' }); assert.match(r.say, /can’t pause a timer yet/); assert.equal((await timers()).length, 1);
     r = await post('/api/voice', { text: 'remind me to take 2 pills at 8 pm' }); assert.match(r.say, /to take 2 pills$|to take 2 pills\b/);
     { const H2 = require('../home'), td = H2.ymd(new Date()), d3 = H2.addDays(td, 3), d4 = H2.addDays(td, 4), name = d => new Date(d + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long' });
       r = await post('/api/op', { op: 'shift.add', args: { date: d3, start: '09:00', end: '17:00' } });
@@ -365,6 +378,11 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     assert.match(await tool('set_lights', { scene: 'nope' }), /WiZ scenes/);
     assert.match(await tool('home_status', {}), /Bed lamp \(Bedroom\): on/);
     assert.equal(await tool('home_command', { command: 'start the car' }), 'The car can only be started from the home screen or the phone.');
+    // an assistant's timer runs too (it was told "say it there" while a hidden timer started), and two things in one
+    // command say what was done and what wasn't (the lights went off and only the car's no was said)
+    await post('/api/voice', { text: 'cancel the timer' });
+    assert.equal(await tool('home_command', { command: 'set a timer for 5 minutes' }), 'Timer for 5 minutes'); assert.equal((await timers()).length, 1);
+    assert.equal(await tool('home_command', { command: 'lock the car and turn off the lights' }), 'The car can only be locked or turned off from the home screen or the phone. All lights off');
     assert.match(await tool('set_away', { away: true }), /Away: lights off/);
     assert.equal(b1.st.state, false);
   } finally { proc.kill(); await new Promise(r => proc.on('exit', r)); fs.rmSync(DATA2, { recursive: true, force: true }); }

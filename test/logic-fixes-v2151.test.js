@@ -338,3 +338,13 @@ test('two or three things in one sentence are each done', () => {
   // a "don't" anywhere, or a part for later, still stops all of it
   assert.equal(p('turn off the lights and don’t lock the car').kind, 'no'); assert.equal(p('turn off the lights and start the car at 7').kind, 'later');
 });
+
+test('a timer keeps its seconds, and car things said without the word car get an honest no', () => {
+  const C = require('../commands.js'), p = t => C.parse(t, {});
+  assert.deepEqual([p('set a timer for 90 seconds').sec, p('set a timer for 30 seconds').sec, p('timer 1 minute 30 seconds').sec, p('set a 45 second timer').sec], [90, 30, 90, 45]);
+  assert.equal(p('set a timer for 2 and a half minutes').sec, 150); assert.equal(p('set a timer for 10 minutes and 30 seconds').sec, 630);
+  for (const s of ['set a timer for 2 minutes', 'set a timer for 120 seconds', 'timer 10', 'set a timer for an hour and a half']) assert.equal(p(s).sec, undefined, s);
+  assert.equal(p('set a timer for 90 seconds').min, 2);   // the whole minutes stay as they were
+  for (const s of ['honk the horn', 'open the trunk', 'pop the trunk', 'roll down the windows', 'open the sunroof']) assert.deepEqual([p(s).kind, p(s).what], ['cant', 'car'], s);
+  for (const s of ['open the windows', 'close the blinds']) assert.equal(p(s).kind, 'unknown', s);
+});

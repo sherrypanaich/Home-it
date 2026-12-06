@@ -106,6 +106,7 @@
       const n = +m[1], u = m[2][0];
       total += u === 'h' ? n * 60 : u === 's' ? n / 60 : n; end = re.lastIndex;
     }
+    minutesIn.exact = end < 0 ? null : total;   // before rounding, for a timer said in seconds
     return end < 0 ? null : Math.max(1, Math.round(total));
   }
 
@@ -473,6 +474,13 @@
   // ("turn off the alarm and the lights"). Free text is left whole: "play rock and roll", "remind me to call mom and dad".
   const THINGS = ['lights', 'tv', 'ps5', 'car', 'alarm', 'timer', 'music', 'sound', 'goodnight', 'away', 'alloff', 'scene', 'sleep'];
   const DOING = /^(?:turn|switch|shut|set|start|stop|lock|unlock|play|pause|resume|skip|dim|brighten|wake|open|close|mute|unmute|cancel|good ?night|lights?|tv|im|i am|make|put|snooze|run|preheat|warm|volume|next|previous)\b/;
+  // "90 seconds", "1 minute 30 seconds", "30 seconds": a timer keeps its seconds (they used to round to whole minutes)
+  function secsToo(c) {
+    if (c.kind !== 'timer' || !c.min || c.min >= 60 || minutesIn(c.heard || '') == null) return c;
+    const ex = minutesIn.exact;
+    if (Math.abs(Math.round(ex) - c.min) < 1.01 && Math.abs(ex * 60 - Math.round(ex) * 60) > 0.5) c.sec = Math.max(5, Math.round(ex * 60));
+    return c;
+  }
   function andToo(c, ctx) {
     const h = c.heard || '';
     if (!THINGS.includes(c.kind) || !/ (?:and|then) /.test(h)) return c;
@@ -483,7 +491,7 @@
     const cs = [];
     for (let i = 0; i < parts.length; i++) {
       const said = i && verb && !DOING.test(parts[i]) ? verb + ' ' + parts[i] : parts[i];
-      const x = nowOnly(parseOne(said, ctx));
+      const x = secsToo(nowOnly(parseOne(said, ctx)));
       if (!THINGS.includes(x.kind) || x.need) return c;
       const { heard, ...part } = x;
       cs.push(Object.defineProperty(part, 'said', { value: said }));
@@ -493,7 +501,7 @@
   function parse(text, ctx) {
     ctx = ctx || {};
     const mine = MW && ctx.mine && ctx.mine.length ? ctx.mine : null, s = norm(text);
-    const one = t => andToo(laterToo(nowOnly(parseOne(t, ctx)), ctx), ctx);
+    const one = t => andToo(laterToo(secsToo(nowOnly(parseOne(t, ctx))), ctx), ctx);
     if (!mine || teachIn(s)) return one(s);   // teaching a word is read as said
     const swapped = MW.apply(s, mine);
     if (swapped === s) return one(s);
@@ -662,6 +670,9 @@
     // Goodnight: the screen goes dark and the lights go off
     // ("not a good night", "I'm not going to bed yet" are not it)
     if (has(s, /\bgood ?night\b|\bgoing to (bed|sleep)\b|\bbed ?time mode\b/) && !has(s, /\b(dont|do not|never|not|isnt|wasnt)\b/)) return out({ kind: 'goodnight' });
+
+    // "honk the horn", "open the trunk", "roll down the windows": the car, though the word isn't said, and not something Home it can do
+    if (has(s, /^(?:please )?(?:honk|beep|sound) (?:the |my )?horn\b|^(?:please )?(?:open|close|pop|shut|unlock|lock) (?:the |my )?(?:trunk|sunroof|tailgate)\b|^(?:please )?roll (?:down|up) (?:the |my )?windows?\b/)) return out({ kind: 'cant', what: 'car' });
 
     // the car
     if (has(s, /\b(car|engine|elantra|hyundai)\b/) && !has(s, /\btimer\b|\bcount ?down\b/)) {

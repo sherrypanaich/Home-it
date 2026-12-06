@@ -507,6 +507,11 @@ function sayAloud(text, { chime = false } = {}) {
     for (const [cmd, args] of [['spd-say', ['-w', text]], ['espeak-ng', [text]], ['espeak', [text]]]) if (await run(cmd, args)) return;
   }).catch(() => {}).finally(() => { talking = Math.max(0, talking - 1); talkedAt = Date.now(); });
 }
+// How long, in words: 90 -> "1 minute 30 seconds", 7200 -> "2 hours".
+function howLong(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, x = Math.round(sec % 60), n = (v, w) => v + ' ' + w + (v === 1 ? '' : 's');
+  return [h && n(h, 'hour'), m && n(m, 'minute'), x && n(x, 'second')].filter(Boolean).join(' ') || '0 minutes';
+}
 function ringWords(d) {
   if (d.kind === 'alarm') return d.t || 'It’s ' + sayTime(H.hhmm(new Date().getHours() * 60 + new Date().getMinutes())) + '. Time to get up';
   if (d.kind === 'remind') return 'Reminder: ' + d.t;
@@ -797,21 +802,27 @@ async function runVoice(uid, words, free, o = {}) {
       return { say: 'I couldn’t find ' + c.t + ' on your lists' };
     }
     case 'company': { applyOp(uid, 'company.set', { on: c.on }); changed(uid); return { say: c.on ? 'Company mode on. Money is hidden' : 'Company mode off' }; }
-    case 'timer':
+    case 'timer': {
       if (c.need === 'time') return { say: 'For how long?', follow: { k: 'timer' } };
       if (c.cant) return { say: c.cant === 'add' ? 'I can’t add time to a timer yet. Set a new timer and it takes over' : 'I can’t pause a timer yet. You can cancel it or set a new one' };
-      if (!screensOf(uid)) {   // no screen to count down on: the laptop keeps it and says when it's done
-        if (!c.min) { const n = alarms.remove(uid, a => a.kind === 'timer'); return { say: n ? 'Timer off' : 'There’s no timer' }; }
-        alarms.add(uid, 'timer', { inMin: c.min });
-      }
-      return { say: c.min ? 'Timer for ' + c.min + ' minute' + (c.min > 1 ? 's' : '') : 'Timer off', do: { timer: c.min } };
+      // A timer set by voice is kept here and rings on the laptop and on every open screen, like an alarm. It used to be
+      // left to an open screen to count down, and since v2.1.0 the screen never did: with the home screen up, "set a
+      // timer for ten minutes" was said and nothing ever rang, and "how long is left" got no answer.
+      const had = alarms.remove(uid, a => a.kind === 'timer');   // a new timer takes over from the one running
+      if (!c.min) return { say: had ? 'Timer off' : 'There’s no timer' };
+      const sec = c.sec || c.min * 60;
+      alarms.add(uid, 'timer', { inMin: sec / 60 });
+      return { say: 'Timer for ' + howLong(sec) };
+    }
     case 'car': {
       // Starting always asks first, and is finished with a finger on a screen. Unlocking is never done by voice.
+      // An assistant can't start, lock or stop the car: it is told so in the answer itself, so that "lock the car and
+      // turn off the lights" from an assistant says both what was done and what wasn't (the lights went off unsaid).
+      if (!o.laptop && c.act !== 'unlock') return { say: c.act === 'start' ? 'The car can only be started from the home screen or the phone.' : 'The car can only be locked or turned off from the home screen or the phone.' };
       if (c.act === 'start') return { say: 'Start the car? Say yes or tap Start.', do: { car: 'confirm' } };
       if (c.act === 'unlock') return { say: 'I can’t unlock the car by voice. Use your key or the MyHyundai app' };
       // Locking and turning the car off are done right here, so "Locking the car" is true the moment it's said.
       // (They used to be left to the screen, which had stopped doing them: the car stayed unlocked or running.)
-      if (!o.laptop) return { say: '', do: { car: c.act } };   // an assistant: mcp.js says no
       return { say: await tryIt(async () => { if (c.act === 'lock') { await car.lock(uid, true, 'voice'); return 'Locking the car'; } return car.stop(uid); }) };
     }
     case 'spend': {   // "split 40 for groceries", "I spent 12 cash on lunch": read back, then a yes sends it
@@ -918,7 +929,10 @@ async function runVoice(uid, words, free, o = {}) {
         return { say: t ? (c.which === 'rise' ? 'Sunrise' : 'Sunset') + ' is at ' + sayTime(t) + ' today' : 'I can’t get the weather right now.' };
       }
       if (c.what === 'time') return { say: 'It’s ' + sayTime(H.hhmm(new Date().getHours() * 60 + new Date().getMinutes())) };
-      if (c.what === 'timer') return { say: '', do: { timerAsk: true } };
+      if (c.what === 'timer') {   // "how long is left on the timer"
+        const t = alarms.list(uid, 'timer')[0], left = t ? t.at - Date.now() : 0;
+        return { say: !t ? 'There’s no timer running' : left < 55e3 ? 'Less than a minute left on the timer' : 'About ' + howLong(Math.round(left / 60e3) * 60) + ' left on the timer' };
+      }
       if (c.what === 'chores') return choresSay(uid, c.t);   // "what are my chores", "whose turn is it for the dishes"
       if (c.what === 'hours') {   // "how many hours do I work this week"
         const st = stateOf(uid), w = H.week(st, H.addDays(today(), c.week === 'next' ? 7 : c.week === 'last' ? -7 : 0)), h = Math.round(w.mins / 6) / 10, n = w.days.filter(d => d.shifts.length).length;

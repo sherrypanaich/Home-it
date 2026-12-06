@@ -549,8 +549,6 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       inputSchema: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] },
       async run(uid, a) {
         const r = await h.voice(uid, String(a.command || '').slice(0, 200));
-        if (r.do && r.do.car) return r.do.car === 'confirm' ? 'The car can only be started from the home screen or the phone.' : 'The car can only be locked or turned off from the home screen or the phone.';
-        if (r.do && r.do.timer != null) return 'Timers run on the home screen; say it there.';
         return r.say || (r.do && r.do.page ? 'That opens a page on the screen; nothing to do here.' : 'Done.');
       } },
     // ---------- the inbox: what needs the person (replies, to-dos, reminders, bills, heads-ups) ----------

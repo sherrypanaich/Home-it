@@ -186,7 +186,7 @@ test('the always-on listener talks to the app only with the laptop secret, and o
   assert.equal((await heard('set a timer for five minutes')).json.ignored, true);   // no wake word: nothing happens
   const wake = await heard('jar'); assert.equal(wake.json.listening, true);
   const r = await heard('set a timer for five minutes');   // said within a few seconds of the wake word
-  assert.equal(r.status, 200); assert.ok(!r.json.ignored); assert.ok(r.json.do.timer, JSON.stringify(r.json));
+  assert.equal(r.status, 200); assert.ok(!r.json.ignored); assert.equal(r.json.say, 'Timer for 5 minutes', JSON.stringify(r.json));
   assert.equal((await heard('set a timer for five minutes')).json.ignored, true);   // the window closes after one sentence
   assert.equal((await call('/api/voice/words')).json.listener, true);
 });

@@ -40,6 +40,10 @@
 - **$1,650.00 for assistants too.** Bills and Inbox amounts read to an assistant lost the comma over a thousand dollars ("$1650.00").
 - **February 30 is not a day.** An event, a shift or a bill's due day on a day that doesn't exist (February 30, April 31) was saved and listed as "Tuesday, Feb 30". It is now refused, from the screen and from your assistant. Snoozing an Inbox item until such a day is refused too, instead of quietly meaning two days later.
 - **Copy last week doesn't double a day.** Copying last week's shifts skipped a day only when a one-off shift was already there. A repeating shift at the same time now counts too.
+- **A timer set by voice rings.** With the home screen open, "set a timer for ten minutes" was answered and then nothing counted down or rang, and "how long is left on the timer" got no answer. The timer is now kept by Home it itself: it rings on the laptop and on every open screen like an alarm, a new timer takes over from the old one, and "how long is left" says "About 7 minutes left on the timer". A timer asked for by an assistant runs too.
+- **Timers in seconds.** "Set a timer for 90 seconds" was rounded to 2 minutes and "30 seconds" to a whole minute. They now ring after 90 and 30 seconds.
+- **Assistants hear both halves.** When an assistant sent "lock the car and turn off the lights", the lights went off but the answer was only that the car can't be locked from there. The answer now says both.
+- **"Honk the horn", "open the trunk".** Car things said without the word car got "I didn't catch that". They now get the same answer as with it: Home it can only start, stop and lock the car.
 
 ## v2.15.0 · December 6, 2026
 

@@ -66,7 +66,7 @@ test('“Hey Jarvis” from its own listener is trusted: what whisper hears afte
   let r = await heard({ text: 'What time is it?', woke: true, via: 'oww' });
   assert.match(r.say, /^It’s /);
   r = await heard({ text: 'Set a timer for five minutes.', woke: true, via: 'oww' });
-  assert.ok(r.do.timer, JSON.stringify(r));
+  assert.equal(r.say, 'Timer for 5 minutes', JSON.stringify(r));
 });
 
 test('silence and strings of numbers never become an alarm', async () => {
