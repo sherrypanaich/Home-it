@@ -10,6 +10,7 @@
 - **“Not a good night” is not Goodnight.**
 - **Assistants can’t file nonsense.** A title sent in the wrong shape was saved in the Inbox as “[object Object]”, and a word where minutes belong gave “off in NaN min”. Now the assistant is told what is wrong and nothing is saved.
 - **Linking the apps links Drive it to Budget it too.** `./apps link` gave Drive it the car’s odometer but never the bank, so pay and car costs did not come in until someone linked it by hand.
+- **Drive it is part of `./apps`.** When Drive it is on the same computer, `./apps status`, `start`, `stop` and `update` now include it. It used to be left out of all four.
 
 ### Security
 - `./apps link` sends Drive it its keys on standard input, like the other apps, instead of on the command line.

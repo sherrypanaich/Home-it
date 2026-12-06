@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# apps: start, stop, update and link Split it, Budget it and Home it together, on one computer.
+# apps: start, stop, update and link Split it, Budget it and Home it (and Drive it, when it is here) on one computer.
 #
 #   ./apps start              start all three (or name some: ./apps start split-it home-it)
 #   ./apps stop | restart     the same, the other way
@@ -56,6 +56,9 @@ where() {
   echo none
 }
 repo() { case "$1" in budget-it) echo Budget-it;; home-it) echo Home-it;; drive-it) echo Drive-it;; *) echo "$1";; esac; }
+# Drive it joins the others when it is on this computer too: status shows it, and start, stop and update include it.
+# (It used to be left out of all of them, so it had to be started and updated by hand.)
+[ "$(where drive-it)" != none ] && ALL="$ALL drive-it"
 # The folder a service or folder install runs from (for its commands and for updates)
 dir() {
   local w d; w="$(where "$1")"
