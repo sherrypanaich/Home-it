@@ -291,6 +291,9 @@ test('by voice: lock and turn off really reach the car, unlock and start never d
   assert.deepEqual(r.json.do, { car: 'confirm' }); assert.equal(hy.started, starts);
   r = await call('/api/voice', { text: 'dont start the car' });
   assert.ok(!r.json.do || !r.json.do.car, 'a "don’t" is never a start'); assert.equal(hy.started, starts);
+  assert.equal(r.json.say, 'Okay, I won’t');
+  r = await call('/api/voice', { text: 'no' });
+  assert.equal(r.json.say, 'Nothing to answer right now');
   // an assistant's home_command goes through the same words, and is told no
   const key = execFileSync('node', [SERVER, 'mcp-key', 'Sherry'], { env, encoding: 'utf8' }).match(/[A-Za-z0-9_-]{30,}/)[0];
   const tool = async command => (await (await fetch(BASE + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
