@@ -609,4 +609,4 @@ a.hi-btn { text-decoration: none; }
 html[data-mode="display"] .pg__pick .hi-pick { font-size: 16px; }
 
 /* v2.16.0: a day with nothing booked offers Add a shift right on the card */
-.door__add{margin-top:16px}
+.door__shift{margin-top:16px}

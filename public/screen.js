@@ -243,7 +243,7 @@
       var n = V.next;
       out += reading(n ? 'Next shift' : 'No shifts', n ? (n.date === H.addDays(V.date, 1) ? 'Tomorrow' : H.DAYS_LONG[H.dow(n.date)]) : 'Day off', n ? H.fmtTime(n.start) + ' to ' + H.fmtTime(H.hhmm(H.mins(n.start) + n.mins)) + (n.place && n.place !== 'Work' ? ' · ' + n.place : '') : 'Nothing booked yet');
       // nothing booked at all: the way to add a shift is right here, not three taps away on Week
-      if (!n && !company()) out += '<div class="' + cls + '__add">' + btn('secondary hi-btn--block', 'Add a shift', 'data-act="addshift" data-d="' + V.date + '"', 'plus') + '</div>';
+      if (!n && !company()) out += '<div class="' + cls + '__shift">' + btn('secondary hi-btn--block', 'Add a shift', 'data-act="addshift" data-d="' + V.date + '"', 'plus') + '</div>';
     }
     return out + carBlock(cls);
   }

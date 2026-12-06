@@ -1,5 +1,23 @@
 # What's new in Home it
 
+## v2.16.0 · December 6, 2026
+
+**Your shift at a glance, and the time on every page.** While you are at work the bedside screen shows how far through the shift you are, and you no longer go back to Today to see the clock.
+
+### New
+- **At work, at a glance.** During a shift the card on Today shows a bar of how far through it you are, with when you started, how long you have worked and when you will be home. It used to show one number and a lot of empty space.
+- **The time on every page.** Room, Money, Inbox, Week and the pages behind them carry the clock in the side rail.
+- **Add a shift from Today.** On a day with nothing booked, the Day off card has an Add a shift button, so a new shift is one tap away instead of three.
+
+### Improved
+- **Now, not Next.** A shift you are in the middle of is marked Now in the day's list.
+- **Pages start the same way.** Room and Money lead with their title in the same place as Inbox and Week. Money says how fresh its numbers are right under the title.
+- **Pop-ups end the same way.** The Timer has Close beside Start, the same as Sleep sound, and its minutes sit in two even rows. The White choices for a light sit in one even row.
+- **Settings names in full.** The list of settings on the bedside screen no longer cuts off "Alarms and reminders".
+
+### Fixed
+- **Sign-in links you can read.** On the join page the "sign in" link was the browser's blue, hard to read on the dark card. Links on the sign-in and join pages now use the app's own colours, the same as Split it, Budget it and Drive it.
+
 ## v2.15.0 · December 6, 2026
 
 **More at a glance on the bedside screen.** Money, Weather, the Inbox and the Car page each show a little more without a tap, and nothing new to learn.

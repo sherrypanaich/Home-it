@@ -1,0 +1,49 @@
+// v2.16.0 look pass: what the screen says while you are at work, the clock on every page, pop-ups that end the same way,
+// and sign-in links in the app's own colours. These read the page's source, so they run anywhere.
+// Run with: node --test test/look-pass-v2160.test.js
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+const JS = pub('screen.js'), CSS = pub('screen.css');
+
+test('a shift you are in the middle of says Now, not Next', () => {
+  assert.match(JS, /r\.now \? pill\('glow', '', 'Now'\)/);
+});
+
+test('the at-work card shows how far through the shift you are, with when it started and when you are home', () => {
+  assert.match(JS, /class="work__bar" role="img"/);
+  assert.match(JS, /<dt>Started<\/dt>/);
+  assert.match(JS, /<dt>Worked<\/dt>/);
+  assert.match(CSS, /\.work__bar \{/);
+});
+
+test('every page of the bedside screen but Today carries the time in the rail', () => {
+  assert.match(JS, /MODE === 'display' && \(ui\.page \|\| ui\.screen !== 'today'\)/);
+  assert.match(JS, /class="hi-nav__clock" role="img"/);
+  assert.match(CSS, /\.hi-nav__clock \{/);
+});
+
+test('Room and Money lead with their title, like Inbox and Week', () => {
+  assert.match(JS, /<h1 class="money__title">Money<\/h1><p class="money__sub">/);
+  assert.match(CSS, /\.room__title, \.money__title \{ margin: 0; \}/);
+});
+
+test('a row of choices is an even grid, so none is left alone on the last line', () => {
+  assert.match(JS, /\[45, '45 min'\]\], mins, 'Minutes', 'hi-chips--even'\)/);
+  assert.match(CSS, /\.hi-chips--even \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+});
+
+test('a day with nothing booked offers Add a shift on the card, but not while company is over', () => {
+  assert.match(JS, /if \(!n && !company\(\)\) out \+= '<div class="' \+ cls \+ '__shift">' \+ btn\('secondary hi-btn--block', 'Add a shift', 'data-act="addshift"/);
+});
+
+test('sign-in and join links use the app\'s own colours, never the browser\'s blue', () => {
+  for (const f of ['login.html', 'join.html']) {
+    const page = pub(f);
+    assert.match(page, /\.links a,a\.link\{color:var\(--glow-ink\)/, f);
+    assert.match(page, /\np a\{color:var\(--ink\)/, f);
+  }
+});
