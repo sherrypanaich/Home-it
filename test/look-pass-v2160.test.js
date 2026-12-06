@@ -87,3 +87,12 @@ test('a wake-up light row keeps its title to one line, and ten colours sit five 
 test('Add an event: the day choices sit in even rows', () => {
   assert.match(JS, /picked \? day : day, 'Day', 'hi-chips--even'\)/);
 });
+
+test('Hide amounts covers the lines of words too, and pay', () => {
+  assert.match(JS, /bu\.ok \? dots\(String\(bu\.sub \|\| ''\)/);
+  assert.match(JS, /moneyRow\('receipt', '', dots\(plainLine\(l\)\), '', ''\)/);
+  assert.match(JS, /x\.amt != null \? dots\(H\.cents\(x\.amt\)\) : ''/);
+  assert.match(JS, /hide = company\(\) \|\| ui\.priv, months = /);
+  assert.match(JS, /rate && !hide \? 'At ' \+ H\.cents\(rate\) \+ ' an hour, before tax' : 'Hours from your shifts'/);
+  assert.match(JS, /w\.pay != null && !company\(\) && !ui\.priv \? 'About '/);
+});

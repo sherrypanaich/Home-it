@@ -497,7 +497,7 @@
     var bu = MONEY.budget, sp = MONEY.split, bl = bills(), sr = splitRows(), br = budgetRows();
     return '<div class="money' + priv + '">' + nav(true)
       + '<section class="money__side"><h1 class="money__title">Money</h1><p class="money__sub">' + esc(updatedAgo()) + '</p>'
-      + (bu ? '<div class="money__safe' + (!bu.ok ? ' money__safe--quiet' : bu.owe ? ' money__safe--over' : '') + '">' + reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', bu.ok ? String(bu.sub || '').replace(/^safe to spend · /, '').replace(/^./, function(c){ return c.toUpperCase(); }) : 'Budget it isn’t answering') + (bu.ok ? safeTiles(bl) : '') + '</div>' : '')
+      + (bu ? '<div class="money__safe' + (!bu.ok ? ' money__safe--quiet' : bu.owe ? ' money__safe--over' : '') + '">' + reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', bu.ok ? dots(String(bu.sub || '').replace(/^safe to spend · /, '').replace(/^./, function(c){ return c.toUpperCase(); })) : 'Budget it isn’t answering') + (bu.ok ? safeTiles(bl) : '') + '</div>' : '')
       + (sp ? '<div class="money__owed">' + reading(sp.owe ? 'You owe' : 'Owed to you', bigOf(sp) ? '<span class="hi-amount hi-amount--left">' + esc(sp.big) + '</span>' : '–', sp.ok ? (sp.big === 'All square' ? 'Nobody owes anything' : 'In Split it') : 'Split it isn’t answering') + '</div>' : '')
       + '<div class="hi-setting money__hide"><span>Hide amounts<span class="hi-setting__note">Dots until you turn it off</span></span><button class="hi-switch" role="switch" aria-checked="' + ui.priv + '" aria-label="Hide amounts" data-private></button></div>'
       + '<div class="money__keys">' + btn('quiet', 'Details', 'data-page="money2"', 'chart-bar') + btn('quiet', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four') + '</div></section>'
@@ -712,7 +712,7 @@
     }).join('');
     var from = w.days[0].date, to = w.days[6].date, same = from.slice(5, 7) === to.slice(5, 7);
     var sub = H.MONTHS[+from.slice(5, 7) - 1] + ' ' + +from.slice(8) + ' – ' + (same ? '' : H.MONTHS[+to.slice(5, 7) - 1] + ' ') + +to.slice(8);
-    var hours = H.fmtHours(w.mins).replace(' h', ''), pay = w.pay != null && !company() ? 'About ' + H.money(w.pay) + ' before tax · ' : '';
+    var hours = H.fmtHours(w.mins).replace(' h', ''), pay = w.pay != null && !company() && !ui.priv ? 'About ' + H.money(w.pay) + ' before tax · ' : '';
     var keys = iconBtn('caret-left', 'Last week', 'data-act="wk" data-d="-1"') + (ui.week ? btn('quiet', 'This week', 'data-act="wk" data-d="0"') : '') + iconBtn('caret-right', 'Next week', 'data-act="wk" data-d="1"')
       + btn('secondary', 'Copy last week', 'data-act="copyweek"', 'copy') + btn('primary', 'Add shift', 'data-act="addshift" data-d="' + (from <= V.date && V.date <= to ? V.date : from) + '"', 'plus');
     var foot = notice('briefcase', '', (w.mins ? hours + ' hours ' : 'No shifts ') + (ui.week ? (ui.week < 0 ? 'that week' : 'that week') : 'this week'), w.mins ? pay + shifts + ' shift' + (shifts === 1 ? '' : 's') : 'Copy last week fills it in one tap', btn('secondary', 'Hours and pay', 'data-page="pay"', 'chart-bar') + btn('quiet', 'Add an event', 'data-page="event"', 'calendar-blank'));
@@ -721,7 +721,7 @@
 
   // Hours and pay: this year, this week, week by week, month by month
   function pPay(){
-    var rate = S.settings.rate, hide = company(), months = H.months(S, V.date, 12), year = V.date.slice(0, 4);
+    var rate = S.settings.rate, hide = company() || ui.priv, months = H.months(S, V.date, 12), year = V.date.slice(0, 4);
     var yr = months.filter(function(m){ return m.ym.slice(0, 4) === year; }).reduce(function(a, m){ return a + m.mins; }, 0);
     var tw = H.week(S, V.date), weeks = [];
     for (var i = 0; i < 6; i++){ var w = H.week(S, H.addDays(V.date, -7 * i)); weeks.push(w); }
@@ -729,7 +729,7 @@
     var left = '<section class="hi-card pg__stack">' + reading('This year', rate && !hide ? H.money(yr / 60 * rate) : H.fmtHours(yr), (rate && !hide ? H.fmtHours(yr) + ' since January' : 'Since January'), true)
       + reading('This week', rate && !hide ? H.money(tw.pay) : H.fmtHours(tw.mins), H.fmtHours(tw.mins) + ' · ' + tw.days.reduce(function(a, d){ return a + d.shifts.length; }, 0) + ' shifts')
       + (rate ? '' : '<p class="pg__quiet">Add your pay rate in Settings to see pay as well as hours.</p>' + btn('secondary', 'Pay rate', 'data-act="set" data-v="general"', 'sliders-horizontal'))
-      + (hide ? '<p class="pg__quiet">Pay is hidden while you have company.</p>' : '') + '</section>';
+      + (hide ? '<p class="pg__quiet">' + (company() ? 'Pay is hidden while you have company.' : 'Pay is hidden. Turn off Hide amounts under Money to see it.') + '</p>' : '') + '</section>';
     var wk = weeks.map(function(w, i){
       var f = w.days[0].date, t = w.days[6].date;
       return moneyRow('calendar-blank', i === 0 ? 'glow' : '', H.MONTHS[+f.slice(5, 7) - 1] + ' ' + +f.slice(8) + ' – ' + (f.slice(5, 7) === t.slice(5, 7) ? '' : H.MONTHS[+t.slice(5, 7) - 1] + ' ') + +t.slice(8), (i === 0 ? 'This week · ' : '') + (w.mins ? H.fmtHours(w.mins) : 'No shifts'), rate && !hide && w.mins ? H.money(w.pay) : '');   // a week off says so, without a row of zeros
@@ -739,7 +739,7 @@
       var name = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+m.ym.slice(5) - 1] + (i === 0 && m.ym === V.date.slice(0, 7) ? ' so far' : m.ym.slice(0, 4) !== year ? ' ' + m.ym.slice(0, 4) : '');
       return meter(name, H.fmtHours(m.mins) + (rate && !hide ? ' · ' + money(H.money(m.pay)) : ''), m.mins / top * 100, i === 0 ? 'glow' : '');
     }).join('') || '<p class="pg__quiet">No shifts in the last year.</p>';
-    return pageFrame('Hours and pay', rate ? 'At ' + H.cents(rate) + ' an hour, before tax' : 'Hours from your shifts', btn('secondary', 'Week', 'data-back', 'calendar-blank'),
+    return pageFrame('Hours and pay', rate && !hide ? 'At ' + H.cents(rate) + ' an hour, before tax' : 'Hours from your shifts', btn('secondary', 'Week', 'data-back', 'calendar-blank'),
       cols('300px 1fr 1fr', '<div class="hi-page__col">' + left + '</div>' + card('Week by week', '', wk, '', 'pw') + card('Month by month', cap('Hours'), '<div class="pg__meters">' + mo + '</div>', '', 'pm')));
   }
 
@@ -770,7 +770,7 @@
     var items = open.map(function(x){
       var due = x.due ? H.dueLabel(x.due, V.date) : '', late = due === 'late';
       // what it is about on its own line; under it the priority, when, how much and who sent it
-      var note = [due ? (late ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + (x.time ? ' at ' + H.fmtTime(x.time) : '') : '', x.amt != null ? H.cents(x.amt) : '', x.from ? 'From ' + x.from : ''].filter(Boolean).join(' · ');
+      var note = [due ? (late ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + (x.time ? ' at ' + H.fmtTime(x.time) : '') : '', x.amt != null ? dots(H.cents(x.amt)) : '', x.from ? 'From ' + x.from : ''].filter(Boolean).join(' · ');
       return '<div class="hi-notice"><span class="hi-disc' + (late || H.prio(x) === 'high' ? ' hi-disc--alert' : '') + '">' + ico({ bill: 'receipt', reply: 'arrow-clockwise', remind: 'bell-ringing', info: 'sparkle' }[x.kind] || 'check') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(x.t) + '</p>' + (x.note ? '<p class="hi-notice__note">' + esc(x.note) + '</p>' : '') + (note || prioTag(x) ? '<p class="hi-notice__note ib__meta' + (late ? ' is-late' : '') + '">' + prioTag(x) + esc(note) + '</p>' : '') + '</div>'
         + '<span class="pg__nkeys">' + (x.url ? '<a class="hi-btn hi-btn--quiet hi-btn--sm" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open</a>' : '') + iconBtn('pencil-simple', 'More for ' + x.t, 'data-act="sheet" data-v="ib" data-k="' + esc(x.id) + '"', true) + btn('quiet', 'Later', 'data-act="snooze" data-v="' + esc(x.id) + '"', '', true) + btn('secondary', x.kind === 'bill' ? 'Paid' : 'Done', 'data-inbox="' + esc(x.id) + '"', 'check', true) + '</span></div>';
     }).join('');
@@ -895,7 +895,7 @@
     var c2 = card('Who owes who', cap('From Split it'), (sr.length ? sr.map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Everyone is square.' : 'Split it isn’t linked yet.') + '</p>')
       + (sp ? '<div class="hi-card__foot">' + (sp.ok && sp.big ? '<p class="pg__quiet">' + esc(sp.big === 'All square' ? 'All square' : (sp.owe ? 'You owe ' : 'Owed to you ') + '') + (sp.big === 'All square' ? '' : money(sp.big)) + '</p>' : '') + btn('secondary hi-btn--block', 'Settle up in Split it', 'data-app="split"') + '</div>' : ''), '', 'mw');
     var lately = sp && sp.more && sp.more.lines || [];
-    var c3 = card('Recent in Split it', '', lately.length ? lately.map(function(l){ return moneyRow('receipt', '', plainLine(l), '', ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Nothing new lately.' : 'Split it isn’t linked yet.') + '</p>', '', 'ml');
+    var c3 = card('Recent in Split it', '', lately.length ? lately.map(function(l){ return moneyRow('receipt', '', dots(plainLine(l)), '', ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Nothing new lately.' : 'Split it isn’t linked yet.') + '</p>', '', 'ml');
     return pageFrame('Money details', esc(updatedAgo()), btn('quiet', ui.priv ? 'Show amounts' : 'Hide amounts', 'data-private', ui.priv ? 'eye' : 'eye-slash') + btn('secondary', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four'), '<div class="pg__wrap' + priv + '">' + cols('1fr 1fr 1fr', c1 + c2 + c3) + '</div>');
   }
 
