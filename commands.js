@@ -14,7 +14,7 @@
     oye: ['oye', 'oy', 'oi', 'oyeh', 'oyea', 'oh yay', 'oh ye', 'o yay', 'oh yeah', 'o yeah', 'hoy', 'hoye', 'hoya', 'oye home', 'boy ye'],   // offline speech may hear any of these
     'hey home': ['hey home', 'hi home', 'a home', 'hey homie'],
     computer: ['computer'],
-    jarvis: ['hey jarvis', 'hi jarvis', 'a jarvis', 'jarvis', 'jervis', 'jarvas', 'jarvi'],
+    jarvis: ['hey jarvis', 'hi jarvis', 'a jarvis', 'ok jarvis', 'okay jarvis', 'jarvis', 'jervis', 'jarvas', 'jarvi', 'javis', 'jarvus', 'jarves', 'hey jervis'],   // one word is enough: "Jarvis, lights off"
     jar: ['jar', 'jarr', 'jaar', 'hey jarvis', 'hi jarvis', 'jarvis', 'jervis', 'jarvas']   // short and quick; Jarvis still works too
   };
   const WAKE_NAMES = { jar: 'Jar', oye: 'Oye', jarvis: 'Jarvis', 'hey home': 'Hey home', computer: 'Computer' };
@@ -589,7 +589,7 @@
     for (const n of (ctx && ctx.music) || []) extra.push(...norm(n).split(' '));   // playlist and artist names from Spotify
     for (const sc of (ctx && ctx.saved) || []) extra.push(...norm(sc.name).split(' '));   // your own scenes
     for (const w of (ctx && ctx.mine) || []) extra.push(...norm(w.heard).split(' '), ...norm(w.means || '').split(' '));   // your own words
-    const NOT_IN_VOSK = new Set(['jaar', 'jarr', 'jarvas', 'oclock', 'oyea', 'oyeh']);   // the speech model doesn't know these, and says so every time
+    const NOT_IN_VOSK = new Set(['jaar', 'jarr', 'jarvas', 'oclock', 'oyea', 'oyeh', 'paycheque', 'javis', 'jarvus', 'jarves', 'jarvi', 'jervis']);   // the speech model doesn't know these, and says so every time
     return [...new Set(base.concat(extra).filter(w => w && !/^\d+$/.test(w) && !NOT_IN_VOSK.has(w)))];
   }
 

@@ -105,6 +105,7 @@ test.before(async () => {
   proc = spawn('node', [SERVER], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise(res => proc.stdout.on('data', d => String(d).includes('running at') && res()));
   const r = await call('/api/login', { name: 'Sherry', password: 'correct horse' }); cookie = (r.headers.get('set-cookie') || '').split(';')[0];
+  await call('/api/op', { op: 'settings.set', args: { key: 'wake', value: 'jar' } });   // these are the “Jar” tests; new homes start on “Jarvis” (jarvis.test.js)
 });
 test.after(async () => { proc.kill(); await new Promise(r => proc.exitCode != null ? r() : proc.on('exit', r)); fake.close(); fs.rmSync(DATA, { recursive: true, force: true }); });
 
@@ -151,11 +152,11 @@ test('voice training: twelve sentences, learns what was heard wrong, keeps no so
     r = await heard({ text: got, woke: true, via: 'vosk' });
     if (i < 11) { assert.equal(r.do.train.i, i + 1, 'moved on after: ' + want); assert.match(r.say, /Next one\./); }
   }
-  assert.match(r.say, /^All done\. I learned 2 ways you say things, like “jor” for Jar and “vether” for weather/);
+  assert.match(r.say, /^All done\. I learned 1 way you say things, like “vether” for weather/);
   assert.equal(r.do.train, null);
   const v = await voice();
-  assert.equal(v.words.find(x => x.heard === 'jor').role, 'call'); assert.equal(v.words.find(x => x.heard === 'vether').means, 'weather');
-  assert.equal(v.trained.said, 12); assert.equal(v.trained.learned, 2);
+  assert.equal(v.words.find(x => x.heard === 'jor'), undefined, 'training never saves another wake word'); assert.equal(v.words.find(x => x.heard === 'vether').means, 'weather');
+  assert.equal(v.trained.said, 12); assert.equal(v.trained.learned, 1);
   assert.ok(!fs.readdirSync(DATA).some(f => /\.(wav|raw|pcm)$/.test(f)), 'no recordings');
   r = await heard({ text: 'Jor, what is the vether?', woke: true, via: 'vosk' }); assert.match(r.say, /degrees|weather/);
   // started from the screen, then stopped

@@ -5,11 +5,13 @@ sentence to the Home it app on this computer. The app acts only on sentences tha
 
 Nothing you say leaves the laptop. Two ears, both offline and open source:
 
-  * Vosk, limited to the words Home it knows, for "Jar, lights off".
+  * Vosk, limited to the words Home it knows, catches the wake word ("Jarvis, lights off").
   * The parts Home Assistant's Assist uses, when voice-setup.sh could install them:
-    openWakeWord listens for "Hey Jarvis", then what you say next goes to faster-whisper
-    (the home-it-whisper service, over the Wyoming protocol at 127.0.0.1:10300), which hears whole
-    sentences much better, song names included. If whisper isn't running, Vosk carries on alone.
+    openWakeWord listens for "Hey Jarvis" in the sound itself, and what you say after the wake word goes to
+    faster-whisper (the home-it-whisper service, over the Wyoming protocol at 127.0.0.1:10300), which hears
+    whole sentences much better, song names included. If whisper isn't running, Vosk carries on alone.
+
+While Home it is talking the microphone's sound is thrown away, so it never answers its own voice.
 
 Sentences go to the app at 127.0.0.1 only. When no screen is open, the app answers out loud (with Piper).
 
@@ -120,9 +122,10 @@ def whisper_up(addr=WHISPER):
 
 
 class Gain:
-    """Laptop microphones are quiet: turn speech up to a steady level (up to 8 times) so it doesn't have to be loud.
-    Follows how loud speech has been lately, never boosts plain room noise much, and never clips."""
-    def __init__(self, target=4000, most=8.0):
+    """Laptop microphones are quiet: turn speech up to a steady level (up to 3 times) so it doesn't have to be loud.
+    Follows how loud speech has been lately, never boosts plain room noise much, and never clips.
+    (It was up to 8 times, on top of a microphone already set to 150%: words arrived distorted, and the TV with them.)"""
+    def __init__(self, target=4000, most=3.0):
         self.target, self.most, self.speech, self.noise = target, most, 1500.0, 150.0
 
     def __call__(self, chunk):
@@ -187,6 +190,22 @@ def hey_jarvis():
         return None
 
 
+def mic_level():
+    """Set the microphone to a plain 100% once. Above that the sound system amplifies in software, which distorts
+    speech before it gets here. VOICE_MIC_VOLUME=keep leaves it alone; a number picks another level."""
+    want = (os.environ.get('VOICE_MIC_VOLUME') or '100').strip().rstrip('%')
+    if want == 'keep' or not want.isdigit() or not shutil.which('pactl'):
+        return
+    try:
+        now = subprocess.run(['pactl', 'get-source-volume', '@DEFAULT_SOURCE@'], capture_output=True, text=True, timeout=5).stdout
+        seen = [int(x) for x in re.findall(r'(\d+)%', now)]
+        if seen and max(seen) != int(want):
+            subprocess.run(['pactl', 'set-source-volume', '@DEFAULT_SOURCE@', want + '%'], timeout=5, check=False)
+            log('Microphone level set to %s%% (it was %d%%).' % (want, max(seen)))
+    except Exception as e:
+        log('Left the microphone level alone:', e)
+
+
 def chime():
     if shutil.which('paplay') and os.path.exists('/usr/share/sounds/freedesktop/stereo/message.oga'):
         subprocess.Popen(['paplay', '/usr/share/sounds/freedesktop/stereo/message.oga'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -198,6 +217,9 @@ def main():
     model = Model(model_dir())
     log('Speech model loaded.')
     oww = hey_jarvis()
+    mic_level()
+    wake_level = float(os.environ.get('VOICE_WAKE_LEVEL') or 0.5)   # how sure the "Hey Jarvis" listener must be, 0 to 1
+    gain_most = float(os.environ.get('VOICE_GAIN_MOST') or 3)
     while True:
         try:
             info = call('/api/local/voice/words')
@@ -219,10 +241,10 @@ def main():
         use_oww = bool(use_whisper and oww is not None and info.get('heyJarvis'))
         wakes = sorted(info.get('wakeWords') or ['jar'], key=len, reverse=True)
         mic = subprocess.Popen(['arecord', '-q', '-t', 'raw', '-f', 'S16_LE', '-r', str(RATE), '-c', '1'], stdout=subprocess.PIPE)
-        log('Listening for “%s”%s (%d words).' % (info.get('wake', 'jar'), ' (whisper hears the rest)' if use_whisper else '', len(words)))
+        log('Listening for “%s”%s%s (%d words).' % (info.get('name') or info.get('wake', 'jarvis'), ' and “Hey Jarvis”' if use_oww else '', ' (whisper hears the rest)' if use_whisper else '', len(words)))
         refresh = time.time() + 300   # new lights, rooms or lists: pick up their names every 5 minutes
         via = ''
-        floor, sentence, recent, gain = 200.0, None, [], Gain(float(os.environ.get('VOICE_LEVEL') or 4000))
+        floor, sentence, recent, gain = 200.0, None, [], Gain(float(os.environ.get('VOICE_LEVEL') or 4000), gain_most)
         try:
             while time.time() < refresh or sentence:
                 chunk = mic.stdout.read(CHUNK)
@@ -232,23 +254,32 @@ def main():
                 if sentence:   # after the wake word: keep the audio for whisper, and let Vosk hear it with Home it's words too
                     said.AcceptWaveform(chunk)
                     if sentence.add(chunk):
-                        pcm, sentence = bytes(sentence.buf), None
+                        pcm, talked, sentence = bytes(sentence.buf), sentence.talked, None
                         gtext = said.text()
                         if oww:
                             oww[1].reset()
                         rec, free = KaldiRecognizer(model, RATE, grammar), KaldiRecognizer(model, RATE)
+                        if not talked:
+                            # Nobody said anything. Whisper makes words up out of silence ("5.48.8.5.45.N" once
+                            # became a 5:48 alarm), so quiet never reaches it.
+                            send('', '', woke=True, via='quiet')
+                            continue
                         try:
                             text = transcribe(pcm)
                         except Exception as e:
                             log('Whisper didn’t answer:', e)
                             continue
                         if re.sub(r'[^a-z ]', '', text.lower()).strip() in wakes:
-                            hearing()   # just "Jar", then a pause: listen a few seconds more for what comes next
-                            sentence, via = Sentence(floor), 'after-wake'
-                            said = Ear(KaldiRecognizer(model, RATE, grammar))
+                            if hearing():   # just the wake word, then a pause: listen a few seconds more for what comes next
+                                sentence, via = Sentence(floor), 'after-wake'
+                                said = Ear(KaldiRecognizer(model, RATE, grammar))
                         elif text:
+                            # The app answers only when it has finished speaking, so everything the microphone
+                            # caught meanwhile (its own voice) is thrown away here before listening again.
                             r = send(text, text, woke=True, grammar=gtext, via=via, vp=voice_print(pcm))
                             drain(mic)
+                            if oww:
+                                oww[1].reset()
                             if r.get('listen') and use_whisper:   # it asked a question ("What time?"): hear the answer, no wake word
                                 sentence, said, via = Sentence(floor, wait=6000), Ear(KaldiRecognizer(model, RATE, grammar)), 'answer'
                     continue
@@ -256,10 +287,17 @@ def main():
                 recent = (recent + [chunk])[-15:]                # the last 1.2 seconds, so whisper gets the words said with "Jar"
                 if use_oww:
                     np, wake = oww
-                    if max(wake.predict(np.frombuffer(chunk, dtype=np.int16)).values()) > 0.5:
-                        hearing()
-                        sentence, via = Sentence(floor), 'oww'
-                        said = Ear(KaldiRecognizer(model, RATE, grammar))
+                    if max(wake.predict(np.frombuffer(chunk, dtype=np.int16)).values()) > wake_level:
+                        wake.reset()
+                        if hearing():
+                            # It answers a moment after "Jarvis" ends, so the last 0.16 s goes along: the start of
+                            # a command said without a pause. The app trusts this wake word without whisper's say-so.
+                            sentence, via = Sentence(floor, b''.join(recent[-2:])), 'oww'
+                            sentence.talked = False
+                            said = Ear(KaldiRecognizer(model, RATE, grammar))
+                        else:
+                            drain(mic)
+                        rec, free, recent = KaldiRecognizer(model, RATE, grammar), KaldiRecognizer(model, RATE), []
                         continue
                 free.AcceptWaveform(chunk)
                 final = rec.AcceptWaveform(chunk)
@@ -267,10 +305,12 @@ def main():
                     # Vosk shows what it's hearing as it goes: the moment it starts with "Jar", whisper takes over.
                     heard = (json.loads(rec.Result() if final else rec.PartialResult()).get('text' if final else 'partial') or '').replace('[unk]', '').strip()
                     if starts_with_wake(heard, wakes):
-                        sentence, via = Sentence(floor, b''.join(recent)), 'vosk'
-                        said = Ear(KaldiRecognizer(model, RATE, grammar))
-                        said.AcceptWaveform(b''.join(recent))
-                        hearing()
+                        if hearing():
+                            sentence, via = Sentence(floor, b''.join(recent)), 'vosk'
+                            said = Ear(KaldiRecognizer(model, RATE, grammar))
+                            said.AcceptWaveform(b''.join(recent))
+                        else:
+                            drain(mic)
                         rec, free, recent = KaldiRecognizer(model, RATE, grammar), KaldiRecognizer(model, RATE), []
                         continue
                     if final and heard:
@@ -330,12 +370,18 @@ def drain(mic):
 
 
 def hearing():
-    """Tell the screens it's taking in a sentence (they glow and chime); with none open, chime here."""
+    """Tell the app it's taking in a sentence: the screens glow and chime (with none open, chime here) and the TV
+    is muted. False when Home it is talking right now: what woke the listener was its own voice, so don't listen."""
     try:
-        if not call('/api/local/voice', {'hearing': True}).get('screens'):
+        r = call('/api/local/voice', {'hearing': True})
+        if r.get('speaking'):
+            log('Not listening: Home it is talking.')
+            return False
+        if not r.get('screens'):
             chime()
     except Exception:
         chime()
+    return True
 
 
 def starts_with_wake(heard, wakes):

@@ -36,7 +36,7 @@
     rules: [],      // weekly: { id, dow, start, end, place, from, until?, skip: [dates] }
     events: [],     // { id, date, time?, t, d?, rep?: 'weekly'|'monthly'|'yearly', done?: the day a repeating one was last ticked }
     settings: { travel: 25, rate: 0, nightFrom: '23:30', nightTo: '07:00', idle: 10, look: 'auto',
-      city: 'Belleville, Ontario', lat: 44.1628, lon: -77.3832, splitUrl: '', budgetUrl: '', calUrl: '', company: '', hide: [], voice: 'on', wake: 'jar', talk: 'on', tvDuck: 'on', onlyMe: 'off', dimScreen: 'on',
+      city: 'Belleville, Ontario', lat: 44.1628, lon: -77.3832, splitUrl: '', budgetUrl: '', calUrl: '', company: '', hide: [], voice: 'on', wake: 'jarvis', talk: 'on', tvDuck: 'on', onlyMe: 'off', dimScreen: 'on',
       // v2.8: wake for work (off until you turn it on), the minutes you need to get ready, a wake-up light with it, extra travel
       // minutes on snowy or icy mornings, the two spoken heads-ups, weather warnings and Ontario's public holidays
       wakeWork: 'off', ready: 45, wakeLight: 'on', snowExtra: 10, sayLeave: 'off', sayMorning: 'off', alerts: 'on', holidays: 'on' },
@@ -473,10 +473,10 @@
     calUrl: v => { v = text(v, 400).replace(/^webcal:\/\//i, 'https://'); return !v || /^https?:\/\/[^\s]+$/.test(v) ? v : bad('That should be a calendar link starting with webcal:// or https://'); },
     voice: v => ['on', 'off'].includes(v) ? v : bad('Voice is on or off.'),
     talk: v => ['on', 'off'].includes(v) ? v : bad('Spoken answers are on or off.'),
-    tvDuck: v => ['on', 'off'].includes(v) ? v : bad('Turning the TV down is on or off.'),
+    tvDuck: v => ['on', 'off'].includes(v) ? v : bad('Muting the TV is on or off.'),
     onlyMe: v => ['on', 'off'].includes(v) ? v : bad('Only my voice is on or off.'),
     dimScreen: v => ['on', 'off'].includes(v) ? v : bad('Dimming the screen is on or off.'),
-    wake: v => ['jar', 'oye', 'hey home', 'computer', 'jarvis'].includes(v) ? v : bad('Pick Jar, Oye, Jarvis, Hey home or Computer.'),
+    wake: v => ['jar', 'oye', 'hey home', 'computer', 'jarvis'].includes(v) ? v : bad('Pick Jarvis, Jar, Oye, Hey home or Computer.'),
     wakeWork: v => ['on', 'off'].includes(v) ? v : bad('Wake me for work is on or off.'),
     wakeLight: v => ['on', 'off'].includes(v) ? v : bad('The wake-up light is on or off.'),
     sayLeave: v => ['on', 'off'].includes(v) ? v : bad('That is on or off.'),

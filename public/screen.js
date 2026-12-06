@@ -147,7 +147,7 @@
   function reading(caption, value, note, glow){
     return '<div class="hi-reading' + (glow ? ' hi-reading--glow' : '') + '"><p class="hi-caption">' + esc(caption) + '</p><p class="hi-reading__value">' + value + '</p>' + (note ? '<p class="hi-reading__note">' + esc(note) + '</p>' : '') + '</div>';
   }
-  function wakeWord(){ var w = S.settings.wake || 'jar'; return w.charAt(0).toUpperCase() + w.slice(1); }
+  function wakeWord(){ var w = S.settings.wake || 'jarvis'; return w.charAt(0).toUpperCase() + w.slice(1); }
   function voiceHint(phrase){
     if (S.settings.voice === 'off' || !(DEMO || ME.laptop)) return '';   // voice is on the Home it laptop only
     return '<button class="hi-voice" data-mic type="button"><span class="hi-voice__mic">' + ico('microphone') + '</span><span class="hi-voice__lines"><span class="hi-voice__say">Say “' + esc(wakeWord()) + ', ' + esc(phrase) + '”</span><span class="hi-voice__state" data-voicestate>Checking the mic…</span></span></button>';
@@ -891,12 +891,12 @@
     return cols('1fr 1fr', c1 + '<div class="set__col">' + c3 + c2 + '</div>');
   }
   function setVoice(){
-    var look = S.settings.look, wake = S.settings.wake || 'jar';
+    var look = S.settings.look, wake = S.settings.wake || 'jarvis';
     var c1 = card('Voice', '', (DEMO || ME.laptop ? '' : '<p class="pg__quiet">Voice works only on the Home it laptop. These settings are for it.</p>') + setting('Voice commands', 'Listens for the wake word, then does what you say', swHtml(S.settings.voice !== 'off', 'Voice commands', 'data-act="voice"'))
-      + '<div class="hi-field"><span class="hi-field__label">Wake word</span>' + segHtml('wake', [['jar', 'Jar'], ['jarvis', 'Jarvis'], ['oye', 'Oye'], ['computer', 'Computer']], wake, 'Wake word') + '</div>'
+      + '<div class="hi-field"><span class="hi-field__label">Wake word</span>' + segHtml('wake', [['jarvis', 'Jarvis'], ['jar', 'Jar'], ['oye', 'Oye'], ['computer', 'Computer']], wake, 'Wake word') + '</div>'
       + setting('Speak replies', 'Answers out loud after a command', swHtml(S.settings.talk !== 'off', 'Speak replies', 'data-talk'))
-      + setting('Turn the TV down', 'While you talk to Jar, then back up', swHtml(S.settings.tvDuck !== 'off', 'Turn the TV down', 'data-tvduck'))
-      + setting('Only my voice', S.settings.onlyMe === 'on' ? 'Jar answers only the voice it learned. Say “Jar, listen to everyone” to undo' : 'Say “Jar, only listen to me” to set it up', swHtml(S.settings.onlyMe === 'on', 'Only my voice', 'data-onlyme')));
+      + setting('Mute the TV', 'The moment it hears the wake word, then the sound comes back', swHtml(S.settings.tvDuck !== 'off', 'Mute the TV', 'data-tvduck'))
+      + setting('Only my voice', S.settings.onlyMe === 'on' ? '' + wakeWord() + ' answers only the voice it learned. Say “' + wakeWord() + ', listen to everyone” to undo' : 'Say “' + wakeWord() + ', only listen to me” to set it up', swHtml(S.settings.onlyMe === 'on', 'Only my voice', 'data-onlyme')));
     var c2 = card('Look', '', '<div class="hi-field"><span class="hi-field__label">Colours</span><div class="hi-seg hi-seg--block" role="group" aria-label="Colours">' + [['auto', 'Auto'], ['dark', 'Night'], ['light', 'Day']].map(function(o){ return '<button class="hi-seg__item" type="button" data-look="' + o[0] + '" aria-pressed="' + (look === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div><span class="hi-field__hint">Auto is Day from sunrise and Night from sunset</span></div>'
       + setting('Hide amounts', 'Money shows as dots until you turn it off', swHtml(ui.priv, 'Hide amounts', 'data-private'))
       + setting('Company', 'Hides money and pay until tomorrow', swHtml(company(), 'Company', 'data-company')));
@@ -906,7 +906,7 @@
   function trainCard(){
     var t = (S.voice || {}).trained, wk = wakeWord();
     var last = t ? 'Last time: ' + t.right + ' of ' + t.said + ' heard just right, ' + t.learned + ' new word' + (t.learned === 1 ? '' : 's') + ' learned, ' + whenText(t.at).toLowerCase() : '';
-    return card('Learn my voice', '', '<p class="pg__quiet">Read twelve short sentences out loud, the way you normally talk. Jar compares what it heard with what each sentence says and learns the words it gets wrong, so your accent stops tripping it up. Nothing is recorded; it keeps only the words. You can also say “' + esc(wk) + ', learn my voice”.</p>'
+    return card('Learn my voice', '', '<p class="pg__quiet">Read twelve short sentences out loud, the way you normally talk. ' + wakeWord() + ' compares what it heard with what each sentence says and learns the words it gets wrong, so your accent stops tripping it up. Nothing is recorded; it keeps only the words. You can also say “' + esc(wk) + ', learn my voice”.</p>'
       + (last ? '<p class="pg__quiet">' + esc(last) + '</p>' : '')
       + '<div class="hi-card__foot">' + btn('primary hi-btn--block', t ? 'Train again' : 'Start voice training', 'data-act="vtrain"', 'microphone') + '</div>');
   }
@@ -920,17 +920,17 @@
         + '<span class="pg__headr">' + (g ? btn('secondary', '“' + g + '”', 'data-act="wyes" data-v="' + esc(u.w) + '" data-g="' + esc(g) + '" aria-label="It means ' + esc(g) + '"', 'check', true) : '') + btn('quiet', 'Ignore', 'data-act="wskip" data-v="' + esc(u.w) + '"', '', true) + '</span></div>'
         + '<form class="pg__inline" data-act-form="wteach" data-w="' + esc(u.w) + '">' + input(k, g ? 'Or it means' : 'It means', fv(k, ''), 'maxlength="40" placeholder="lights, off, bedroom…"') + '<button class="hi-btn hi-btn--secondary">Teach</button></form>';
     });
-    var unk = rows ? '<p class="hi-caption">Words Jar didn’t know</p>' + rows : '';
+    var unk = rows ? '<p class="hi-caption">Words ' + wakeWord() + ' didn’t know</p>' + rows : '';
     var known = ['call', 'where', 'action', 'other'].map(function(r){
       var l = (v.words || []).filter(function(x){ return x.role === r; });
       if (!l.length) return '';
       return '<p class="hi-caption">' + ROLE_LABEL[r] + '</p>' + l.map(function(x){
-        return '<div class="hi-setting"><span>“' + esc(x.heard) + '”<span class="hi-setting__note">' + esc(r === 'call' ? 'wakes ' + wk : 'means ' + x.means) + (x.from === 'training' ? ' · from training' : x.from === 'jar' ? ' · you told Jar' : '') + '</span></span>'
+        return '<div class="hi-setting"><span>“' + esc(x.heard) + '”<span class="hi-setting__note">' + esc(r === 'call' ? 'wakes ' + wk : 'means ' + x.means) + (x.from === 'training' ? ' · from training' : x.from === 'jar' ? ' · you told ' + wakeWord() + '' : '') + '</span></span>'
           + iconBtn('trash', 'Forget ' + x.heard, 'data-act="wforget" data-v="' + esc(x.id) + '"', true) + '</div>';
       }).join('');
     }).join('');
     var role = fv('wrole', 'auto');
-    var add = '<form class="set__form" data-act-form="wadd"><p class="hi-caption">Teach a word</p>' + input('wheard', 'When Jar hears', fv('wheard', ''), 'maxlength="30" placeholder="lite"')
+    var add = '<form class="set__form" data-act-form="wadd"><p class="hi-caption">Teach a word</p>' + input('wheard', 'When ' + wakeWord() + ' hears', fv('wheard', ''), 'maxlength="30" placeholder="lite"')
       + (role === 'call' ? '' : input('wmeans', 'It means', fv('wmeans', ''), 'maxlength="40" placeholder="lights"'))
       + '<div class="hi-field"><span class="hi-field__label">Kind of word</span>' + segHtml('wrole', [['auto', 'Guess'], ['call', 'Call'], ['where', 'Where'], ['action', 'Action'], ['other', 'Other']], role, 'Kind of word') + '<span class="hi-field__hint">Call wakes ' + esc(wk) + '. Where is a light, room or device. Action is on, off, dim and the like.</span></div>'
       + '<button class="hi-btn hi-btn--secondary">Teach</button></form>';
@@ -938,7 +938,7 @@
   }
   function teachWord(heard, means, role){
     heard = String(heard || '').trim(); means = String(means || '').trim();
-    if (!heard){ toast('Type the word Jar hears.'); return Promise.resolve(); }
+    if (!heard){ toast('Type the word ' + wakeWord() + ' hears.'); return Promise.resolve(); }
     if (role === 'auto' || !role) role = window.MYWORDS ? MYWORDS.roleOf(means, { rooms: (LIGHTS && LIGHTS.rooms) || [], lights: [] }) : 'other';
     return op('words.teach', { heard: heard, means: means, role: role, from: 'you' });
   }

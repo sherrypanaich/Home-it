@@ -1,5 +1,23 @@
 # What's new in Home it
 
+## v2.13.0 · December 6, 2026
+
+**Voice that hears you.** The laptop's own log showed why voice kept getting it wrong: “Jar” was written down as Jeff, John or Jenna and the command was thrown away, Home it answered its own voice, the microphone was turned up so far that words arrived distorted, and the TV kept talking over you. All four are fixed.
+
+### New
+- **The wake word is “Jarvis”.** One word, said in one breath: “Jarvis, lights off”. “Hey Jarvis” works too and has its own listener, but you never need the “Hey”. A one-syllable word like Jar can't be told from Jeff or John by the speech engine; Jarvis is a word it knows well, and near misses (Jervis, Javis, Travis) still count. Your home moves to Jarvis once, by itself. Jar is still in Settings, Voice if you want it back.
+- **The TV is muted the moment it hears the wake word,** and the sound comes back when Home it has its answer (or after 20 seconds, whatever happens). It used to go down six steps, one press at a time, and only if Home it already knew the TV was on. Say “Jarvis” with nothing after it and the TV still comes back. Settings, Voice, Mute the TV turns it off.
+
+### Fixed
+- **Home it no longer answers itself.** After anything but a question, the microphone was open again a third of a second later, while Home it was still talking. Its own “Sorry, I didn't catch that” came back in as a new command, more than ten times in a row once, and turned the lights on. The microphone's sound is now thrown away until it has finished speaking, and a wake word heard while it talks (answers, alarms, reminders) is ignored.
+- **“Hey Jarvis” commands were all thrown away.** Its listener heard the wake word, but the app then looked for the wake word again in what came after it, never found it, and ignored the command.
+- **The microphone is at a normal level.** It was at 150% with up to 8 times more added on top, which distorted speech (“turn off the TV” was heard as “louder”). Voice now sets it to 100% when it starts and turns quiet speech up 3 times at most.
+- **Silence never becomes a command.** When nobody spoke after the wake word, the speech engine made words up out of the quiet; “5.48.8.5.45.N” once became a 5:48 AM alarm. Quiet no longer reaches it, and a string of numbers is not a time.
+- **Voice training no longer saves new wake words.** It had saved “jum”, “jarl”, “jarp” and “jav” as ways to say Jar, some of them from Home it's own voice. Those are removed (your other words stay), and training now only learns words for things and actions.
+- **A quieter log.** The speech model no longer complains every five minutes about spellings it doesn't know.
+
+For anyone running their own: `VOICE_MIC_VOLUME`, `VOICE_GAIN_MOST` and `VOICE_WAKE_LEVEL` in home-it.env change the microphone level, the most speech is turned up, and how sure the “Hey Jarvis” listener must be.
+
 ## v2.12.0 · December 5, 2026
 
 **A new look, and your other apps by voice.** Home it now matches Budget it, Split it and Drive it: one glowing card for the number you open a page for, a light or dark phone screen your choice, and Today always fits the screen. Tell Jar what you spent or which chore you did, ask when you get paid, and hear about it when Split it or Budget it stops working.

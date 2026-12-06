@@ -208,7 +208,7 @@ test('sign-out ends that sign-in’s live updates and clears the phone’s copy;
   assert.match(fs.readFileSync(path.join(ROOT, 'public', 'login.html'), 'utf8'), /postMessage\('clear-data'\)/);
   // what the microphone heard isn't written to the log
   const { token } = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
-  for (const text of ['my secret banana sentence', 'jar banana lights on']) {
+  for (const text of ['my secret banana sentence', 'jarvis banana lights on']) {
     const v = await fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Local-Token': token }, body: JSON.stringify({ text }) });
     assert.equal(v.status, 200);
   }
