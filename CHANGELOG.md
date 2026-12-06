@@ -1,5 +1,23 @@
 # What's new in Home it
 
+## v2.15.0 · December 6, 2026
+
+**More at a glance on the bedside screen.** Money, Weather, the Inbox and the Car page each show a little more without a tap, and nothing new to learn.
+
+### Improved
+- **Money: what the next week takes.** The Safe to spend card now carries two small tiles: what is due in the next 7 days and how many bills that is, and the very next bill with its day. Coming up ends with a total line (how many bills, and what they add up to), and each bill's day is short ("Wed, Dec 9") so a row stays on two lines. When the card is full it says how many more are in Budget it instead of cutting a row in half.
+- **Weather: the whole week without scrolling.** The next six days sit side by side with the sky, the high and low and the chance of rain or snow. High, low, sunrise and sunset are four even readings under the temperature.
+- **Inbox: one line for the details.** Each item shows what it is about, then one line with its priority, day, amount and who sent it. A late one turns red.
+- **Week: the weather, the hours, the days off.** From today on, each day shows its forecast beside the date. Each shift says how long it is, a day with nothing in it says Day off, and events from your calendar read the same as your own.
+- **Car: what the next start will do.** Above Start car is one line: how long it warms up, to what temperature, and whether the defrost, wheel and seat come on.
+- **Pop-ups end the same way.** A pop-up with one button (Done on the TV, Start on the kitchen timer) gives it the whole width, like the others. The small links at the top of a Today card ("4 things", "2 of 10") and the weather warning are easier to hit with a finger.
+- **On the phone: Lock has room.** The Lock button beside Start car ran into its own edge. It now takes the room its word needs and Start car takes the rest. On the phone's settings page, the PIN box and its switch each have their own line and some air, and Sign out is no longer underlined.
+
+### Fixed
+- Sunrise and sunset on the Weather page no longer wrap in the wrong order.
+- Screen readers now read the name of a Split it or Budget it item under Needs you.
+- The glow around Safe to spend and around a light that is on was cut off at the sides, so it only showed underneath. It now shows on every side.
+
 ## v2.14.1 · December 6, 2026
 
 **“Don’t” means don’t.** A pass over what Jarvis does with a sentence, what assistants can send, and how the apps are linked.
