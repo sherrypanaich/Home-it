@@ -13,6 +13,7 @@
 ### Fixed
 - Sunrise and sunset on the Weather page no longer wrap in the wrong order.
 - Screen readers now read the name of a Split it or Budget it item under Needs you.
+- The glow around Safe to spend and around a light that is on was cut off at the sides, so it only showed underneath. It now shows on every side.
 
 ## v2.14.0 · December 6, 2026
 

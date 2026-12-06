@@ -142,7 +142,7 @@ html[data-mode="display"] #stage { position: absolute; top: 0; left: 0; width: 1
 .p .hi-nav { position: fixed; z-index: 30; left: 50%; bottom: max(var(--space-3), env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(408px, calc(100vw - 32px)); box-sizing: border-box; box-shadow: var(--shadow-lift); }
 @media (max-width: 520px) { .hi-sheet { top: auto; bottom: 0; transform: translateX(-50%); width: 100vw; border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding-bottom: max(var(--space-5), env(safe-area-inset-bottom)); } }
 .door, .room, .money { grid-template-rows: minmax(0, 1fr); }
-.door > *, .room > *, .money > * { min-height: 0; overflow: hidden; }
+.door > *, .room > *, .money > * { min-height: 0; overflow: hidden; overflow: clip; overflow-clip-margin: 24px; }   /* v2.15.0: columns still cut what runs past them, but leave room for a glow, so it shows on every side */
 .door__day .hi-check__text, .door__day .hi-agenda__title, .door__day .hi-agenda__where, .door__coming .hi-agenda__title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .door__day .hi-check__text, .door__day .hi-agenda > div, .door__coming .hi-agenda > div { min-width: 0; flex: 1; }
 .door__list { margin-bottom: var(--space-4); }
