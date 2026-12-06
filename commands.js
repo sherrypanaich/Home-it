@@ -311,9 +311,14 @@
   // off": a sentence that starts by saying no is never the thing itself. (It used to switch the lights off, set the
   // alarm, and so on.) "Don't forget to …" means do it, and words inside a to-do or a reminder are left alone.
   const SAYS_NO = /^(?:(?:please|ok|okay|hey|no|and|so|actually|jarvis) )*(?:dont|do not|never|i dont want|i do not want|we dont want|you dont need to|no need to)\b(?! forget\b)/;
+  // The same in the middle of a sentence, when the "not" sits right before the doing word: "can you not turn off the
+  // lights", "you don't have to turn off the lights", "let's not turn on the TV", "I said don't turn off the TV",
+  // "it's not time to turn off the lights", "I'm not going to bed". "Lights not too bright" and "wake me at 7, not 8"
+  // have no doing word after the "not" and are left alone.
+  const NOT_DO = /(?<!\bwhy )\b(?:dont|do not|never|not|shouldnt|no need to)(?: (?:have to|need to|want to|want you to|ever|even|you|please|time to))* (?:turn|switch|shut|set|start|stop|lock|unlock|wake|open|close|play|pause|dim|put|kill|cut|arm|go|going)\b/;
   const NOT_ACTS = ['todo', 'remind', 'unknown', 'vague', 'ask', 'page', 'teach', 'train', 'yes', 'no', 'cancel', 'help'];
   function nowOnly(c) {
-    if (c.kind && !NOT_ACTS.includes(c.kind) && SAYS_NO.test(c.heard || '')) return { kind: 'no', heard: c.heard };
+    if (c.kind && !NOT_ACTS.includes(c.kind) && (SAYS_NO.test(c.heard || '') || NOT_DO.test(c.heard || ''))) return { kind: 'no', heard: c.heard };
     const off = ((c.kind === 'tv' || c.kind === 'ps5') && c.act === 'off') || c.kind === 'alloff' || (c.kind === 'lights' && c.want && c.want.on === false);
     return off && (LATER.test(c.heard) || AT_TIME.test(c.heard)) ? { kind: 'unknown', heard: c.heard } : c;
   }

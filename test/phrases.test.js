@@ -55,6 +55,14 @@ test('"don’t" never does the thing, and "later" is never done right now', () =
   // the same for the lights, the TV, an alarm, a timer and "everything off": a sentence that starts by saying no is a no
   for (const t of ['don’t turn off the lights', 'do not turn on the lights', 'don’t turn on the tv', 'don’t turn off the tv', 'don’t wake me up at 7', 'never mind the lights', 'I don’t want the lights on', 'please don’t turn everything off', 'don’t start a timer'])
     assert.equal(P(t).kind, 'no', t + ' -> ' + JSON.stringify(P(t)));
+  // and in the middle of a sentence, when the "not" sits right before the doing word
+  for (const t of ['can you not turn off the lights', 'you don’t have to turn off the lights', 'let’s not turn on the tv', 'I said don’t turn off the tv', 'it’s not time to turn off the lights',
+    'stop, don’t turn off the lights', 'turn on the lights and don’t turn off the tv'])
+    assert.equal(P(t).kind, 'no', t + ' -> ' + JSON.stringify(P(t)));
+  assert.ok(['no', 'unknown'].includes(P('I am not going to bed').kind), 'not Goodnight, and not a bedroom lamp either');
+  // a "not" with no doing word after it is not a no
+  assert.deepEqual(P('lights not too bright').want, { step: -25 }); assert.equal(P('wake me at 7 not 8').kind, 'alarm'); assert.equal(P('tv off not the lights').act, 'off');
+  assert.equal(P('remind me to not turn off the stove at 5').kind, 'remind'); assert.equal(P('add do not turn off the heater to my list').kind, 'todo');
   // "don't forget to" means do it, and the words of a to-do or a reminder are left alone
   assert.deepEqual(P('don’t forget to turn off the lights').want, { on: false });
   assert.equal(P('add don’t forget passport to my list').kind, 'todo');
