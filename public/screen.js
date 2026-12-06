@@ -31,6 +31,7 @@
     return long + ' · ' + ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()] + ' ' + d.getDate();
   }
   function hello(){ var h = now().getHours(), n = ME.name ? ', ' + ME.name : ''; return (h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + n; }
+  function minsShort(m){ m = Math.max(0, Math.round(m)); var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + (r < 10 ? '0' : '') + r : '') : r + ' min'; }
   function minsWords(m){ m = Math.max(0, Math.round(m)); var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; }
   function deg(n){ return n == null ? '–' : (n < 0 ? '−' + Math.abs(Math.round(n)) : Math.round(n)) + '°'; }
   function money(s){ return '<span class="hi-amount">' + esc(s) + '</span>'; }
@@ -140,7 +141,9 @@
       var cur = x[0] === curTab();
       return '<a class="hi-nav__item' + (cur ? ' is-current' : '') + '" href="#' + x[0] + '" data-go="' + x[0] + '"' + (cur ? ' aria-current="page"' : '') + '>' + ico(x[1], cur ? 'fill' : '') + x[2] + tabBadge(x[0]) + '</a>';
     }).join('');
-    if (rail) a += '<span class="hi-nav__spacer"></span>' + (S && S.settings.voice !== 'off' && (DEMO || (ME && ME.laptop)) ? '<button class="hi-nav__ear" data-mic type="button">' + ico('microphone') + '<span data-voicestate-short>Voice</span></button>' : '') + '<a class="hi-nav__item" href="#more" data-sheet="more">' + ico('sliders-horizontal') + 'More</a>';
+    // the time stays in sight on every page but Today, which has the big clock
+    var clk = rail && MODE === 'display' && (ui.page || ui.screen !== 'today') ? (function(){ var c = hm(H.hhmm(nowM())); return '<span class="hi-nav__clock" role="img" aria-label="' + esc(c[0] + ' ' + c[1]) + '"><b>' + c[0] + '</b><small>' + c[1] + '</small></span><span class="hi-nav__spacer"></span>'; })() : '';
+    if (rail) a += '<span class="hi-nav__spacer"></span>' + clk + (S && S.settings.voice !== 'off' && (DEMO || (ME && ME.laptop)) ? '<button class="hi-nav__ear" data-mic type="button">' + ico('microphone') + '<span data-voicestate-short>Voice</span></button>' : '') + '<a class="hi-nav__item" href="#more" data-sheet="more">' + ico('sliders-horizontal') + 'More</a>';
     return '<nav class="hi-nav' + (rail ? ' hi-nav--rail' : '') + '" aria-label="Screens">' + a + '</nav>';
   }
   function pill(kind, icon, text){ return '<span class="hi-pill' + (kind ? ' hi-pill--' + kind : '') + '">' + (icon ? ico(icon, '', 'hi-ico--sm') : '') + esc(text) + '</span>'; }
@@ -173,13 +176,15 @@
     H.shiftsOn(S, date).forEach(function(x){ rows.push({ time: x.start, title: x.place === 'Work' ? 'Work shift' : x.place, where: 'Until ' + H.fmtTime(H.hhmm(H.mins(x.start) + x.mins)), end: H.mins(x.start) + x.mins, shift: true }); });
     (V.events || []).forEach(function(e){ rows.push({ time: e.time || '', title: e.t, where: e.cal ? (e.from || 'Calendar') : e.d ? 'Done' : e.time ? '' : 'Any time today', end: e.time ? H.mins(e.time) + 60 : 1440, done: e.d, id: e.id, color: e.cal ? e.color || '' : '', hol: !!e.hol }); });
     rows.sort(function(a, b){ return (a.time || '99').localeCompare(b.time || '99'); });
-    var next = rows.filter(function(r){ return !r.done && r.time && H.mins(r.time) >= m; })[0] || rows.filter(function(r){ return !r.done && r.end > m; })[0];
+    // a shift you are in the middle of says Now; Next is the first thing still ahead
+    rows.forEach(function(r){ if (r.shift && r.time && H.mins(r.time) <= m && r.end > m) r.now = true; });
+    var next = rows.filter(function(r){ return !r.done && r.time && H.mins(r.time) >= m; })[0] || rows.filter(function(r){ return !r.done && !r.now && r.end > m; })[0];
     if (next) next.next = true;
     return rows;
   }
   function agendaRow(r){
-    return '<div class="hi-agenda' + (r.next ? ' is-next' : '') + (r.done ? ' is-done' : '') + '"><span class="hi-agenda__time">' + (r.time ? timeHtml(r.time) : 'All<small>day</small>') + '</span><div><p class="hi-agenda__title">' + esc(r.title) + '</p>'
-      + (r.where ? '<p class="hi-agenda__where">' + (r.color ? '<span class="cal__dot cal__dot--' + esc(r.color) + '"></span>' : '') + esc(r.where) + '</p>' : '') + '</div>' + (r.next ? pill('glow', '', 'Next') : '') + '</div>';
+    return '<div class="hi-agenda' + (r.next || r.now ? ' is-next' : '') + (r.done ? ' is-done' : '') + '"><span class="hi-agenda__time">' + (r.time ? timeHtml(r.time) : 'All<small>day</small>') + '</span><div><p class="hi-agenda__title">' + esc(r.title) + '</p>'
+      + (r.where ? '<p class="hi-agenda__where">' + (r.color ? '<span class="cal__dot cal__dot--' + esc(r.color) + '"></span>' : '') + esc(r.where) + '</p>' : '') + '</div>' + (r.now ? pill('glow', '', 'Now') : r.next ? pill('glow', '', 'Next') : '') + '</div>';
   }
   // Priority: High and Low show a small tag on the row; Medium shows nothing
   function prioTag(x){ var p = H.prio(x); return p === 'med' ? '' : '<span class="pri pri--' + p + '">' + H.PRIO_NAMES[p] + '</span>'; }
@@ -229,7 +234,11 @@
       // snow or freezing rain around the time you leave: the extra minutes are already in "Leave"; frost means scraping
       if (V.extra || V.scrape) out += '<div class="wx__road">' + (V.extra ? pill('alert', 'cloud-snow', (V.risk && V.risk.why ? V.risk.why : 'Snow') + ': ' + V.extra + ' min extra') : '') + (V.scrape ? pill('', 'thermometer-simple', 'Frost: scrape the windshield') : '') + '</div>';
     } else if (sh && ph === 'working'){
-      out += reading('At work', minsWords(V.endM - V.nowM + (V.endM < V.nowM ? 1440 : 0)) + '', 'Until ' + H.fmtTime(H.hhmm(V.endM)), true);
+      // how far through the shift, and when you are home again (the end plus your travel time)
+      var leftM = V.endM - V.nowM + (V.endM < V.nowM ? 1440 : 0), totM = Math.max(1, +sh.mins || leftM), doneM = Math.min(totM, Math.max(0, totM - leftM)), trav = +S.settings.travel || 0;
+      out += reading('At work', minsWords(leftM) + '', 'Until ' + H.fmtTime(H.hhmm(V.endM)), true);
+      out += '<div class="work__bar" role="img" aria-label="' + esc(minsWords(doneM) + ' of ' + minsWords(totM) + ' done') + '"><span style="width:' + Math.round(doneM / totM * 100) + '%"></span></div>';
+      out += '<dl class="' + cls + '__plan"><div><dt>Started</dt><dd>' + hm(sh.start)[0] + '</dd></div><div><dt>Worked</dt><dd>' + esc(minsShort(doneM)) + '</dd></div><div><dt>' + (trav ? 'Home' : 'Ends') + '</dt><dd>' + hm(H.hhmm((V.endM + trav) % 1440))[0] + '</dd></div></dl>';
     } else {
       var n = V.next;
       out += reading(n ? 'Next shift' : 'No shifts', n ? (n.date === H.addDays(V.date, 1) ? 'Tomorrow' : H.DAYS_LONG[H.dow(n.date)]) : 'Day off', n ? H.fmtTime(n.start) + ' to ' + H.fmtTime(H.hhmm(H.mins(n.start) + n.mins)) + (n.place && n.place !== 'Work' ? ' · ' + n.place : '') : 'Nothing booked yet');
@@ -464,7 +473,7 @@
     var gone = bulbs().filter(function(x){ return x.gone; });
     var auto = DEV && DEV.away;
     return '<div class="room">' + nav(true)
-      + '<section class="room__side"><p class="hi-caption">' + esc(dayCaption(true)) + '</p><h1 class="room__title">Room</h1><p class="room__sub">' + esc(sub) + '</p>'
+      + '<section class="room__side"><h1 class="room__title">Room</h1><p class="room__sub">' + esc(sub) + '</p>'
       + '<p class="hi-caption">Scenes</p>' + scene('goodnight', 'moon-stars', 'Goodnight', hasHome() ? 'Everything off, screen dims' : 'The screen dims to the clock')
       + (hasHome() ? (b.length ? scene('bright', 'sun', 'Lights on', 'Every light at full') + scene('relax', 'lamp', 'Relax', 'Warm and low, 30%') : '')
         + (away() ? scene('home', 'house-line', 'I’m home', 'Away since ' + (auto.since ? H.fmtTime(H.hhmm(new Date(auto.since).getHours() * 60 + new Date(auto.since).getMinutes())) : 'earlier'), true) : scene('out', 'person-simple-walk', 'Heading out', 'Lights and TV off'))
@@ -481,11 +490,11 @@
 
   function dMoney(){
     var priv = ui.priv ? ' is-private' : '';
-    if (company()) return '<div class="money' + priv + '">' + nav(true) + '<section class="money__side"><p class="hi-caption"></p><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + empty('eye-slash', '', 'Hidden while you have company', 'Money comes back tomorrow, or turn Company off under More.') + '</section></div>';
-    if (!moneyLinked()) return '<div class="money' + priv + '">' + nav(true) + '<section class="money__side"><p class="hi-caption"></p><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + empty('wallet', '', 'Split it and Budget it aren’t linked yet', 'Once they are, what you can spend, who owes what and the bills coming up show here.') + '</section></div>';
+    if (company()) return '<div class="money' + priv + '">' + nav(true) + '<section class="money__side"><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + empty('eye-slash', '', 'Hidden while you have company', 'Money comes back tomorrow, or turn Company off under More.') + '</section></div>';
+    if (!moneyLinked()) return '<div class="money' + priv + '">' + nav(true) + '<section class="money__side"><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + empty('wallet', '', 'Split it and Budget it aren’t linked yet', 'Once they are, what you can spend, who owes what and the bills coming up show here.') + '</section></div>';
     var bu = MONEY.budget, sp = MONEY.split, bl = bills(), sr = splitRows(), br = budgetRows();
     return '<div class="money' + priv + '">' + nav(true)
-      + '<section class="money__side"><p class="hi-caption">' + esc(updatedAgo()) + '</p><h1 class="money__title">Money</h1>'
+      + '<section class="money__side"><h1 class="money__title">Money</h1><p class="money__sub">' + esc(updatedAgo()) + '</p>'
       + (bu ? '<div class="money__safe' + (!bu.ok ? ' money__safe--quiet' : bu.owe ? ' money__safe--over' : '') + '">' + reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', bu.ok ? String(bu.sub || '').replace(/^safe to spend · /, '').replace(/^./, function(c){ return c.toUpperCase(); }) : 'Budget it isn’t answering') + (bu.ok ? safeTiles(bl) : '') + '</div>' : '')
       + (sp ? '<div class="money__owed">' + reading(sp.owe ? 'You owe' : 'Owed to you', bigOf(sp) ? '<span class="hi-amount hi-amount--left">' + esc(sp.big) + '</span>' : '–', sp.ok ? (sp.big === 'All square' ? 'Nobody owes anything' : 'In Split it') : 'Split it isn’t answering') + '</div>' : '')
       + '<div class="hi-setting money__hide"><span>Hide amounts<span class="hi-setting__note">Dots until you turn it off</span></span><button class="hi-switch" role="switch" aria-checked="' + ui.priv + '" aria-label="Hide amounts" data-private></button></div>'
@@ -637,8 +646,8 @@
   function iconBtn(icon, label, attrs, small){ return '<button class="hi-btn hi-btn--quiet hi-btn--icon' + (small ? ' hi-btn--sm' : '') + '" type="button" aria-label="' + esc(label) + '" ' + (attrs || '') + '>' + ico(icon) + '</button>'; }
   function swHtml(on, label, attrs){ return '<button class="hi-switch" type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(label) + '" ' + (attrs || '') + '></button>'; }
   function setting(name, note, ctl){ return '<div class="hi-setting"><span>' + esc(name) + (note ? '<span class="hi-setting__note">' + esc(note) + '</span>' : '') + '</span>' + ctl + '</div>'; }
-  function chipsHtml(key, opts, cur, label){
-    return '<div class="hi-chips" data-one role="group" aria-label="' + esc(label) + '">' + opts.map(function(o){ return '<button class="hi-chip" type="button" data-act="f" data-k="' + key + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
+  function chipsHtml(key, opts, cur, label, cls){
+    return '<div class="hi-chips' + (cls ? ' ' + cls : '') + '" data-one role="group" aria-label="' + esc(label) + '">' + opts.map(function(o){ return '<button class="hi-chip" type="button" data-act="f" data-k="' + key + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
   }
   function segHtml(key, opts, cur, label){
     return '<div class="hi-seg hi-seg--block" role="group" aria-label="' + esc(label) + '">' + opts.map(function(o){ return '<button class="hi-seg__item" type="button" data-act="f" data-k="' + key + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
@@ -1183,7 +1192,7 @@
     var body = empty('lock-key', '', title + ' needs your PIN', 'Your phone isn’t home, so private things stay closed on this screen. Lights, the TV, music, timers and lists work as usual.', btn('primary', 'Enter PIN', 'data-act="pinask"', 'lock-key-open'));
     if (ui.page) return pageFrame(title, '', '', '<section class="hi-card">' + body + '</section>');
     if (MODE === 'phone') return '<div class="p">' + pTop('') + '<div><h1 class="p__title">Money</h1></div><div class="hi-card">' + body + '</div>' + nav() + '</div>';
-    return '<div class="money">' + nav(true) + '<section class="money__side"><p class="hi-caption"></p><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + body + '</section></div>';
+    return '<div class="money">' + nav(true) + '<section class="money__side"><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + body + '</section></div>';
   }
 
   // ---------- Settings: calendars ----------
@@ -1316,12 +1325,12 @@
   function tmText(s){ s = Math.max(0, s); var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + ('0' + m).slice(-2) : m) + ':' + ('0' + x).slice(-2); }
   function tmRinging(){ return TM && TM.paused == null && TM.end <= Date.now(); }
   function tmPill(){ if (!TM) return ''; return pill(tmRinging() ? 'alert' : 'glow', 'clock-countdown', (TM.name || 'Timer') + ' ' + (tmRinging() ? 'is done' : tmText(tmLeft()))).replace('<span class="hi-pill', '<span data-act="sheet" data-v="timer" role="button" tabindex="0" class="pg__tpill hi-pill'); }
-  function timerCard(){
+  function timerCard(inSheet){
     if (!TM) {
       var mins = fv('tmin', 10);
       return '<section class="hi-card hi-timer"><div class="hi-card__head"><p class="hi-caption">' + esc(fv('tname', '') || 'Kitchen timer') + '</p></div><p class="hi-timer__time">' + mins + ':00</p>'
-        + chipsHtml('tmin', [[3, '3 min'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [25, '25 min'], [45, '45 min']], mins, 'Minutes')
-        + input('tname', 'Name, if you like', fv('tname', ''), 'maxlength="20" placeholder="Pasta, laundry"') + '<div class="hi-timer__keys">' + btn('primary', 'Start', 'data-act="tstart"', 'play') + '</div></section>';
+        + chipsHtml('tmin', [[3, '3 min'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [25, '25 min'], [45, '45 min']], mins, 'Minutes', 'hi-chips--even')
+        + input('tname', 'Name, if you like', fv('tname', ''), 'maxlength="20" placeholder="Pasta, laundry"') + '<div class="hi-timer__keys">' + (inSheet ? btn('secondary', 'Close', 'data-close') : '') + btn('primary', 'Start', 'data-act="tstart"', 'play') + '</div></section>';
     }
     var left = tmLeft(), ring = tmRinging(), pct = TM.total ? 100 - left / TM.total * 100 : 0;
     return '<section class="hi-card hi-timer' + (ring ? ' is-ringing' : '') + '"><div class="hi-card__head"><p class="hi-caption">' + esc(TM.name || 'Kitchen timer') + '</p>' + (ring ? pill('alert', 'bell-ringing', 'Ringing') : TM.paused != null ? pill('', 'pause', 'Paused') : pill('glow', '', 'Counting down')) + '</div>'
@@ -1488,7 +1497,7 @@
         + (steps ? '<div class="hi-field"><span class="hi-field__label">It does</span><div>' + steps + '</div></div>' : '') + addF,
         (ui.f.rid ? btn(armed('rdel') ? 'danger' : 'quiet', armed('rdel') ? 'Tap again' : 'Remove', 'data-act="rdel"', 'trash') + btn('secondary', 'Run now', 'data-act="rrun"', 'play') : btn('secondary', 'Cancel', 'data-close')) + btn('primary', 'Save', 'data-act="rsave"', 'check'), 'pg__wsheet rt');
     }
-    if (sh === 'timer') return '<div class="hi-scrim" data-close></div><div class="hi-sheet pg__tsheet" role="dialog" aria-modal="true" aria-label="Kitchen timer">' + timerCard() + '<button class="hi-btn hi-btn--quiet hi-btn--block" type="button" data-close>Close</button></div>';
+    if (sh === 'timer') return '<div class="hi-scrim" data-close></div><div class="hi-sheet pg__tsheet" role="dialog" aria-modal="true" aria-label="Kitchen timer">' + timerCard(true) + (TM ? '<button class="hi-btn hi-btn--quiet hi-btn--block" type="button" data-close>Close</button>' : '') + '</div>';
     if (sh === 'newlist') return sheetWrap('nl', 'New list', 'Up to 8 of your own, like Weekend trip or Hardware store', input('lname', 'Name', fv('lname', ''), 'maxlength="24" placeholder="Weekend trip"'),
       btn('secondary', 'Cancel', 'data-close') + btn('primary', 'Add list', 'data-act="lnew"', 'plus'));
     if (sh === 'tedit'){
@@ -1533,7 +1542,7 @@
       if (fv('allsc', false) && L.scenes) scenes = Object.keys(L.scenes).map(Number);
       return sheetWrap('lc', 'Colour and timer', 'Picks change the lights right away',
         '<div class="hi-field"><span class="hi-field__label">Which lights</span>' + chipsHtml('lt', targets, lt, 'Which lights') + '</div>'
-        + '<div class="hi-field"><span class="hi-field__label">White</span><div class="hi-chips">' + WHITES.map(function(w){ return '<button class="hi-chip" type="button" data-act="lset" data-k="temp" data-v="' + w[0] + '">' + w[1] + '</button>'; }).join('') + '</div></div>'
+        + '<div class="hi-field"><span class="hi-field__label">White</span><div class="hi-chips hi-chips--even">' + WHITES.map(function(w){ return '<button class="hi-chip" type="button" data-act="lset" data-k="temp" data-v="' + w[0] + '">' + w[1] + '</button>'; }).join('') + '</div></div>'
         + '<div class="hi-field"><span class="hi-field__label">Colour</span><div class="pg__swatches">' + Object.keys(SWATCH).map(function(c){ return '<button class="pg__swatch" type="button" style="background:' + SWATCH[c] + '" aria-label="' + c + '" data-act="lset" data-k="color" data-v="' + c + '"></button>'; }).join('') + '</div></div>'
         + (scenes.length ? '<div class="hi-field"><span class="hi-field__label">Scenes</span><div class="hi-chips">' + scenes.map(function(id){ return '<button class="hi-chip" type="button" data-act="lset" data-k="scene" data-v="' + id + '">' + esc(L.scenes[id]) + '</button>'; }).join('') + '<button class="hi-chip" type="button" data-act="f" data-k="allsc" data-v="' + !fv('allsc', false) + '">' + (fv('allsc', false) ? 'Fewer' : 'More') + '</button></div></div>' : '')
         + '<div class="hi-field"><span class="hi-field__label">Your scenes</span>' + ((L.saved || []).length ? '<div class="hi-chips">' + L.saved.map(function(x){ return fv('scrm', false) ? '<button class="hi-chip" type="button" data-act="scdel" data-v="' + esc(x.id) + '" aria-label="Remove ' + esc(x.name) + '">' + ico('trash', '', 'hi-ico--sm') + esc(x.name) + '</button>' : '<button class="hi-chip" type="button" data-act="scrun" data-v="' + esc(x.id) + '">' + esc(x.name) + '</button>'; }).join('') + '<button class="hi-chip" type="button" data-act="f" data-k="scrm" data-v="' + !fv('scrm', false) + '">' + (fv('scrm', false) ? 'Done removing' : 'Remove one') + '</button></div>' : '')

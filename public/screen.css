@@ -588,3 +588,22 @@ a.hi-btn { text-decoration: none; }
 /* a typing form under a list of rows starts with some air, and the button under it does not touch the form's own Save */
 .hi-ready + .set__form { padding-top: var(--space-3); }
 .set__form + .hi-card__foot { margin-top: var(--space-3); }
+/* v2.16.0: at work, a bar for how far through the shift you are, over the same three tiles the leave card has */
+.work__bar { height: 8px; margin: var(--space-2) 0 0; border-radius: var(--radius-pill); background: var(--surface-200); overflow: hidden; }
+.work__bar > span { display: block; height: 100%; min-width: 8px; border-radius: inherit; background: var(--glow); }
+.work__bar + dl { border-top: 0; padding-top: var(--space-3); }
+/* v2.16.0: Room and Money start the way Inbox and Week do: the name at the top, one quiet line under it */
+.room__side, .money__side { padding-top: 0; }
+.room__title, .money__title { margin: 0; }
+.room__sub { margin: calc(var(--space-3) * -1) 0 var(--space-3); }
+.money__sub { margin: 0 0 var(--space-4); min-height: 20px; font: 500 14px/20px var(--font-sans); color: var(--ink-muted); }
+/* the time, in the side bar of every page that has no big clock */
+.hi-nav__clock { display: grid; justify-items: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+.hi-nav__clock b { font: 600 22px/26px var(--font-display); letter-spacing: -.02em; }
+.hi-nav__clock small { font: 600 11px/14px var(--font-sans); letter-spacing: .08em; color: var(--ink-muted); }
+/* v2.16.0: a short set of picks sits in even columns, so none is left alone on a second row */
+.hi-chips--even { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hi-chips--even > .hi-chip { justify-content: center; min-width: 0; padding-inline: var(--space-2); }
+.pg__tsheet .hi-timer__keys > .hi-btn { flex: 1; }
+/* the longest name in the Settings list ("Alarms and reminders") fits without being cut */
+html[data-mode="display"] .pg__pick .hi-pick { font-size: 16px; }
