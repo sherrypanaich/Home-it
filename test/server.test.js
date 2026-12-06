@@ -385,6 +385,9 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match(r.content[0].text, /Shift today|At work now|shift is finished/); assert.match(r.content[0].text, /Laundry/); assert.match(r.content[0].text, /Weather in/);
   r = await tool('add_todo', { text: 'Oat milk', list: 'shopping' });
   assert.match(r.content[0].text, /Added “Oat milk” to Shopping/);
+  // the same to-do sent again (an assistant retries a slow call) is on the list once; ticked off, it can be added again
+  r = await tool('add_todo', { text: ' oat  milk ', list: 'shopping' }); assert.match(r.content[0].text, /“Oat milk” is already on Shopping\. Nothing was added/);
+  assert.equal((await tool('list_todos', { list: 'shopping' })).content[0].text.match(/Oat milk/g).length, 1);
   r = await tool('complete_todo', { text: 'laund' });
   assert.match(r.content[0].text, /“Laundry” is done/);
   r = await tool('complete_todo', { text: 'nothing like this' });
@@ -398,7 +401,8 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match(r.content[0].text, /removed for that day/);
   r = await tool('add_event', { what: 'Dentist', date: 'tomorrow', time: '15:30' });
   assert.match(r.content[0].text, /at 3:30 PM/);
-  assert.match((await tool('list_events')).content[0].text, /Dentist/);
+  r = await tool('add_event', { what: 'dentist', date: 'tomorrow', time: '15:30' }); assert.match(r.content[0].text, /“Dentist” is already on .* at 3:30 PM\. Nothing was added/);
+  assert.equal((await tool('list_events')).content[0].text.match(/Dentist/g).length, 1, 'the same event sent twice is one event');
   r = await tool('change_todo', { text: 'oat', list: 'shopping', new_text: 'Oat milk x2', move_to: 'later' });
   assert.match(r.content[0].text, /“Oat milk” is now “Oat milk x2” in To-do/);
   r = await tool('change_todo', { text: 'x2', list: 'later', move_to: 'shopping' });

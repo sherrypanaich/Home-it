@@ -279,6 +279,8 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     r = await post('/api/voice', { text: 'add milk to shopping' });
     assert.equal(r.say, 'Added milk to Shopping');
     assert.equal((await get('/api/state')).state.lists.shop[0].t, 'milk');
+    r = await post('/api/voice', { text: 'add milk to the shopping list' }); assert.equal(r.say, 'milk is already on Shopping');   // said twice: on the list once
+    assert.equal((await get('/api/state')).state.lists.shop.length, 1);
     r = await post('/api/voice', { text: 'start the car' }); assert.deepEqual(r.do, { car: 'confirm' });
     // A timer set by voice is kept by the server and rings like an alarm. (It used to be left to the open screen,
     // which never counted it down: the timer was said and nothing rang.)

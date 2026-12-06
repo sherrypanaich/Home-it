@@ -355,6 +355,10 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'What to do or buy, up to 80 characters' }, list: { type: 'string', description: LIST_HELP }, repeat: { type: 'string', enum: ['daily', 'weekly'], description: 'Leave out for a one-off' }, by: { type: 'string', description: 'A time today it should be done by, 24-hour, like 11:30' }, priority: PRIO }, required: ['text'] },
       run(uid, a) {
         const list = listArg(a.list, h.stateOf(uid)); if (!list) throw new Error('The lists are ' + LIST_HELP);
+        // The same to-do sent again (an assistant retries when an answer is slow) is not added twice.
+        const same = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const have = (h.stateOf(uid).lists[list] || []).find(x => !x.d && same(x.t) === same(H.text(a.text)));
+        if (have && same(a.text)) return `“${have.t}” is already on ${H.listName(h.stateOf(uid), list)}. Nothing was added. To change it, use change_todo.`;
         h.applyOp(uid, 'todo.add', { t: a.text, list, rep: a.repeat || undefined, due: a.by ? timeArg(a.by, 'time') : undefined, p: prioArg(a.priority) });
         const l = h.stateOf(uid).lists[list], x = l[l.length - 1];
         return `Added “${x.t}” to ${H.listName(h.stateOf(uid), list)}${H.prio(x) === 'med' ? '' : ', ' + H.prio(x) + ' priority'}.`;
@@ -455,6 +459,10 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       run(uid, a) {
         const date = dayArg(a.date, null); if (!date) throw new Error('Say which day.');
         const time = a.time ? timeArg(a.time, 'time') : undefined;
+        // The same event sent again is not added twice.
+        const same = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const have = same(a.what) && h.stateOf(uid).events.find(e => e.date === date && (e.time || '') === (time || '') && same(e.t) === same(H.text(a.what)) && (e.rep || '') === (a.repeat || ''));
+        if (have) return `“${have.t}” is already on ${H.fmtDate(date, true)}${time ? ' at ' + tm(time) : ''}. Nothing was added.`;
         h.applyOp(uid, 'event.add', { t: a.what, date, time, rep: a.repeat || undefined });
         return `Added “${H.text(a.what)}” on ${H.fmtDate(date, true)}${time ? ' at ' + tm(time) : ''}${a.repeat ? ', repeating ' + a.repeat : ''}.`;
       } },

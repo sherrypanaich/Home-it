@@ -795,6 +795,9 @@ async function runVoice(uid, words, free, o = {}) {
     case 'sound': return { say: await tryIt(() => c.act === 'stop' ? sounds.stop() : sounds.start(c.sound, c.minutes || 30)) };
     case 'scene': return { say: await tryIt(() => lights.runScene(uid, c.id)) };
     case 'todo': { if (c.nolist) return { say: 'There’s no list called ' + c.nolist + '. Your lists are ' + (s => H.listKeys(s).map(k => H.listName(s, k)).join(', '))(stateOf(uid)) };
+      // Said twice (or heard twice), it is on the list once: "add eggs to shopping" three times used to leave three eggs.
+      const have = (stateOf(uid).lists[c.list] || []).find(x => !x.d && CMD.norm(x.t) === CMD.norm(c.t));
+      if (have) return { say: have.t + ' is already on ' + c.listName };
       const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list, p: c.p }); changed(uid); return 'Added ' + c.t + ' to ' + c.listName + (c.p && c.p !== 'med' ? ', ' + H.PRIO_NAMES[c.p].toLowerCase() + ' priority' : ''); }); return { say: msg }; }
     // "make call the bank high priority": a to-do on any list first, then something in the Inbox
     case 'prio': {
