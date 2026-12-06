@@ -37,6 +37,7 @@ test('alarms ring at their time, keep ringing until stopped, and reminders say i
 
 test('an alarm that repeats keeps its clock time when the clocks change', () => {
   // America/Toronto: the clocks go forward on March 14, 2027 (2:00 becomes 3:00) and back on November 7
+  const tz = process.env.TZ; process.env.TZ = 'America/Toronto';   // wherever the tests run, this one is in Toronto
   const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-alarms-dst-'));
   let t = new Date(2027, 2, 13, 23, 0).getTime(); const rings = [];
   const A = require('../alarms')({ DATA_DIR: DATA, changed() {}, ring: (uid, d) => rings.push(d), now: () => t, tickMs: 0 });
@@ -57,4 +58,5 @@ test('an alarm that repeats keeps its clock time when the clocks change', () => 
   assert.equal(hm(c.at), '7 1:30'); t = c.at; B.tick(); B.stop('u');
   assert.equal(hm(B.list('u').find(x => x.days.length === 7).at), '8 1:30');
   fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(DATA2, { recursive: true, force: true });
+  if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
 });
