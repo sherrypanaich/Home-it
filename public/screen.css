@@ -569,4 +569,4 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; -webkit-user
 .p--page .hi-week__date { display: block; }
 .p--page .wk__wx { display: none; }
 .p--page .wk__off { grid-column: 3; }
-.hi-week .hi-shift--event > span:first-child { font: 600 15px/20px var(--font-sans); }   /* your own events and the calendar's read the same */
+.hi-week .hi-shift--event > span:first-child { font: 600 14px/20px var(--font-sans); }   /* your own events and the calendar's read the same */
