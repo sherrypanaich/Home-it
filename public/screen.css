@@ -570,3 +570,6 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; -webkit-user
 .p--page .wk__wx { display: none; }
 .p--page .wk__off { grid-column: 3; }
 .hi-week .hi-shift--event > span:first-child { font: 600 14px/20px var(--font-sans); }   /* your own events and the calendar's read the same */
+/* v2.15.0: small links and pills you can tap get a finger-sized area around them, without moving anything */
+.door__link, .pg__ppill { position: relative; }
+.door__link::after, .pg__ppill::after { content: ""; position: absolute; inset: -6px 0; }
