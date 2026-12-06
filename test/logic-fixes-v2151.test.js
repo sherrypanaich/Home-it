@@ -19,6 +19,11 @@ test('a day that is not on the calendar is not a day', () => {
   assert.throws(() => H.apply(s, 'event.edit', { id: s.events[0].id, t: 'Dentist', date: '2027-11-31' }, c), /Pick a day/);
   assert.equal(s.events[0].date, '2027-02-28');
   assert.equal(s.shifts.length, 0);
+  // a year that can't be meant (2062 or 0206 for 2026) is refused as well; a few years ahead is fine
+  assert.throws(() => H.apply(s, 'event.add', { t: 'Dentist', date: '2062-12-06' }, c), /The year 2062 doesn’t look right/);
+  assert.throws(() => H.apply(s, 'event.add', { t: 'Dentist', date: '0206-12-06' }, c), /The year 0206 doesn’t look right/);
+  assert.throws(() => H.apply(s, 'shift.add', { date: '2062-12-06', start: '09:00', end: '17:00' }, c), /doesn’t look right/);
+  H.apply(s, 'event.add', { t: 'Passport runs out', date: '2030-05-01' }, c); assert.equal(s.events.length, 2); s.events.pop();
   // a snooze until such a day is refused too, instead of quietly meaning two days later
   assert.throws(() => H.snoozeUntil('2027-02-30', new Date('2026-12-06T10:00:00')), /Snooze until when/);
   assert.ok(isFinite(H.snoozeUntil('2027-02-28', new Date('2026-12-06T10:00:00'))));

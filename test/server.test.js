@@ -402,6 +402,11 @@ test('an assistant can read the day and add, tick and remove things', async () =
   r = await tool('add_event', { what: 'Dentist', date: 'tomorrow', time: '15:30' });
   assert.match(r.content[0].text, /at 3:30 PM/);
   r = await tool('add_event', { what: 'dentist', date: 'tomorrow', time: '15:30' }); assert.match(r.content[0].text, /“Dentist” is already on .* at 3:30 PM\. Nothing was added/);
+  // a year that can't be meant is refused, and a day in another year is said with its year
+  r = await tool('add_event', { what: 'Far', date: '2062-12-06' }); assert.ok(r.isError); assert.match(r.content[0].text, /The year 2062 doesn’t look right/);
+  const ny = String(new Date().getFullYear() + 1);
+  r = await tool('add_event', { what: 'Passport runs out', date: ny + '-03-01' }); assert.ok(!r.isError, r.content[0].text); assert.match(r.content[0].text, new RegExp('Mar(ch)? 1, ' + ny + '\\.$'));
+  r = await tool('remove_event', { what: 'Passport runs out', date: ny + '-03-01' }); assert.ok(!r.isError, r.content[0].text);
   assert.equal((await tool('list_events')).content[0].text.match(/Dentist/g).length, 1, 'the same event sent twice is one event');
   r = await tool('change_todo', { text: 'oat', list: 'shopping', new_text: 'Oat milk x2', move_to: 'later' });
   assert.match(r.content[0].text, /“Oat milk” is now “Oat milk x2” in To-do/);

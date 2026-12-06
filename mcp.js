@@ -464,7 +464,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         const have = same(a.what) && h.stateOf(uid).events.find(e => e.date === date && (e.time || '') === (time || '') && same(e.t) === same(H.text(a.what)) && (e.rep || '') === (a.repeat || ''));
         if (have) return `“${have.t}” is already on ${H.fmtDate(date, true)}${time ? ' at ' + tm(time) : ''}. Nothing was added.`;
         h.applyOp(uid, 'event.add', { t: a.what, date, time, rep: a.repeat || undefined });
-        return `Added “${H.text(a.what)}” on ${H.fmtDate(date, true)}${time ? ' at ' + tm(time) : ''}${a.repeat ? ', repeating ' + a.repeat : ''}.`;
+        return `Added “${H.text(a.what)}” on ${H.fmtDate(date, true)}${date.slice(0, 4) !== h.today().slice(0, 4) ? ', ' + date.slice(0, 4) : ''}${time ? ' at ' + tm(time) : ''}${a.repeat ? ', repeating ' + a.repeat : ''}.`;
       } },
     { name: 'change_event', title: 'Change an event', annotations: { destructiveHint: false },
       description: 'Renames an upcoming event or changes its day, time or repeat. Leave out what stays the same. Events from a linked calendar can’t be changed here.',
