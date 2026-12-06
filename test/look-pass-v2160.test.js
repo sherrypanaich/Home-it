@@ -56,3 +56,20 @@ test('the count on a tab sits at the corner of its picture with a ring, so amber
 test('a week with no shifts says so, without a row of zeros', () => {
   assert.match(JS, /\(w\.mins \? H\.fmtHours\(w\.mins\) : 'No shifts'\), rate && !hide && w\.mins \? H\.money\(w\.pay\) : ''\)/);
 });
+
+test('Settings, General: both columns start on the same line', () => {
+  assert.match(CSS, /\.pg__general > \.pg__inline, \.pg__general > \.hi-field \{ align-self: start; \}/);
+});
+
+test('Forget shares a line with Save, and lower Settings cards do not pin a button over their text', () => {
+  assert.match(JS, /<div class="set__pair">' \+ btn\('quiet', 'Forget this phone', 'data-act="ptoff"/);
+  assert.match(JS, /<div class="set__pair">' \+ btn\('quiet', 'Remove', 'data-act="cpassoff"/);
+  assert.match(CSS, /\.set__pair \{ display: flex; align-items: center; justify-content: space-between;/);
+  assert.match(CSS, /\.set__col > \.hi-card ~ \.hi-card \.hi-card__foot \{ position: static; \}/);
+});
+
+test('Car settings: short labels, one note, and the car named once', () => {
+  assert.match(JS, /<span class="hi-field__label">Warmth<\/span>/);
+  assert.match(JS, /Both are compared with what the weather picks/);
+  assert.doesNotMatch(JS, /\[c\.year, c\.name, c\.model\]\.filter/);
+});

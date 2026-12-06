@@ -977,13 +977,13 @@
     if (!CAR || !CAR.linked) return '<section class="hi-card">' + empty('car-profile', '', 'No car yet', 'Connect a Hyundai with Bluelink to start, lock and check it from here.', btn('primary', 'Connect the car', 'data-page="carlink"', 'car-profile')) + '</section>';
     var p = CAR.prefs || {}, c = CAR.car || {};
     var c1 = card('What your car has', '', setting('Heated seats', '', swHtml(p.seats, 'The car has heated seats', 'data-act="cpref" data-k="seats"')) + setting('Heated wheel', '', swHtml(p.wheel, 'The car has a heated wheel', 'data-act="cpref" data-k="wheel"')) + setting('Cooled seats', '', swHtml(p.vented, 'The car has cooled seats', 'data-act="cpref" data-k="vented"'))
-      + '<div class="hi-field"><span class="hi-field__label">Warmth, compared with what the weather picks</span>' + segHtml('cwarm', [['-2', 'Cooler'], ['0', 'Normal'], ['2', 'Warmer']], String(p.warmer || 0), 'Warmth') + '</div>'
-      + '<div class="hi-field"><span class="hi-field__label">Run time, compared with what the weather picks</span>' + segHtml('cextra', [['-1', 'Shorter'], ['0', 'Normal'], ['1', 'Longer']], String(p.extra || 0), 'Run time') + '</div>');
+      + '<div class="hi-field"><span class="hi-field__label">Warmth</span>' + segHtml('cwarm', [['-2', 'Cooler'], ['0', 'Normal'], ['2', 'Warmer']], String(p.warmer || 0), 'Warmth') + '</div>'
+      + '<div class="hi-field"><span class="hi-field__label">Run time</span>' + segHtml('cextra', [['-1', 'Shorter'], ['0', 'Normal'], ['1', 'Longer']], String(p.extra || 0), 'Run time') + '<span class="hi-field__hint">Both are compared with what the weather picks</span></div>');
     var ps = CAR.passenger;
     var c3 = card('Passenger seat', '', '<p class="pg__quiet">' + esc(ps ? 'When ' + ps.name + '’s phone is on the home Wi-Fi, their seat warms with yours. Otherwise only your seat does. The back seats stay off.' : 'Only your seat warms. Add someone’s phone and their seat warms too, but only when that phone is on the home Wi-Fi. The back seats stay off.') + '</p>'
-      + '<form class="set__form" data-act-form="cpass">' + input('cpname', 'Name', fv('cpname', ps ? ps.name : ''), 'maxlength="30"') + input('cpmac', 'Phone’s Wi-Fi address', fv('cpmac', ps ? ps.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
-      + (ps ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'Remove ' + ps.name, 'data-act="cpassoff"', 'trash') + '</div>' : ''));
-    var c2 = card('Account', '', ready(true, [c.year, c.name, c.model].filter(Boolean).join(' '), 'Signed in to Bluelink as ' + (CAR.email || 'you') + '. The sign-in stays on this laptop.')
+      + '<form class="set__form" data-act-form="cpass">' + input('cpname', 'Name', fv('cpname', ps ? ps.name : ''), 'maxlength="30"') + input('cpmac', 'Phone’s Wi-Fi address', fv('cpmac', ps ? ps.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"')
+      + (ps ? '<div class="set__pair">' + btn('quiet', 'Remove', 'data-act="cpassoff" aria-label="Remove ' + esc(ps.name) + '"', 'trash') + '<button class="hi-btn hi-btn--secondary">Save</button></div>' : '<button class="hi-btn hi-btn--secondary">Save</button>') + '</form>');
+    var c2 = card('Account', '', ready(true, [c.year, c.name, c.model && String(c.name || '').toLowerCase().indexOf(String(c.model).toLowerCase()) < 0 ? c.model : ''].filter(Boolean).join(' '), 'Signed in to Bluelink as ' + (CAR.email || 'you') + '. The sign-in stays on this laptop.')
       + '<div class="hi-card__foot">' + btn(armed('cforget') ? 'danger hi-btn--block' : 'quiet hi-btn--block', armed('cforget') ? 'Tap again to remove the car' : 'Remove the car', 'data-act="cforget"', 'trash') + '</div>');
     return cols('1fr 1fr', c1 + '<div class="set__col">' + c3 + c2 + '</div>');
   }
@@ -1225,8 +1225,9 @@
     var c1 = card('Who’s home', '', ready(true, 'You', a.hasPhone ? word(w.me) + ' · ' + (a.phone || 'your phone') : 'No phone saved yet. Add yours under TV, PS5 and away', a.hasPhone && w.me ? '' : 'is-waiting')
       + ready(true, pt ? pt.name : 'Your partner', pt ? word(w.partner) + (pt.fromCar ? ' · the phone saved for the passenger seat' : '') : 'Add their phone, and the house stays usable when only they are home', pt && w.partner ? '' : 'is-waiting')
       + '<form class="set__form" data-act-form="partner">' + input('ptname', 'Their name', fv('ptname', pt ? pt.name : ''), 'maxlength="30"')
-      + input('ptmac', 'Their phone’s Wi-Fi address', fv('ptmac', pt ? pt.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"', 'iPhone: Settings, Wi-Fi, ⓘ, Wi-Fi Address, with Private Wi-Fi Address off for the home Wi-Fi. Android: About phone, Wi-Fi MAC address.') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
-      + (pt && !pt.fromCar ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'Forget ' + pt.name + '’s phone', 'data-act="ptoff"', 'trash') + '</div>' : '')
+      + input('ptmac', 'Their phone’s Wi-Fi address', fv('ptmac', pt ? pt.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"', 'iPhone: Settings, Wi-Fi, ⓘ, Wi-Fi Address, with Private Wi-Fi Address off for the home Wi-Fi. Android: About phone, Wi-Fi MAC address.')
+      // Forget sits beside Save, so neither hides the other and the card needs no scrolling.
+      + (pt && !pt.fromCar ? '<div class="set__pair">' + btn('quiet', 'Forget this phone', 'data-act="ptoff" aria-label="Forget ' + esc(pt.name) + '’s phone"', 'trash') + '<button class="hi-btn hi-btn--secondary">Save</button></div>' : '<button class="hi-btn hi-btn--secondary">Save</button>') + '</form>'
       + '<p class="pg__quiet">Home it only sees whether a phone is on the home Wi-Fi. Nothing switches on or off for your partner’s phone.</p>', '', 'sw');
     return cols('1fr 1fr', c1 + pinCard());
   }

@@ -16,6 +16,8 @@
 - **Hours and pay without the zeros.** A week with no shifts says "No shifts" instead of "0 h" and "$0".
 - **Off when I leave fits two lines.** The note under it is shorter, so it no longer wraps to three lines beside the switch.
 - **Settings names in full.** The list of settings on the bedside screen no longer cuts off "Alarms and reminders".
+- **Settings line up.** On General, the two columns start on the same line. On Car, "Warmth" and "Run time" are short labels with one note under them, and the car is named once ("2022 Kona", not "2022 Kona Kona").
+- **Forget sits beside Save.** For your partner's phone and the passenger seat, the Forget button used to float over the Save button. The two now share one line, Save on the right, and the card needs no scrolling. Further down a Settings column, a card's last button stays in its place instead of covering the text above it.
 
 ### Fixed
 - **The count on a tab no longer hides its picture.** On the phone's Today tab and on Inbox, the amber count sat on top of the amber picture and the two melted into one blob. The count now sits at the picture's corner with a thin ring around it.
