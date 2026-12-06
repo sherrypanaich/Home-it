@@ -280,6 +280,14 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     // a question about a light is answered and switches nothing (asking whether it was off used to turn it off)
     r = await post('/api/voice', { text: 'is the bedroom light off' }); assert.equal(r.say, 'The Bedroom light is on.'); assert.equal(b1.st.state, true);
     r = await post('/api/voice', { text: 'did i turn off the bedroom light' }); assert.equal(r.say, 'The Bedroom light is on.'); assert.equal(b1.st.state, true);
+    // an event asked for by name, and the next thing on the calendar
+    const HH = require('../home'), soon = HH.addDays(HH.ymd(new Date()), 3);
+    await post('/api/op', { op: 'event.add', args: { t: 'Dentist', date: soon, time: '15:30' } });
+    r = await post('/api/voice', { text: 'when is my dentist appointment' }); assert.match(r.say, /^Dentist is on \w+day at 3:30 PM$/);
+    r = await post('/api/voice', { text: 'what time is the dentist' }); assert.match(r.say, /^Dentist is on \w+day at 3:30 PM$/);
+    r = await post('/api/voice', { text: 'when is the hockey game' }); assert.equal(r.say, 'I can’t find hockey game on your calendar');
+    r = await post('/api/voice', { text: 'when is my next appointment' }); assert.match(r.say, /^Next is Dentist, on \w+day at 3:30 PM$/);
+    await post('/api/op', { op: 'event.del', args: { id: (await get('/api/state')).state.events.find(e => e.t === 'Dentist').id } });
     r = await post('/api/voice', { text: 'is company mode on' }); assert.match(r.say, /^Company mode is off/); assert.equal((await get('/api/state')).state.settings.company || '', '');
     r = await post('/api/voice', { text: 'is away mode on' }); assert.match(r.say, /^Away mode is off/);
     r = await post('/api/voice', { text: 'why are the lights on' }); assert.match(r.say, /Bed lamp.* (is|are) on\.$/); assert.equal(b1.st.dimming, 20);

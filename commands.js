@@ -641,6 +641,16 @@
     // "when is sunset", "what time does the sun rise", "when does it get dark" (the second one used to say the time now)
     const sun = /\b(?:(sunrise|sun ?up|sun (?:rise|rises|come up|comes up)|get(?:s|ting)? light|dawn)|(sunset|sun ?down|sun (?:set|sets|go down|goes down)|get(?:s|ting)? dark|dusk))\b/.exec(s);
     if (sun && /^(?:when|what time|whats|what is|how long|at what time)\b/.test(s)) return out({ kind: 'ask', what: 'sun', which: sun[1] ? 'rise' : 'set', score: 5 });
+    if (/\b(?:forecast|the high|the low|high today|low tonight|degrees|freezing|chilly|sunny|cloudy|stormy)\b|\bnice (?:out|outside|today|tomorrow)\b/.test(s) && /^(?:is|will|how|whats|what is|what will|what are|tell me|give me|weekly|todays|tomorrows|the|forecast)\b/.test(s) && !/\b(?:lights?|lamp|tv|volume|music|heat|thermostat)\b/.test(s))
+      return out({ kind: 'ask', what: 'weather', when: /\btomorrows?\b/.test(s) ? 'tomorrow' : /\b(?:week|weekly|weekend)\b/.test(s) ? 'week' : '', score: 5 });
+    // the calendar: "what's on my calendar", "any events this week", "when is my next appointment", "when is the dentist"
+    const cal = /^(?:whats|what is|anything|is there anything|do i have anything|what do i have) on (?:my|the) (?:calendar|schedule|agenda)(?: (?:for )?(today|tomorrow|this week|the week))?$/.exec(s)
+      || /^(?:do i have |are there |have i got )?(?:any |my )?(?:events?|appointments?|meetings?)(?: (?:on )?(?:my|the) (?:calendar|schedule))?(?: (?:for )?(today|tomorrow|this week|the week))?$/.exec(s);
+    if (cal) return out(/week/.test(cal[1] || '') ? { kind: 'page', page: 'week', score: 5 } : cal[1] === 'tomorrow' ? { kind: 'ask', what: 'tomorrow', score: 5 } : cal[1] ? { kind: 'ask', what: 'today', score: 5 } : { kind: 'ask', what: 'event', score: 5 });
+    if (/^(?:when is|whens|what is|whats|what time is) (?:my |the )?next (?:appointment|event|meeting|thing on (?:my|the) calendar)$|^next (?:appointment|event|meeting)$/.test(s)) return out({ kind: 'ask', what: 'event', score: 5 });
+    const ev = /^(?:when is|whens|what time is|what day is|when do i have|what time do i have) (?:my |the |our )?(.+?)(?: appointment| meeting| event| booked| again)?$/.exec(s);
+    if (ev && !/^(?:it|time|that|this|the time)\b/.test(ev[1]) && !/\b(?:alarms?|timers?|reminders?|pay ?day|pay|paycheque|paycheck|rent|bills?|due|sunset|sunrise|sun|shift|work|next|garbage|trash|recycling|day off|holiday|weekend|bed ?time|wake|christmas|easter|thanksgiving|halloween|new years?|today|tomorrow|date|leave|start|finish|done|over|turn|chores?|tv|lights?|car|music|weather|rain|snow)\b/.test(ev[1]) && ev[1].split(' ').length <= 5)
+      return out({ kind: 'ask', what: 'event', q: ev[1], score: 3 });
     if (/^(?:is it|will it be|how|whats|what is) .*\b(?:windy|wind|humid|humidity)\b/.test(s)) return out({ kind: 'ask', what: 'weather', when: has(s, /\btomorrow\b/) ? 'tomorrow' : '', score: 5 });
     if (!/ list$/.test(s) && /^(?:add|put|new|create|schedule|cancel|delete|remove|move|change|swap) (?:in )?(?:a |an |my |the )?(?:\w+ )?shift\b/.test(s) || /^(?:i|im|i am) (?:work|working|have work|have a shift|got a shift)\b.*\b(?:from|at|to) \d/.test(s)) return out({ kind: 'cant', what: 'shift', score: 5 });
     // "how many hours do I work this week": the week's hours (it used to read today out)
@@ -886,6 +896,7 @@
     if (has(s, /\b(owe|owed|balance|money|spend|budget|safe to spend)\b/)) return out({ kind: 'ask', what: 'money' });
     if (has(s, /\b(shift|work|working|today|my day|plans?|schedule|agenda|to ?dos?)\b/)) return out({ kind: 'ask', what: 'today' });
 
+    if (has(s, /^(what needs me|what needs my attention|anything urgent|is there anything urgent|anything i need to (do|know|deal with)|what do i need to deal with|anything need(s|ing)? me)$/)) return out({ kind: 'ask', what: 'inbox' });
     // small talk, kept short
     if (has(s, /\b(tell me a joke|a joke|make me laugh|something funny)\b|^(jokes?|another joke|one more joke)$/)) return out({ kind: 'fun', what: 'joke' });
     if (has(s, /\bflip a coin\b|\bheads or tails\b|\bcoin (flip|toss)\b/)) return out({ kind: 'fun', what: 'coin' });

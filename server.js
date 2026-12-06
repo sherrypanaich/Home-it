@@ -1028,7 +1028,7 @@ async function runVoice(uid, words, free, o = {}) {
       if (c.what === 'inbox') {
         const l = H.byPrio((s.inbox || []).filter(x => !x.done));   // high priority is read first
         if (!l.length) return { say: 'Your inbox is clear' };
-        return { say: l.length + ' thing' + (l.length > 1 ? 's' : '') + ' in your inbox. ' + l.slice(0, 4).map(x => x.t).join('. ') + (l.length > 4 ? '. And ' + (l.length - 4) + ' more' : ''), do: { page: 'inbox' } };
+        return { say: l.length + ' thing' + (l.length > 1 ? 's' : '') + ' in your inbox. ' + l.slice(0, 4).map(x => String(x.t).replace(/[.!?\s]+$/, '')).join('. ') + (l.length > 4 ? '. And ' + (l.length - 4) + ' more' : ''), do: { page: 'inbox' } };
       }
       if (['bills', 'money', 'pay', 'owes', 'budget'].includes(c.what) && o.noMoney) return { say: 'I’ll keep money for when it’s just you. It’s on your phone.' };
       if (c.what === 'pay') return { say: await paySay(uid, c.did) };
@@ -1122,6 +1122,15 @@ async function runVoice(uid, words, free, o = {}) {
       }
       if (c.what === 'away') return { say: devices.awayState(uid) === 'away' ? 'Away mode is on' : 'Away mode is off. Say “I’m leaving” and everything goes off until you are back' };
       if (c.what === 'company') return { say: s.settings.company === today() ? 'Company mode is on. Money and pay are hidden until tomorrow' : 'Company mode is off. It hides money and pay while you have people over' };
+      if (c.what === 'event') {   // "when is the dentist", "when is my next appointment": from the calendar
+        const t = today(), now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), q = c.q ? CMD.norm(c.q) : '';
+        const list = H.eventList(s, t).filter(e => !e.d && !(e.date === t && e.time && H.mins(e.time) < nm));
+        const like = e => { const n = CMD.norm(e.t); return n === q || n.includes(q) || q.split(' ').every(w => n.split(' ').some(x => x === w || x.replace(/s$/, '') === w.replace(/s$/, ''))); };
+        const e = q ? list.find(like) : list[0];
+        if (!e) return { say: q ? 'I can’t find ' + c.q + ' on your calendar' : 'Nothing is coming up on your calendar' };
+        const day = e.date === t ? 'today' : e.date === H.addDays(t, 1) ? 'tomorrow' : 'on ' + dayName(e.date) + (e.date > H.addDays(t, 6) ? ', ' + new Date(e.date + 'T12:00').toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) + (e.date.slice(0, 4) !== t.slice(0, 4) ? ', ' + e.date.slice(0, 4) : '') : '');
+        return { say: (q ? e.t + ' is ' : 'Next is ' + e.t + ', ') + day + (e.time ? ' at ' + sayTime(e.time) : '') };
+      }
       if (c.what === 'onlist') {   // "is milk on the list": yes with the list's name, or no
         const q = CMD.norm(c.t), stem = w => w.replace(/(es|s)$/, ''), keys = c.list ? [c.list] : Object.keys(s.lists || {}).sort((x, y) => (y === 'shop') - (x === 'shop'));
         for (const k of keys) {

@@ -457,3 +457,26 @@ test('a question is answered, never acted on', () => {
   // a polite ask is still a request
   for (const t of ['why dont you turn on the lights', 'why not turn on the lights', 'what about the lights']) assert.equal(p(t).kind, 'lights', t);
 });
+
+test('the weather and the calendar, asked the way people ask', () => {
+  const cx = { rooms: ['Kitchen'], lights: [], lists: [{ key: 'today', name: 'To-do' }, { key: 'shop', name: 'Shopping' }] };
+  const p = t => { const { heard, score, ...c } = C.parse(t, cx); return c; };
+  // the weather ("what's the high today" read out the whole day; the others were not understood)
+  for (const t of ['whats the high today', 'whats the low tonight', 'is it nice out', 'how many degrees is it']) assert.deepEqual(p(t), { kind: 'ask', what: 'weather', when: '' }, t);
+  assert.deepEqual(p('weekly forecast'), { kind: 'ask', what: 'weather', when: 'week' });
+  assert.deepEqual(p('whats the forecast for tomorrow'), { kind: 'ask', what: 'weather', when: 'tomorrow' });
+  // an event by its name ("what time is the dentist" used to say the time now)
+  for (const t of ['when is my dentist appointment', 'what time is the dentist', 'when do i have the dentist']) assert.deepEqual(p(t), { kind: 'ask', what: 'event', q: 'dentist' }, t);
+  assert.deepEqual(p('when is moms birthday'), { kind: 'ask', what: 'event', q: 'moms birthday' });
+  // the next thing on the calendar
+  for (const t of ['when is my next appointment', 'whats my next event', 'whats on my calendar']) assert.deepEqual(p(t), { kind: 'ask', what: 'event' }, t);
+  assert.deepEqual(p('whats on my calendar today'), { kind: 'ask', what: 'today' });     // it read out the to-do list
+  assert.deepEqual(p('whats on my calendar tomorrow'), { kind: 'ask', what: 'tomorrow' });
+  assert.deepEqual(p('any events this week'), { kind: 'page', page: 'week' });
+  // what these always were
+  assert.deepEqual(p('what time is it'), { kind: 'ask', what: 'time' }); assert.deepEqual(p('what time is it now'), { kind: 'ask', what: 'time' });
+  assert.equal(p('when is my alarm').what, 'alarms'); assert.equal(p('when is payday').what, 'pay'); assert.equal(p('when is sunset').what, 'sun');
+  assert.equal(p('when is rent due').what, 'bills'); assert.equal(p('when is my next shift').what, 'nextshift'); assert.equal(p('what day is it').what, 'date');
+  // "what needs me"
+  for (const t of ['what needs me', 'anything urgent']) assert.deepEqual(p(t), { kind: 'ask', what: 'inbox' }, t);
+});
