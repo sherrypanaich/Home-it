@@ -25,7 +25,7 @@
 
 ### Fixed
 - **Hide amounts hides every amount.** With Hide amounts on, a few amounts still showed: the "a day" line under Safe to spend, the lines under Recent in Split it, the amount on an Inbox bill, and your pay on Week and on Hours and pay. They are dots now, and Hours and pay shows hours only. Your hourly rate no longer shows in that page's heading while you have company.
-- **The count on a tab no longer hides its picture.** On the phone's Today tab and on Inbox, the amber count sat on top of the amber picture and the two melted into one blob. The count now sits at the picture's corner with a thin ring around it.
+- **The count on a tab is easy to spot.** On the phone's Today tab and on Inbox, the amber count sat on top of the amber picture and the two melted into one blob. The count is now the same red dot as in Split it, Budget it and Drive it, at the corner of the picture.
 - **Sign-in links you can read.** On the join page the "sign in" link was the browser's blue, hard to read on the dark card. Links on the sign-in and join pages now use the app's own colours, the same as Split it, Budget it and Drive it.
 
 ## v2.15.0 · December 6, 2026

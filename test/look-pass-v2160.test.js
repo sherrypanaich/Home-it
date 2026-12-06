@@ -48,8 +48,8 @@ test('sign-in and join links use the app\'s own colours, never the browser\'s bl
   }
 });
 
-test('the count on a tab sits at the corner of its picture with a ring, so amber never melts into amber', () => {
-  assert.match(CSS, /\.nav__badge \{ box-shadow: 0 0 0 2px var\(--surface-100\); top: 3px; right: calc\(50% - 31px\); \}/);
+test('the count on a tab is the red dot the other apps use, at the corner of its picture with a ring', () => {
+  assert.match(CSS, /\.nav__badge \{ background: var\(--alert\); color: var\(--on-alert\); box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 6px; font: 600 12px\/20px var\(--font-sans\); top: 4px; right: auto; left: calc\(50% \+ 6px\); box-shadow: 0 0 0 2px var\(--surface-100\); \}/);
   assert.match(CSS, /\.hi-nav__item\.is-current \.nav__badge \{ box-shadow: 0 0 0 2px var\(--surface-200\); \}/);
 });
 

@@ -611,8 +611,8 @@ html[data-mode="display"] .pg__pick .hi-pick { font-size: 16px; }
 /* v2.16.0: a day with nothing booked offers Add a shift right on the card */
 .door__shift{margin-top:16px}
 
-/* v2.16.0: the count on a tab keeps a thin ring of the tab's own colour, so it never melts into the amber picture under it */
-.nav__badge { box-shadow: 0 0 0 2px var(--surface-100); top: 3px; right: calc(50% - 31px); }
+/* v2.16.0: the count on a tab is the same red dot as in Split it, Budget it and Drive it, at the corner of its picture with a thin ring of the tab's own colour. Amber on amber used to melt into one blob. */
+.nav__badge { background: var(--alert); color: var(--on-alert); box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 6px; font: 600 12px/20px var(--font-sans); top: 4px; right: auto; left: calc(50% + 6px); box-shadow: 0 0 0 2px var(--surface-100); }
 .hi-nav__item.is-current .nav__badge { box-shadow: 0 0 0 2px var(--surface-200); }
 /* Settings, General: both columns start on the same line, whatever sits under each field. */
 .pg__general > .pg__inline, .pg__general > .hi-field { align-self: start; }
