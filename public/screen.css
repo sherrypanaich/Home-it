@@ -620,7 +620,13 @@ html[data-mode="display"] .pg__pick .hi-pick { font-size: 16px; }
 .set__pair { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-1); }
 .set__pair .hi-btn { flex: none; }
 /* Settings cards: a field that follows a switch row or another field keeps its distance. */
-.set__col .hi-setting + .hi-field, .set__col .hi-field + .hi-field { margin-top: var(--space-3); }
+.hi-page .hi-card--list > .hi-setting + .hi-field, .hi-page .hi-card--list > .hi-field + .hi-field { margin-top: var(--space-3); }
 /* Only the first card in a Settings column keeps its last button in view. Lower cards are partly off the
    screen until you scroll, and a button stuck over their text hides it. */
 .set__col > .hi-card ~ .hi-card .hi-card__foot { position: static; }
+/* Ten colours sit in two even rows of five, not seven and three. */
+.pg__swatches { display: grid; grid-template-columns: repeat(5, 48px); justify-content: space-between; gap: var(--space-3) 10px; }
+/* A time box in a settings row sits at the right edge, like a switch or a stepper does. */
+.hi-setting > .pg__time { margin-left: auto; }
+/* Settings rows get a little air above and below, so two-line notes do not touch the dividers. */
+.set__col .hi-setting, .rt .hi-setting, .hi-page .hi-card--list .hi-setting { padding-block: var(--space-2); }

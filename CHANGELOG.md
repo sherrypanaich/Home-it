@@ -17,6 +17,9 @@
 - **Off when I leave fits two lines.** The note under it is shorter, so it no longer wraps to three lines beside the switch.
 - **Settings names in full.** The list of settings on the bedside screen no longer cuts off "Alarms and reminders".
 - **Settings line up.** On General, the two columns start on the same line. On Car, "Warmth" and "Run time" are short labels with one note under them, and the car is named once ("2022 Kona", not "2022 Kona Kona").
+- **Settings rows breathe.** Rows with a two-line note (Home and night, Routines, Alarms) have a little space above and below, so the words no longer touch the lines between them. The "Wakes at" time box sits at the right edge, under "Goes dark at".
+- **A wake-up light on one line.** Its row reads "6:40 AM · Wake-up light", with how long it fades, which lights and which days underneath.
+- **Ten colours in two even rows.** The colour dots in Colour and timer sit five and five, not seven and three.
 - **Forget sits beside Save.** For your partner's phone and the passenger seat, the Forget button used to float over the Save button. The two now share one line, Save on the right, and the card needs no scrolling. Further down a Settings column, a card's last button stays in its place instead of covering the text above it.
 
 ### Fixed

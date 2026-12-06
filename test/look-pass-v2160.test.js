@@ -73,3 +73,13 @@ test('Car settings: short labels, one note, and the car named once', () => {
   assert.match(JS, /Both are compared with what the weather picks/);
   assert.doesNotMatch(JS, /\[c\.year, c\.name, c\.model\]\.filter/);
 });
+
+test('Settings rows breathe, and a time box sits at the right edge like a switch', () => {
+  assert.match(CSS, /\.hi-setting > \.pg__time \{ margin-left: auto; \}/);
+  assert.match(CSS, /\.hi-page \.hi-card--list \.hi-setting \{ padding-block: var\(--space-2\); \}/);
+});
+
+test('a wake-up light row keeps its title to one line, and ten colours sit five and five', () => {
+  assert.match(JS, /s\.act === 'wake' \? 'Over ' \+ \(s\.fade \|\| 15\) \+ ' min · ' : ''/);
+  assert.match(CSS, /\.pg__swatches \{ display: grid; grid-template-columns: repeat\(5, 48px\); justify-content: space-between;/);
+});
