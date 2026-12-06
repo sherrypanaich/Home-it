@@ -280,6 +280,8 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     // a question about a light is answered and switches nothing (asking whether it was off used to turn it off)
     r = await post('/api/voice', { text: 'is the bedroom light off' }); assert.equal(r.say, 'The Bedroom light is on.'); assert.equal(b1.st.state, true);
     r = await post('/api/voice', { text: 'did i turn off the bedroom light' }); assert.equal(r.say, 'The Bedroom light is on.'); assert.equal(b1.st.state, true);
+    r = await post('/api/voice', { text: 'is company mode on' }); assert.match(r.say, /^Company mode is off/); assert.equal((await get('/api/state')).state.settings.company || '', '');
+    r = await post('/api/voice', { text: 'is away mode on' }); assert.match(r.say, /^Away mode is off/);
     r = await post('/api/voice', { text: 'why are the lights on' }); assert.match(r.say, /Bed lamp.* (is|are) on\.$/); assert.equal(b1.st.dimming, 20);
     r = await post('/api/voice', { text: 'add milk to shopping' });
     assert.equal(r.say, 'Added milk to Shopping');

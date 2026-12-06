@@ -442,6 +442,33 @@
   // "stop turning off the lights", "quit dimming the lights": asks for it to end, not for it to be done.
   const STOP_ING = /\b(?:stop|quit) (?:turning|switching|shutting|dimming|changing|setting|locking|unlocking)\b/;
   const NOT_ACTS = ['todo', 'remind', 'unknown', 'vague', 'ask', 'page', 'teach', 'train', 'yes', 'no', 'cancel', 'help'];
+  // A question is answered, never acted on. "When does my alarm go off?" turned the alarm off, "is away mode on?"
+  // switched away mode on, "what is company mode?" hid the money and "did I turn everything off?" turned everything off.
+  // Whatever the sentence would have done, it becomes the question about that thing.
+  const ASKS = /^(?:is|are|was|were|am i|did|does|has|have i|why|how come|who|whos|when|whens|what|whats|should i|shall i)\b/;
+  const NOT_ASKS = /^(?:what about|why dont you|why do not you|why not|when (?:i|we|its|it is|the|my)\b(?!.*\balarm\b))/;
+  function askOnly(c) {
+    const h = c.heard || '';
+    if (!ASKS.test(h) || NOT_ASKS.test(h)) return c;
+    const ask = o => Object.assign({ kind: 'ask', heard: h }, o);
+    switch (c.kind) {
+      case 'lights': return ask({ what: 'lights', target: c.target || 'all' });
+      case 'scene': return ask({ what: 'lights', target: 'all' });
+      case 'tv': return ask({ what: 'tv' });
+      case 'ps5': return ask({ what: 'ps5' });
+      case 'alarm': return ask({ what: 'alarms' });
+      case 'remind': return ask({ what: 'reminders' });
+      case 'timer': return ask({ what: 'timer' });
+      case 'away': return ask({ what: 'away' });
+      case 'company': return ask({ what: 'company' });
+      case 'alloff': return { kind: 'nightcheck', heard: h };
+      case 'goodnight': case 'sound': return { kind: 'unknown', heard: h };
+      case 'car': return { kind: 'page', page: 'car', heard: h };
+      case 'music': return c.act === 'what' ? c : { kind: 'music', act: 'what', heard: h };
+      case 'multi': return Object.assign({}, c, { parts: c.parts.map(x => askOnly(Object.assign({ heard: h }, x))).map(x => { const y = Object.assign({}, x); delete y.heard; return y; }) });
+    }
+    return c;
+  }
   function nowOnly(c) {
     if (c.kind && !NOT_ACTS.includes(c.kind) && (SAYS_NO.test(c.heard || '') || NOT_DO.test(c.heard || '') || STOP_ING.test(c.heard || ''))) return { kind: 'no', heard: c.heard };
     return forLater(c, c.heard || '') ? { kind: 'later', heard: c.heard } : otherDay(c);
@@ -516,7 +543,7 @@
     const cs = [];
     for (let i = 0; i < parts.length; i++) {
       const said = i && verb && !DOING.test(parts[i]) ? verb + ' ' + parts[i] : parts[i];
-      const x = secsToo(nowOnly(parseOne(said, ctx)));
+      const x = secsToo(nowOnly(askOnly(parseOne(said, ctx))));
       if (!THINGS.includes(x.kind) || x.need) return c;
       const { heard, ...part } = x;
       cs.push(Object.defineProperty(part, 'said', { value: said }));
@@ -526,7 +553,7 @@
   function parse(text, ctx) {
     ctx = ctx || {};
     const mine = MW && ctx.mine && ctx.mine.length ? ctx.mine : null, s = norm(text);
-    const one = t => andToo(laterToo(secsToo(nowOnly(parseOne(t, ctx))), ctx), ctx);
+    const one = t => andToo(laterToo(secsToo(nowOnly(askOnly(parseOne(t, ctx)))), ctx), ctx);
     if (!mine || teachIn(s)) return one(s);   // teaching a word is read as said
     const swapped = MW.apply(s, mine);
     if (swapped === s) return one(s);
@@ -811,7 +838,7 @@
       // "is the kitchen light off?", "did I turn off the lights?", "why are the lights on?": questions, answered
       // (they used to switch the lights: asking whether the kitchen light was off turned it off)
       if (has(s, /^(are|is) (the |my )?(\w+ )?lights? on\b|^which lights\b|^what lights\b/)
-        || (has(s, /^(is|are|was|were|did (i|we|you|someone|somebody|anyone|anybody)|have i|has (someone|anyone)|why|how come|who|when did)\b/) && has(s, /\b(lights?|lamps?|bulbs?)\b/) && has(s, /\b(on|off)\b/)))
+        || (has(s, /^(is|are|was|were|did (i|we|you|someone|somebody|anyone|anybody)|have i|has (someone|anyone)|why|how come|who|when did)\b/) && !has(s, /^(why dont you|why do not you|why not)\b/) && has(s, /\b(lights?|lamps?|bulbs?)\b/) && has(s, /\b(on|off)\b/)))
         return out({ kind: 'ask', what: 'lights', target: t ? t.t : 'all' });
       const lc = lightCmd(s, ctx, t);
       // "sleep mode", "night mode": a mode that isn't a scene. Say so, instead of turning every light on (it did, even at night).

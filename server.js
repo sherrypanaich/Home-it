@@ -1119,6 +1119,8 @@ async function runVoice(uid, words, free, o = {}) {
         if (w && w.ok) bits.push(`${skyWords(w.tomorrow.code)}, high ${w.tomorrow.hi}`);
         return { say: bits.join('. ') + '.' };
       }
+      if (c.what === 'away') return { say: devices.awayState(uid) === 'away' ? 'Away mode is on' : 'Away mode is off. Say “I’m leaving” and everything goes off until you are back' };
+      if (c.what === 'company') return { say: s.settings.company === today() ? 'Company mode is on. Money and pay are hidden until tomorrow' : 'Company mode is off. It hides money and pay while you have people over' };
       if (c.what === 'onlist') {   // "is milk on the list": yes with the list's name, or no
         const q = CMD.norm(c.t), stem = w => w.replace(/(es|s)$/, ''), keys = c.list ? [c.list] : Object.keys(s.lists || {}).sort((x, y) => (y === 'shop') - (x === 'shop'));
         for (const k of keys) {

@@ -434,4 +434,18 @@ test('a question is answered, never acted on', () => {
   // asking what goodnight does is not saying goodnight (it ran the whole goodnight)
   for (const t of ['what happens if i say goodnight', 'what does goodnight do']) assert.notEqual(p(t).kind, 'goodnight', t);
   for (const t of ['goodnight', 'good night', 'im going to bed']) assert.equal(p(t).kind, 'goodnight', t);
+  // alarms: "when does my alarm go off" turned the alarm off
+  for (const t of ['when does my alarm go off', 'why did my alarm go off', 'did the alarm go off', 'who set the alarm', 'should i set an alarm']) assert.deepEqual(p(t), { kind: 'ask', what: 'alarms' }, t);
+  assert.equal(p('turn off my alarm').kind, 'alarm'); assert.equal(p('wake me up at 7').kind, 'alarm');
+  // away mode and company mode: asking about one switched it on
+  for (const t of ['is away mode on', 'did i turn on away mode', 'what is away mode']) assert.deepEqual(p(t), { kind: 'ask', what: 'away' }, t);
+  for (const t of ['is company mode on', 'what is company mode']) assert.deepEqual(p(t), { kind: 'ask', what: 'company' }, t);
+  assert.deepEqual(p('away mode'), { kind: 'away', on: true }); assert.deepEqual(p('company mode'), { kind: 'company', on: true });
+  // a scene, everything off, the volume
+  for (const t of ['what does movie mode do', 'is movie mode on']) assert.deepEqual(p(t), { kind: 'ask', what: 'lights', target: 'all' }, t);
+  assert.equal(p('movie mode').kind, 'lights');
+  assert.deepEqual(p('did i turn everything off'), { kind: 'nightcheck' }); assert.equal(p('turn everything off').kind, 'alloff');
+  assert.deepEqual(p('is the volume up'), { kind: 'ask', what: 'tv' });
+  // a polite ask is still a request
+  for (const t of ['why dont you turn on the lights', 'why not turn on the lights', 'what about the lights']) assert.equal(p(t).kind, 'lights', t);
 });
