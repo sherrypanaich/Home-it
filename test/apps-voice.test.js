@@ -103,6 +103,7 @@ test.before(async () => {
   proc = spawn('node', [SERVER], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise(res => proc.stdout.on('data', d => String(d).includes('running at') && res()));
   const r = await call('/api/login', { name: 'Sherry', password: 'correct horse' }); cookie = (r.headers.get('set-cookie') || '').split(';')[0];
+  await call('/api/op', { op: 'settings.set', args: { key: 'wake', value: 'jar' } });   // these are the “Jar” tests; new homes start on “Jarvis” (jarvis.test.js)
 });
 test.after(async () => { proc.kill(); await new Promise(r => proc.exitCode != null ? r() : proc.on('exit', r)); fake.close(); apps.close(); fs.rmSync(DATA, { recursive: true, force: true }); });
 

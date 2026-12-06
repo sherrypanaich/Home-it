@@ -140,7 +140,7 @@
     document.querySelectorAll('[data-voicestate]').forEach(function(e){ e.textContent = st; });
     document.querySelectorAll('[data-voicestate-short]').forEach(function(e){ e.textContent = document.documentElement.classList.contains('hi-hearing') ? 'Hearing' : on ? 'On' : 'Off'; });
     buttons.forEach(function(b){ b.classList.toggle('live', mode === 'vosk' || mode === 'listener' || srOn); b.setAttribute('aria-label', mode === 'vosk' || mode === 'listener' ? 'Voice is listening for “' + wakeName() + '”. Tap to talk now' : 'Talk to Home it'); b.title = lastErr || ''; }); }
-  function wakeName(){ var w = o.settings().wake || 'jar'; return w.charAt(0).toUpperCase() + w.slice(1); }
+  function wakeName(){ var w = o.settings().wake || 'jarvis'; return w.charAt(0).toUpperCase() + w.slice(1); }
   function mic(btn){
     if (!o || !o.laptop()) { btn.hidden = true; return; }
     buttons.push(btn); btn.classList.add('vmic'); if (!btn.innerHTML.trim()) btn.innerHTML = MIC;

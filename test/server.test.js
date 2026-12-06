@@ -176,6 +176,7 @@ test('the laptop-only door stays shut to everyone else', async () => {
 });
 
 test('the always-on listener talks to the app only with the laptop secret, and only after the wake word', async () => {
+  await call('/api/op', { op: 'settings.set', args: { key: 'wake', value: 'jar' } });   // these are the “Jar” tests; new homes start on “Jarvis” (jarvis.test.js)
   const lk = JSON.parse(fs.readFileSync(path.join(DATA, 'server.lock'), 'utf8'));
   const heard = (text, token = lk.token) => fetch(BASE + '/api/local/voice', { method: 'POST', headers: { 'X-Local-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(async r => ({ status: r.status, json: await r.json() }));
   assert.equal((await heard('jar lights off', 'x'.repeat(lk.token.length))).status, 404);
@@ -225,7 +226,7 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   const hdr = { 'X-Local-Token': lk.token, 'Content-Type': 'application/json' };
   const heard = body => fetch(BASE + '/api/local/voice', { method: 'POST', headers: hdr, body: JSON.stringify(body) }).then(r => r.json());
   const w = await fetch(BASE + '/api/local/voice/words', { headers: hdr }).then(r => r.json());
-  assert.equal(w.heyJarvis, false); assert.ok(w.wakeWords.includes('jar'));   // Sherry picked Jar; Hey Jarvis only when the wake word is Jarvis
+  assert.equal(w.heyJarvis, true); assert.ok(w.wakeWords.includes('jar'));   // on Jar, “Hey Jarvis” works too, with its own listener
   let r = await heard({ text: 'What day is it?', free: 'What day is it?', woke: true });
   assert.match(r.say, /^It’s \w+day, \w+ \d+$/); assert.equal(r.spoken, true);   // no screen open: the laptop says it (HOME_IT_QUIET keeps tests silent)
   r = await heard({ text: 'Hey Jarvis, what day is it?', woke: true }); assert.match(r.say, /^It’s \w+day/);   // whisper sometimes keeps the wake word

@@ -100,7 +100,10 @@ test('with bank-style bill names the display shows plain names, no row runs into
   } finally { await browser.close(); }
 });
 
-test('version and notes say v2.12.1', () => {
-  assert.match(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), /const VERSION = '2\.12\.1'/);
-  assert.match(fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'), /^## v2\.12\.1 · /m);
+test('the notes have v2.12.1, and the version is the newest entry in the notes', () => {
+  const notes = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+  assert.match(notes, /^## v2\.12\.1 · /m);
+  // not pinned to one number, so the next release doesn't fail here
+  const top = /^## v(\d+\.\d+\.\d+) · /m.exec(notes)[1];
+  assert.match(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), new RegExp("const VERSION = '" + top.replace(/\./g, '\\.') + "'"));
 });
