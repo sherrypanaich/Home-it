@@ -814,7 +814,9 @@
       if (has(s, /^(add|put) .*\b(to|on) (the|my|that) timer\b|\bextend (the|my) timer\b|\b\d+ (more|extra) (minutes?|mins?|seconds?|hours?)\b|\b(more|extra) time\b/)) return out({ kind: 'timer', cant: 'add' });
       if (has(s, /\b(pause|unpause|resume|hold)\b/)) return out({ kind: 'timer', cant: 'pause' });
       const m = minutesIn(s) ?? (/\b(\d+)\b/.exec(s) ? +/\b(\d+)\b/.exec(s)[1] : null);
-      if (m) return out({ kind: 'timer', min: Math.max(1, Math.min(180, Math.round(m))) });
+      // up to a day ("set a timer for 4 hours" used to become a 3 hour timer without a word); past that it says so
+      if (m > 1440) return out({ kind: 'timer', cant: 'long' });
+      if (m) return out({ kind: 'timer', min: Math.max(1, Math.round(m)) });
       return out({ kind: 'timer', need: 'time' });   // asks "For how long?"
     }
 

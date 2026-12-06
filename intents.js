@@ -85,7 +85,7 @@
     '<can> <set> <a> timer (for|of) {duration} <pls>', '<can> <set> <a> {duration} timer <pls>', '<can> <set> <a> timer {duration}', 'timer [(for|of)] {duration}',
     '{duration} timer', '<can> count down [(from|for)] {duration}', 'countdown [(from|for)] {duration}', '<can> time {duration}', 'start [(a|the)] {duration} countdown',
     '<can> <set> <a> timer for {duration} for [<the>] {what}', '<can> <set> <a> {duration} timer for [<the>] {what}', 'tell me (in|after) {duration}'
-  ], v => ({ kind: 'timer', min: Math.max(1, Math.min(180, Math.round(v.duration))) }));
+  ], v => v.duration > 1440 ? { kind: 'timer', cant: 'long' } : { kind: 'timer', min: Math.max(1, Math.round(v.duration)) });   // up to a day
   add('timer.set.ask', ['<can> <set> <a> timer <pls>', '<can> <set> <a> countdown', 'timer', 'new timer', 'i need a timer'], () => ({ kind: 'timer', need: 'time' }));
   add('timer.off', ['<can> <cancel> [<all>] [<a>] timer[s] <pls>', '<can> <turn> [<a>] timer off', 'timer off', 'no timer', 'never mind the timer', '<cancel> [the] countdown'],
     () => ({ kind: 'timer', min: 0 }));

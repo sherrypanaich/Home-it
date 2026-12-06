@@ -345,6 +345,9 @@ test('a timer keeps its seconds, and car things said without the word car get an
   assert.equal(p('set a timer for 2 and a half minutes').sec, 150); assert.equal(p('set a timer for 10 minutes and 30 seconds').sec, 630);
   for (const s of ['set a timer for 2 minutes', 'set a timer for 120 seconds', 'timer 10', 'set a timer for an hour and a half']) assert.equal(p(s).sec, undefined, s);
   assert.equal(p('set a timer for 90 seconds').min, 2);   // the whole minutes stay as they were
+  // a long timer keeps its length ("4 hours" used to become 3 hours without a word); past a day it says it can't
+  assert.deepEqual([p('set a timer for 4 hours').min, p('set a timer for 200 minutes').min, p('timer 10 hours').min], [240, 200, 600]);
+  assert.equal(p('set a timer for 30 hours').cant, 'long');
   for (const s of ['honk the horn', 'open the trunk', 'pop the trunk', 'roll down the windows', 'open the sunroof']) assert.deepEqual([p(s).kind, p(s).what], ['cant', 'car'], s);
   for (const s of ['open the windows', 'close the blinds']) assert.equal(p(s).kind, 'unknown', s);
 });

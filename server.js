@@ -822,6 +822,7 @@ async function runVoice(uid, words, free, o = {}) {
     case 'company': { applyOp(uid, 'company.set', { on: c.on }); changed(uid); return { say: c.on ? 'Company mode on. Money is hidden' : 'Company mode off' }; }
     case 'timer': {
       if (c.need === 'time') return { say: 'For how long?', follow: { k: 'timer' } };
+      if (c.cant === 'long') return { say: 'A timer can run for up to a day. For longer, set a reminder' };
       if (c.cant) return { say: c.cant === 'add' ? 'I can’t add time to a timer yet. Set a new timer and it takes over' : 'I can’t pause a timer yet. You can cancel it or set a new one' };
       // A timer set by voice is kept here and rings on the laptop and on every open screen, like an alarm. It used to be
       // left to an open screen to count down, and since v2.1.0 the screen never did: with the home screen up, "set a
