@@ -13,6 +13,8 @@
 - **Now, not Next.** A shift you are in the middle of is marked Now in the day's list.
 - **Pages start the same way.** Room and Money lead with their title in the same place as Inbox and Week. Money says how fresh its numbers are right under the title.
 - **Pop-ups end the same way.** The Timer has Close beside Start, the same as Sleep sound, and its minutes sit in two even rows. The White choices for a light sit in one even row.
+- **Hours and pay without the zeros.** A week with no shifts says "No shifts" instead of "0 h" and "$0".
+- **Off when I leave fits two lines.** The note under it is shorter, so it no longer wraps to three lines beside the switch.
 - **Settings names in full.** The list of settings on the bedside screen no longer cuts off "Alarms and reminders".
 
 ### Fixed

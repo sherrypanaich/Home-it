@@ -52,3 +52,7 @@ test('the count on a tab sits at the corner of its picture with a ring, so amber
   assert.match(CSS, /\.nav__badge \{ box-shadow: 0 0 0 2px var\(--surface-100\); top: 3px; right: calc\(50% - 31px\); \}/);
   assert.match(CSS, /\.hi-nav__item\.is-current \.nav__badge \{ box-shadow: 0 0 0 2px var\(--surface-200\); \}/);
 });
+
+test('a week with no shifts says so, without a row of zeros', () => {
+  assert.match(JS, /\(w\.mins \? H\.fmtHours\(w\.mins\) : 'No shifts'\), rate && !hide && w\.mins \? H\.money\(w\.pay\) : ''\)/);
+});

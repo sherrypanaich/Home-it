@@ -479,7 +479,7 @@
       + '<p class="hi-caption">Scenes</p>' + scene('goodnight', 'moon-stars', 'Goodnight', hasHome() ? 'Everything off, screen dims' : 'The screen dims to the clock')
       + (hasHome() ? (b.length ? scene('bright', 'sun', 'Lights on', 'Every light at full') + scene('relax', 'lamp', 'Relax', 'Warm and low, 30%') : '')
         + (away() ? scene('home', 'house-line', 'I’m home', 'Away since ' + (auto.since ? H.fmtTime(H.hhmm(new Date(auto.since).getHours() * 60 + new Date(auto.since).getMinutes())) : 'earlier'), true) : scene('out', 'person-simple-walk', 'Heading out', 'Lights and TV off'))
-        + (auto && auto.hasPhone ? '<div class="hi-setting room__away"><span>Off when I leave<span class="hi-setting__note">Everything turns off once ' + esc(auto.phone || 'your phone') + ' is out of the house</span></span><button class="hi-switch" role="switch" aria-checked="' + !!auto.auto + '" aria-label="Turn everything off when I leave" data-awayauto></button></div>' : '') : '')
+        + (auto && auto.hasPhone ? '<div class="hi-setting room__away"><span>Off when I leave<span class="hi-setting__note">All off once ' + esc(auto.phone || 'your phone') + ' leaves the house</span></span><button class="hi-switch" role="switch" aria-checked="' + !!auto.auto + '" aria-label="Turn everything off when I leave" data-awayauto></button></div>' : '') : '')
       + '<div class="room__voice">' + voiceHint(b.length ? 'lights off' : 'goodnight') + '</div></section>'
       + (hasHome() ? '<section class="room__mid"><div class="room__tiles' + (b.length > 4 ? ' room__tiles--many' : '') + '">' + tiles + '</div>' + musicCard()
         + (gone.length ? notice('wifi-slash', 'alert', gone.length > 1 ? gone.length + ' lights aren’t answering' : gone[0].name + ' is offline', 'Check the switch on the wall', '<button class="hi-btn hi-btn--secondary" data-find>Retry</button>') : '') + '</section>'
@@ -732,7 +732,7 @@
       + (hide ? '<p class="pg__quiet">Pay is hidden while you have company.</p>' : '') + '</section>';
     var wk = weeks.map(function(w, i){
       var f = w.days[0].date, t = w.days[6].date;
-      return moneyRow('calendar-blank', i === 0 ? 'glow' : '', H.MONTHS[+f.slice(5, 7) - 1] + ' ' + +f.slice(8) + ' – ' + (f.slice(5, 7) === t.slice(5, 7) ? '' : H.MONTHS[+t.slice(5, 7) - 1] + ' ') + +t.slice(8), (i === 0 ? 'This week · ' : '') + H.fmtHours(w.mins), rate && !hide ? H.money(w.pay) : '');
+      return moneyRow('calendar-blank', i === 0 ? 'glow' : '', H.MONTHS[+f.slice(5, 7) - 1] + ' ' + +f.slice(8) + ' – ' + (f.slice(5, 7) === t.slice(5, 7) ? '' : H.MONTHS[+t.slice(5, 7) - 1] + ' ') + +t.slice(8), (i === 0 ? 'This week · ' : '') + (w.mins ? H.fmtHours(w.mins) : 'No shifts'), rate && !hide && w.mins ? H.money(w.pay) : '');   // a week off says so, without a row of zeros
     }).join('');
     var top = months.reduce(function(a, m){ return Math.max(a, m.mins); }, 1);
     var mo = months.slice(0, 7).map(function(m, i){
