@@ -573,3 +573,6 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; -webkit-user
 /* v2.15.0: small links and pills you can tap get a finger-sized area around them, without moving anything */
 .door__link, .pg__ppill { position: relative; }
 .door__link::after, .pg__ppill::after { content: ""; position: absolute; inset: -6px 0; }
+/* v2.15.0 sheets: one button alone in the row takes the whole width (TV Done, timer Start), so every sheet ends the same way */
+.hi-sheet__keys > :only-child { grid-column: 1 / -1; }
+.pg__tsheet .hi-timer__keys > .hi-btn:only-child { flex: 1; }

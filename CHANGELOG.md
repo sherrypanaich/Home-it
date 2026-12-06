@@ -10,6 +10,7 @@
 - **Inbox: one line for the details.** Each item shows what it is about, then one line with its priority, day, amount and who sent it. A late one turns red.
 - **Week: the weather, the hours, the days off.** From today on, each day shows its forecast beside the date. Each shift says how long it is, a day with nothing in it says Day off, and events from your calendar read the same as your own.
 - **Car: what the next start will do.** Above Start car is one line: how long it warms up, to what temperature, and whether the defrost, wheel and seat come on.
+- **Pop-ups end the same way.** A pop-up with one button (Done on the TV, Start on the kitchen timer) gives it the whole width, like the others. The small links at the top of a Today card ("4 things", "2 of 10") and the weather warning are easier to hit with a finger.
 
 ### Fixed
 - Sunrise and sunset on the Weather page no longer wrap in the wrong order.
