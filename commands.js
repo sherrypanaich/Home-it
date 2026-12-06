@@ -161,7 +161,7 @@
     if (/^(restart|start over|restart (the |this )?song|play (this|the) song from the (start|beginning))$/.test(s)) return M({ act: 'restart' });
     if (/\bshuffle\b/.test(s)) return M({ act: 'shuffle', on: !/\b(off|stop|no)\b/.test(s) });
     if (/\b(repeat|on repeat|loop)\b/.test(s) && /\b(song|music|this|it|playlist|off|on)\b/.test(s)) return M({ act: 'repeat', on: !/\b(off|stop|no)\b/.test(s), one: /\b(song|this|track)\b/.test(s) });
-    if (/^(what|whats|what is|who|whos|who is)\b.*\b(playing|song|singing|sings|this song|artist|track)\b/.test(s) || /^(name this song|what song is (this|that|it))$/.test(s)) return M({ act: 'what' });
+    if (/^(what|whats|what is|who|whos|who is)\b.*\b(playing|song|singing|sings|this song|artist|track)\b/.test(s) || /^(name this song|what song is (this|that|it))$/.test(s) || /^is (the |any |my )?(music|anything|something|spotify|a song) (still )?(playing|on)( right now| now)?$/.test(s)) return M({ act: 'what' });
     if (/\b(music|song|spotify|songs)\b/.test(s) && /\b(volume|louder|quieter|softer|turn (it |the music |the song )?(up|down)|up|down)\b/.test(s)) {
       const n = /\b(\d{1,3}) ?(percent)?\b/.exec(s);
       if (n && /\b(to|at|volume)\b/.test(s)) return M({ act: 'volume', to: Math.max(0, Math.min(100, +n[1])) });
@@ -593,6 +593,9 @@
     // "is the TV on?" is a question: it gets an answer (it used to switch the TV on)
     const q = /^(?:is|are|was|did i leave|have i left) (?:the |my )?(tv|television|telly|ps5|playstation)(?: still| turned| switched| left)? (?:on|off|running|playing)(?: right now| now| still)?$/.exec(s);
     if (q) return out({ kind: 'ask', what: /ps5|playstation/.test(q[1]) ? 'ps5' : 'tv', score: 5 });
+    // "is Spotify on the TV?", "why is the TV on?", "who turned the TV off?", "did I turn off the TV?": the same
+    const q2 = /^(?:is|are|was|were|did (?:i|we|you|someone|anyone)|have i|why|how come|who|when did)\b.*\b(tv|television|telly|ps5|playstation)\b/.exec(s);
+    if (q2 && /\b(on|off|running|playing)\b/.test(s) && !/\b(lights?|lamps?|timer|alarm|list)\b/.test(s)) return out({ kind: 'ask', what: /ps5|playstation/.test(q2[1]) ? 'ps5' : 'tv', score: 5 });
     // "volume 20", "set the volume to 50": the music's volume when it is playing; the TV can only go up or down
     // (these used to open the Devices page and say nothing)
     const vol = /^(?:(?:set|turn|put|change|make) )?(?:the )?(tv |television |music |spotify )?volume (?:to |at )?(\d{1,3})(?: percent)?$/.exec(s);
@@ -723,7 +726,7 @@
 
     // Goodnight: the screen goes dark and the lights go off
     // ("not a good night", "I'm not going to bed yet" are not it)
-    if (has(s, /\bgood ?night\b|\bgoing to (bed|sleep)\b|\bbed ?time mode\b/) && !has(s, /\b(dont|do not|never|not|isnt|wasnt)\b/)) return out({ kind: 'goodnight' });
+    if (has(s, /\bgood ?night\b|\bgoing to (bed|sleep)\b|\bbed ?time mode\b/) && !has(s, /\b(dont|do not|never|not|isnt|wasnt)\b/) && !has(s, /^(what|whats|how|why|when|who|does|did|is|if|tell me what)\b/)) return out({ kind: 'goodnight' });
 
     // "honk the horn", "open the trunk", "roll down the windows": the car, though the word isn't said, and not something Home it can do
     if (has(s, /^(?:please )?(?:honk|beep|sound) (?:the |my )?horn\b|^(?:please )?(?:open|close|pop|shut|unlock|lock) (?:the |my )?(?:trunk|sunroof|tailgate)\b|^(?:please )?roll (?:down|up) (?:the |my )?windows?\b/)) return out({ kind: 'cant', what: 'car' });
@@ -778,7 +781,7 @@
     if (has(s, /^how (much time|long) (is )?(left|remaining)\b/)) return out({ kind: 'ask', what: 'timer' });
     if (has(s, /\btimer\b|\bcount ?down\b/) || has(s, /^(set|start) (a )?\d+ ?(minute|min|hour|second)/)) {
       if (has(s, /\b(cancel|stop|off|clear|delete|remove|end)\b/)) return out({ kind: 'timer', min: 0 });
-      if (has(s, /\b(how (long|much)|left|remaining)\b|^(?:show|check)(?: me)? (?:the|my) timer$/)) return out({ kind: 'ask', what: 'timer' });   // "show the timer" used to ask "For how long?"
+      if (has(s, /\b(how (long|much)|left|remaining)\b|^(?:show|check)(?: me)? (?:the|my) timer$|^(?:is|are|was|do i have|did i set|have i got) (?:the |my |a |there a |there any )?timers?\b/)) return out({ kind: 'ask', what: 'timer' });   // "show the timer" used to ask "For how long?"
       // Adding time to the one that is running, or pausing it, can't be done yet. Saying so beats what it used to do:
       // "add 5 minutes to the timer" threw the running timer away for a new 5-minute one, and "pause the timer" asked "For how long?"
       if (has(s, /^(add|put) .*\b(to|on) (the|my|that) timer\b|\bextend (the|my) timer\b|\b\d+ (more|extra) (minutes?|mins?|seconds?|hours?)\b|\b(more|extra) time\b/)) return out({ kind: 'timer', cant: 'add' });
@@ -805,7 +808,11 @@
     const whiteish = has(s, /^(make it |make them |set it to |go )?(warm|warmer|cool|cooler|soft|neutral|daylight|candle|candlelight)( white)?( lights?)?$/);
     if (has(s, /^(show|go to|switch to|take me to) (me )?(the |my )?lights?( page)?$/)) return out({ kind: 'page', page: 'lights' });
     if (lightWord || t || colourish || sceneish || whiteish || has(s, /^(turn|switch) (it |them )?(on|off)$/)) {
-      if (has(s, /^(are|is) (the |my )?(\w+ )?lights? on\b|^which lights\b|^what lights\b/)) return out({ kind: 'ask', what: 'lights', target: t ? t.t : 'all' });
+      // "is the kitchen light off?", "did I turn off the lights?", "why are the lights on?": questions, answered
+      // (they used to switch the lights: asking whether the kitchen light was off turned it off)
+      if (has(s, /^(are|is) (the |my )?(\w+ )?lights? on\b|^which lights\b|^what lights\b/)
+        || (has(s, /^(is|are|was|were|did (i|we|you|someone|somebody|anyone|anybody)|have i|has (someone|anyone)|why|how come|who|when did)\b/) && has(s, /\b(lights?|lamps?|bulbs?)\b/) && has(s, /\b(on|off)\b/)))
+        return out({ kind: 'ask', what: 'lights', target: t ? t.t : 'all' });
       const lc = lightCmd(s, ctx, t);
       // "sleep mode", "night mode": a mode that isn't a scene. Say so, instead of turning every light on (it did, even at night).
       if (!(sceneish && !lightWord && !t && !colourish && !whiteish && lc.kind === 'lights' && lc.want.on === true && Object.keys(lc.want).length === 1)) return out(lc);

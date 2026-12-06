@@ -413,3 +413,25 @@ test('things said about lists: we need milk, is it on the list, what do we need,
   // "remember to" is a to-do, like "don't forget to"
   assert.deepEqual(p('remember to call the dentist'), { kind: 'todo', t: 'call the dentist', list: 'today', listName: 'Today' });
 });
+
+test('a question is answered, never acted on', () => {
+  const cx = { rooms: ['Bedroom', 'Kitchen'], lights: [{ mac: 'x1', name: 'Desk lamp' }], lists: [{ key: 'today', name: 'To-do' }, { key: 'shop', name: 'Shopping' }] };
+  const p = t => { const { heard, score, ...c } = C.parse(t, cx); return c; };
+  // the lights: these used to switch them ("is the kitchen light off" turned it off, "why are the lights on" turned them all on)
+  assert.deepEqual(p('is the kitchen light off'), { kind: 'ask', what: 'lights', target: 'room:Kitchen' });
+  assert.deepEqual(p('are the lights off in the bedroom'), { kind: 'ask', what: 'lights', target: 'room:Bedroom' });
+  for (const t of ['did i turn off the lights', 'why are the lights on', 'who turned on the lights', 'did someone turn the lights off', 'were the lights on all night']) assert.deepEqual(p(t), { kind: 'ask', what: 'lights', target: 'all' }, t);
+  assert.deepEqual(p('is the desk lamp on'), { kind: 'ask', what: 'lights', target: 'mac:x1' });
+  // saying it still does it
+  assert.deepEqual(p('turn off the kitchen light'), { kind: 'lights', target: 'room:Kitchen', want: { on: false } });
+  assert.deepEqual(p('can you turn on the lights'), { kind: 'lights', target: 'all', want: { on: true } });
+  // the TV, the timer, the music
+  for (const t of ['is spotify on the tv', 'why is the tv on', 'did you turn off the tv', 'who turned the tv off']) assert.deepEqual(p(t), { kind: 'ask', what: 'tv' }, t);
+  assert.equal(p('turn on the tv').kind, 'tv');
+  for (const t of ['is the timer on', 'is there a timer', 'do i have a timer set']) assert.deepEqual(p(t), { kind: 'ask', what: 'timer' }, t);
+  assert.deepEqual(p('set a timer for 5 minutes'), { kind: 'timer', min: 5 });
+  for (const t of ['is the music playing', 'is anything playing']) assert.deepEqual(p(t), { kind: 'music', act: 'what' }, t);
+  // asking what goodnight does is not saying goodnight (it ran the whole goodnight)
+  for (const t of ['what happens if i say goodnight', 'what does goodnight do']) assert.notEqual(p(t).kind, 'goodnight', t);
+  for (const t of ['goodnight', 'good night', 'im going to bed']) assert.equal(p(t).kind, 'goodnight', t);
+});

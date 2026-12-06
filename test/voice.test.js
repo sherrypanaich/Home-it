@@ -277,6 +277,10 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     assert.deepEqual(r.rooms, ['Bedroom']);
     r = await post('/api/voice', { text: 'bedroom lights to twenty percent' });
     assert.equal(r.say, 'Bedroom lights at 20%'); assert.equal(b1.st.dimming, 20);
+    // a question about a light is answered and switches nothing (asking whether it was off used to turn it off)
+    r = await post('/api/voice', { text: 'is the bedroom light off' }); assert.equal(r.say, 'The Bedroom light is on.'); assert.equal(b1.st.state, true);
+    r = await post('/api/voice', { text: 'did i turn off the bedroom light' }); assert.equal(r.say, 'The Bedroom light is on.'); assert.equal(b1.st.state, true);
+    r = await post('/api/voice', { text: 'why are the lights on' }); assert.match(r.say, /Bed lamp.* (is|are) on\.$/); assert.equal(b1.st.dimming, 20);
     r = await post('/api/voice', { text: 'add milk to shopping' });
     assert.equal(r.say, 'Added milk to Shopping');
     assert.equal((await get('/api/state')).state.lists.shop[0].t, 'milk');

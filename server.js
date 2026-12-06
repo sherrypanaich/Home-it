@@ -1175,7 +1175,20 @@ async function runVoice(uid, words, free, o = {}) {
         const bits = []; if (m.split && m.split.ok) bits.push('Split it: ' + m.split.big + ' ' + (m.split.sub || '')); if (m.budget && m.budget.ok) bits.push('Budget it: ' + m.budget.big + ' ' + (m.budget.sub || '').split(' · ')[0]);
         return { say: bits.length ? bits.join('. ') : 'Split it and Budget it aren’t linked yet.' };
       }
-      if (c.what === 'lights') { const v = await lights.view(uid); const on = v.bulbs.filter(b => b.now && b.now.on); return { say: !v.bulbs.length ? 'No lights set up yet.' : on.length ? on.map(b => b.name).join(', ') + (on.length > 1 ? ' are' : ' is') + ' on.' : 'All the lights are off.' }; }
+      if (c.what === 'lights') {
+        const v = await lights.view(uid);
+        if (!v.bulbs.length) return { say: 'No lights set up yet.' };
+        // asked about one room or one light ("is the kitchen light off?"): the answer is about that one
+        const t = c.target || 'all', room = t.startsWith('room:') ? t.slice(5) : '', one = t.startsWith('mac:') ? v.bulbs.find(b => b.mac === t.slice(4)) : null;
+        const mine = room ? v.bulbs.filter(b => (b.room || '').toLowerCase() === room.toLowerCase()) : one ? [one] : null;
+        if (mine && mine.length) {
+          const on = mine.filter(b => b.now && b.now.on), name = one ? one.name : 'The ' + room + ' light' + (mine.length > 1 ? 's' : '');
+          if (mine.every(b => b.gone)) return { say: name + (mine.length > 1 ? ' aren’t' : ' isn’t') + ' answering.' };
+          return { say: !on.length ? name + (mine.length > 1 ? ' are' : ' is') + ' off.' : on.length === mine.length ? name + (mine.length > 1 ? ' are' : ' is') + ' on.' : on.map(b => b.name).join(', ') + (on.length > 1 ? ' are' : ' is') + ' on in the ' + room + '.' };
+        }
+        const on = v.bulbs.filter(b => b.now && b.now.on);
+        return { say: on.length ? on.map(b => b.name).join(', ') + (on.length > 1 ? ' are' : ' is') + ' on.' : 'All the lights are off.' };
+      }
       const v = await dayNow(uid), left = s.lists.today.filter(x => !x.d).length, bits = [];
       if (v.phase === 'working') bits.push('You’re at work until ' + sayTime(H.hhmm(v.endM)));
       else if (v.phase === 'before' || v.phase === 'soon') bits.push('Work at ' + sayTime(v.shift.start) + ', leave by ' + sayTime(H.hhmm(v.leaveM)));
