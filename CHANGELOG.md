@@ -16,6 +16,7 @@
 - **Settings names in full.** The list of settings on the bedside screen no longer cuts off "Alarms and reminders".
 
 ### Fixed
+- **The count on a tab no longer hides its picture.** On the phone's Today tab and on Inbox, the amber count sat on top of the amber picture and the two melted into one blob. The count now sits at the picture's corner with a thin ring around it.
 - **Sign-in links you can read.** On the join page the "sign in" link was the browser's blue, hard to read on the dark card. Links on the sign-in and join pages now use the app's own colours, the same as Split it, Budget it and Drive it.
 
 ## v2.15.0 · December 6, 2026

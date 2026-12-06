@@ -610,3 +610,7 @@ html[data-mode="display"] .pg__pick .hi-pick { font-size: 16px; }
 
 /* v2.16.0: a day with nothing booked offers Add a shift right on the card */
 .door__shift{margin-top:16px}
+
+/* v2.16.0: the count on a tab keeps a thin ring of the tab's own colour, so it never melts into the amber picture under it */
+.nav__badge { box-shadow: 0 0 0 2px var(--surface-100); top: 3px; right: calc(50% - 31px); }
+.hi-nav__item.is-current .nav__badge { box-shadow: 0 0 0 2px var(--surface-200); }
