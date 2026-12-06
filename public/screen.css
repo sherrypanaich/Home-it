@@ -585,3 +585,6 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; -webkit-user
 .pg__inline + .hi-setting { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 /* a link dressed as a button (Sign out) reads like the buttons beside it: no underline */
 a.hi-btn { text-decoration: none; }
+/* a typing form under a list of rows starts with some air, and the button under it does not touch the form's own Save */
+.hi-ready + .set__form { padding-top: var(--space-3); }
+.set__form + .hi-card__foot { margin-top: var(--space-3); }
