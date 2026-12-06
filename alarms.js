@@ -48,11 +48,13 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped =
   }
 
   // days: it repeats on those weekdays. when: an exact moment (ms), for the alarm Home it sets from a shift.
-  function add(uid, kind, { at, inMin, t, music, tomorrow, days, when: exact, auto, for: forDay, light }) {
-    const rep = okDays(days);
+  // on: one weekday (Sunday = 0), once: the next time this clock time falls on it ("wake me at 7 on monday").
+  function add(uid, kind, { at, inMin, t, music, tomorrow, days, on, when: exact, auto, for: forDay, light }) {
+    const rep = okDays(days), onDay = okDays([on])[0];
     let when = exact || (at ? nextAt(at, tomorrow) : inMin != null ? now() + Math.max(1, Math.round(inMin * 60)) * 1000 : null);
     if (!when) bad('When should it go off?');
     if (rep.length) { const d = new Date(when); when = nextOn(d.getHours(), d.getMinutes(), rep, now() - 30e3); }
+    else if (onDay != null && !exact && at) { const d = new Date(when); when = nextOn(d.getHours(), d.getMinutes(), [onDay], now() - 30e3); }
     if (when - now() > 8 * 864e5) bad('I can only set those up to a week ahead.');
     const list = mine(uid);
     if (list.length >= 30) bad('That’s a lot of alarms. Cancel some first.');

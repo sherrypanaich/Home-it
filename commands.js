@@ -5,7 +5,8 @@
 //   parse(text, ctx)     -> { kind, ... }    ctx: { rooms: [], lights: [{ mac, name }], lists: [{ key, name }], scenes: { id: name }, saved: [{ id, name }] }
 //
 // kinds: multi (several at once), clarify (asks which one), vague ("turn it off"), lights, sleep, todo, timer, alarm, remind, snooze, music, wakeword, goodnight, company, car, page, ask, fun, yes, no, cancel, help, unknown,
-//        sound (sleep sounds), scene (one of your own saved scenes), nightcheck, later (said for later, which can't be done yet). An alarm or reminder may carry days: [0..6] when it repeats.
+//        sound (sleep sounds), scene (one of your own saved scenes), nightcheck, later (said for later, which can't be done yet). An alarm or reminder may carry days: [0..6] when it repeats,
+//        or on: 0..6 for one weekday, once ("on monday", "next friday"). Sunday is 0.
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./intents'), require('./mywords')); else root.CMD = make(root.INTENTS, root.MYWORDS); })(this, function (INTENTS, MW) {
   'use strict';
 
@@ -229,13 +230,16 @@
 
   // "every day", "every weekday", "every monday and thursday" -> { days: [0..6] (Sunday = 0), rest: the sentence without it, hint: 'am' | 'pm' | '' }
   const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  // once: one day, said once ("on monday", "this friday", "next monday"): that day and no other. It used to repeat every
+  // Monday ("on monday"), or the day was dropped and the alarm set for the next time that hour came round ("next monday").
   function repeatIn(s) {
     const D = '(?:' + DAY_NAMES.join('|') + ')s?';
-    const m = new RegExp('\\b(?:every ?day|daily|each day|every (night|evening|morning)|every weekday|on weekdays|weekdays|every weekend|on weekends|weekends|(?:every|each|on) (' + D + '(?:(?: and | )' + D + ')*))\\b').exec(s);
+    const m = new RegExp('\\b(?:every ?day|daily|each day|every (night|evening|morning)|every weekday|on weekdays|weekdays|every weekend|on weekends|weekends|(?:every|each|on|on this|on next|this coming|this|next) (' + D + '(?:(?: and | )' + D + ')*))\\b').exec(s);
     if (!m) return null;
     const w = m[0], days = m[2] ? DAY_NAMES.map((d, i) => new RegExp('\\b' + d + 's?\\b').test(m[2]) ? i : -1).filter(i => i >= 0)
       : /weekday/.test(w) ? [1, 2, 3, 4, 5] : /weekend/.test(w) ? [0, 6] : [0, 1, 2, 3, 4, 5, 6];
-    return { days, rest: (s.slice(0, m.index) + ' ' + s.slice(m.index + w.length)).replace(/\s+/g, ' ').trim(), hint: m[1] === 'morning' ? 'am' : m[1] ? 'pm' : '' };
+    const once = !!m[2] && days.length === 1 && !/^(every|each)\b/.test(w) && (!/s$/.test(m[2]) || /^(on )?(this|next)\b/.test(w));
+    return { days, once, rest: (s.slice(0, m.index) + ' ' + s.slice(m.index + w.length)).replace(/\s+/g, ' ').trim(), hint: m[1] === 'morning' ? 'am' : m[1] ? 'pm' : '' };
   }
   // Sleep sounds: "play rain for 30 minutes", "fan sound", "stop the rain"
   const SOUNDS = { rain: 'rain', 'rain sounds': 'rain', 'rain sound': 'rain', 'the rain': 'rain', fan: 'fan', 'the fan': 'fan', 'fan sound': 'fan', 'fan sounds': 'fan', 'fan noise': 'fan', 'a fan': 'fan',
@@ -320,7 +324,18 @@
   const NOT_ACTS = ['todo', 'remind', 'unknown', 'vague', 'ask', 'page', 'teach', 'train', 'yes', 'no', 'cancel', 'help'];
   function nowOnly(c) {
     if (c.kind && !NOT_ACTS.includes(c.kind) && (SAYS_NO.test(c.heard || '') || NOT_DO.test(c.heard || ''))) return { kind: 'no', heard: c.heard };
-    return forLater(c, c.heard || '') ? { kind: 'later', heard: c.heard } : c;
+    return forLater(c, c.heard || '') ? { kind: 'later', heard: c.heard } : otherDay(c);
+  }
+  // An alarm or a reminder for another day (tomorrow, a weekday, or one that repeats) with no am or pm said. For today
+  // the hour is whichever comes first, which is right for today only: "wake me up at 6 30 every weekday" said in the
+  // afternoon rang at 6:30 PM on weekdays, and "remind me at 5 tomorrow" came at 5 in the morning. For another day an
+  // alarm is a morning one, and a reminder is in the day: 7 to 11 in the morning, 12 to 6 in the afternoon.
+  function otherDay(c) {
+    if (c.kind === 'multi') { (c.parts || []).forEach(otherDay); return c; }
+    // (an alarm for tomorrow already takes the first one after midnight, which is the morning one)
+    if ((c.kind === 'alarm' ? c.act === 'set' : c.kind === 'remind' && c.act !== 'off') && c.at && !c.at.ampm && c.at.h >= 1 && c.at.h <= 12 && ((c.tomorrow && c.kind === 'remind') || c.on != null || (c.days && c.days.length)))
+      c.at.ampm = c.at.h === 12 || (c.kind === 'remind' && c.at.h <= 6) ? 'pm' : 'am';
+    return c;
   }
   // The same goes for switching things on: "start the car at 7", "turn the TV on in 5 minutes", "I'm leaving in ten
   // minutes", "I'm going to bed at 11" and "lights on at 6 pm" were all done right away (the lights went to 10%, the
@@ -328,8 +343,13 @@
   // has am, pm or minutes, or is 1 to 12 in a sentence that says on or off. In "turn off the lights and wake me at 7" each
   // half is looked at by itself, so the alarm's time doesn't stop the lights.
   const CLOCK_AT = /\bat (?:\d{1,2}(?::| )\d{2}(?: ?(?:am|pm|a m|p m))?|\d{1,2} ?(?:am|pm|a m|p m|oclock)|noon|midnight)$/;
+  // "start the car tomorrow morning", "turn off the TV later", "lights off tomorrow", "turn on the TV on Friday", "I'm
+  // leaving tomorrow": another day, or just "later". ("See you tomorrow" and "see you later" are goodbyes, and goodnight
+  // is left out: "going to bed, see you tomorrow" is still Goodnight.)
+  const OTHER_DAY = new RegExp('(?<!\\bsee you )(?<!\\btalk to you )(?<!\\buntil )(?<!\\btill )\\b(?:tomorrow|later|next week|(?:on|this|next) (?:' + DAY_NAMES.join('|') + ')s?)\\b');
   function forLater(c, h) {
     if (c.kind === 'multi') return (c.parts || []).some(p => forLater(p, p.said != null ? p.said : h));
+    if (['alloff', 'tv', 'ps5', 'car', 'away', 'lights'].includes(c.kind) && OTHER_DAY.test(h)) return true;
     if (!LATER.test(h) && !AT_TIME.test(h)) return false;
     if (['alloff', 'tv', 'ps5', 'car', 'away', 'goodnight'].includes(c.kind)) return true;
     if (c.kind !== 'lights') return false;
@@ -379,7 +399,7 @@
         const c = parse(t, ctx);
         if ((c.kind === 'remind' || c.kind === 'alarm') && !c.need && c.act !== 'off' && c.at) {
           if (rep.hint && !c.at.ampm && c.at.h <= 12) c.at.ampm = rep.hint;
-          return out(Object.assign({}, c, { heard: s, days: rep.days, tomorrow: false, score: 5 }));
+          return out(Object.assign({}, c, { heard: s, tomorrow: false, score: 5 }, rep.once ? { on: rep.days[0] } : { days: rep.days }));
         }
       }
     }
@@ -531,6 +551,10 @@
     if (has(s, /\b(when should i leave|when do i (have to |need to )?leave|what time (do|should) i (have to |need to )?(leave|go|head out)|time to leave|how long (until|till|before) (my )?(shift|work))\b/)) return out({ kind: 'ask', what: 'leave' });
     if (!has(s, /\btomorrow\b/) && has(s, /\b(next shift|work next|working next|when do i work|when am i working|next day (at|of) work|what time (do i|am i) (work|working|start|starting)|what time is (my )?(next )?(shift|work)|when is my (next )?shift|when do i start)\b/)) return out({ kind: 'ask', what: 'nextshift' });
     if (has(s, /\btomorrow\b/) && !has(s, /\b(weather|rain|snow|cold|hot|warm|temperature|jacket|umbrella|coat)\b/)) return out({ kind: 'ask', what: 'tomorrow' });
+    // "do I work on Monday", "am I working Saturday", "what's on this Friday": that day, not today (it used to answer about today)
+    m = new RegExp('\\b(?:(next) )?(' + DAY_NAMES.join('|') + ')\\b').exec(s);
+    if (m && has(s, /\b(work|working|shift|whats on|what is on|what do i have|what have i got|what am i doing|plans?|schedule|anything on|busy|free|off)\b/) && has(s, /^(do|am|is|are|have|what|whats|when|any|anything|which)\b/)
+      && !has(s, /\b(weather|rain|snow|cold|hot|warm|temperature|jacket|umbrella|coat|list)\b/)) return out({ kind: 'ask', what: 'day', on: DAY_NAMES.indexOf(m[2]), next: !!m[1] });
     if (has(s, /\bwhats next\b|\bwhat is next\b|\bwhats coming up\b|\bwhat do i have next\b/)) return out({ kind: 'ask', what: 'next' });
     m = /^(?:whats|what is|read|read me|tell me|check|show me)?\s*(?:on )?(?:the |my )?(.+?) list$|^whats on (?:the |my )?(.+?)(?: list)?$/.exec(s);
     if (m) {
@@ -540,7 +564,8 @@
       if (hit) return out({ kind: 'ask', what: 'list', list: hit.key, listName: hit.name });
     }
     if (has(s, /^(whats|what is|hows|how is|what does) (my|this|the) week( like| look like| looking)?$/)) return out({ kind: 'page', page: 'week' });
-    if (has(s, /\b(weather|temperature|cold|hot|warm|rain|raining|snow|snowing|umbrella|jacket|coat)\b/)) return out({ kind: 'ask', what: 'weather', when: has(s, /\btomorrow\b/) ? 'tomorrow' : has(s, /\b(this week|week|weekend)\b/) ? 'week' : '' });
+    if (has(s, /\b(weather|temperature|cold|hot|warm|rain|raining|snow|snowing|umbrella|jacket|coat)\b/)) { const wd = new RegExp('\\b(' + DAY_NAMES.join('|') + ')\\b').exec(s);   // "what's the weather on Friday": that day, not right now
+      return out(Object.assign({ kind: 'ask', what: 'weather', when: has(s, /\btomorrow\b/) ? 'tomorrow' : has(s, /\b(this week|week|weekend)\b/) ? 'week' : wd ? 'day' : '' }, wd && !has(s, /\btomorrow\b|\b(this week|week|weekend)\b/) ? { on: DAY_NAMES.indexOf(wd[1]) } : {})); }
     if (has(s, /\bwhat time\b|^time$|\bthe time\b/)) return out({ kind: 'ask', what: 'time' });
     if (has(s, /\b(owe|owed|balance|money|spend|budget|safe to spend)\b/)) return out({ kind: 'ask', what: 'money' });
     if (has(s, /\b(shift|work|working|today|my day|plans?|schedule|agenda|to ?dos?)\b/)) return out({ kind: 'ask', what: 'today' });

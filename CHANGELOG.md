@@ -2,10 +2,14 @@
 
 ## v2.15.1 · December 6, 2026
 
-**"Start the car at 7" no longer starts it now.** Things said for later are not done right away, and a day that isn't on the calendar can't be saved.
+**"Start the car at 7" no longer starts it now.** Things said for later are not done right away, alarms and questions that name a day mean that day, and a day that isn't on the calendar can't be saved.
 
 ### Fixed
 - **Said for later, not done now.** "Start the car at 7", "turn the TV on in 5 minutes", "I'm leaving in ten minutes" and "I'm going to bed at 11" were all done the moment they were heard. "Turn on the lights at 6 pm" set the lights to 10%, because the 6 was read as a brightness. Home it can't do these later yet, so it now says so ("I can't do that for later yet") instead of doing the wrong thing. "Lights off at 11" and "TV off in 5 minutes" get the same answer instead of "Sorry, I didn't catch that". "Lights off in 10 minutes", alarms, reminders and timers work as before, and "lights at 50" is still a brightness.
+- **Another day, or "later", is not now either.** "Start the car tomorrow morning", "turn off the TV later", "lights off tomorrow" and "I'm leaving tomorrow" were done right away too. They get the same answer. "See you tomorrow" is still just a goodbye.
+- **An alarm for other days is a morning alarm.** "Wake me up at 6:30 every weekday", said in the afternoon, rang at 6:30 PM on weekdays, because 6:30 PM was the next 6:30 after you spoke. An alarm that repeats or is for another day is now a morning one unless you say PM, and 12 is noon. A reminder for another day is in the daytime: "remind me at 5 tomorrow" is 5 PM, not 5 in the morning. For today nothing changed: it is still whichever comes first.
+- **"On Monday" is this Monday, once.** "Set an alarm for 7 on Monday" repeated every Monday, and "wake me at 7 next Monday" lost the day and rang the same evening. One day said once is now that day only. "On Mondays" and "every Monday" still repeat.
+- **"Do I work on Monday?" is about Monday.** Questions with a weekday ("am I working Saturday", "what's on this Friday") were answered about today. They now give that day's shift and events. "What's the weather on Friday" gives Friday's forecast instead of the weather right now.
 - **February 30 is not a day.** An event, a shift or a bill's due day on a day that doesn't exist (February 30, April 31) was saved and listed as "Tuesday, Feb 30". It is now refused, from the screen and from your assistant. Snoozing an Inbox item until such a day is refused too, instead of quietly meaning two days later.
 - **Copy last week doesn't double a day.** Copying last week's shifts skipped a day only when a one-off shift was already there. A repeating shift at the same time now counts too.
 

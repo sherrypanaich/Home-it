@@ -282,6 +282,17 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     r = await post('/api/voice', { text: 'start the car' }); assert.deepEqual(r.do, { car: 'confirm' });
     r = await post('/api/voice', { text: 'timer five minutes' }); assert.deepEqual(r.do, { timer: 5 });
     r = await post('/api/voice', { text: 'what is this' }); assert.equal(r.missed, true);
+    // v2.15.1: said for later is not done now, a question about a weekday is about that day, and "on <day>" is that day once
+    r = await post('/api/voice', { text: 'start the car at 7' }); assert.match(r.say, /can’t do that for later yet/); assert.ok(!r.do || !r.do.car, JSON.stringify(r.do));
+    r = await post('/api/voice', { text: 'start the car tomorrow morning' }); assert.match(r.say, /can’t do that for later yet/);
+    { const H2 = require('../home'), td = H2.ymd(new Date()), d3 = H2.addDays(td, 3), d4 = H2.addDays(td, 4), name = d => new Date(d + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long' });
+      r = await post('/api/op', { op: 'shift.add', args: { date: d3, start: '09:00', end: '17:00' } });
+      r = await post('/api/voice', { text: 'do i work on ' + name(d3).toLowerCase() }); assert.match(r.say, new RegExp('^Work on ' + name(d3) + ' 9(:00)? AM to 5(:00)? PM'), r.say);
+      r = await post('/api/voice', { text: 'am i working on ' + name(d4).toLowerCase() }); assert.match(r.say, new RegExp('^No work on ' + name(d4)), r.say);
+      r = await post('/api/voice', { text: 'wake me at 7 on ' + name(d3).toLowerCase() }); assert.match(r.say, new RegExp('^Alarm set for 7(:00)? AM on ' + name(d3) + '$'), r.say);
+      const al = (await get('/api/alarms')).alarms || []; const mine = al.find(a => a.kind === 'alarm');
+      if (mine) { assert.equal(H2.ymd(new Date(mine.at)), d3); assert.ok(!mine.days, 'once, not every week'); }
+      r = await post('/api/voice', { text: 'cancel all alarms' }); }
     // the TV on: Jar turns it down while you talk and back up after, and TV talk without a clear "Jar" is ignored
     r = await post('/api/devices/find', {}); assert.ok((await get('/api/devices')).tv, JSON.stringify(r));
     tv.t.power = 'on';

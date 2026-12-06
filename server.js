@@ -900,6 +900,14 @@ async function runVoice(uid, words, free, o = {}) {
         }
         return { say: 'You work ' + day + ', ' + sayTime(x.start) + ' to ' + sayTime(x.end) + (x.place && x.place !== 'Work' ? ' at ' + x.place : '') };
       }
+      if (c.what === 'day' && c.on >= 0 && c.on <= 6) {   // one weekday: the coming one (today, when today is that day and "next" wasn't said)
+        const td = today(), now = new Date(td + 'T12:00'), ahead = ((c.on - now.getDay() + 7) % 7) || (c.next ? 7 : 0), t = H.addDays(td, ahead);
+        const name = ahead === 0 ? 'today' : ahead === 1 ? 'tomorrow' : 'on ' + dayName(t) + (ahead === 7 ? ', ' + H.fmtDate(t) : '');
+        const sh = H.shiftsOn(s, t), ev = H.eventsOn(s, t), bits = [];
+        bits.push(sh.length ? 'Work ' + name + ' ' + sh.map(x => sayTime(x.start) + ' to ' + sayTime(x.end)).join(', and ') : 'No work ' + name);
+        if (ev.length) bits.push(ev.map(e => e.t + (e.time ? ' at ' + sayTime(e.time) : '')).join(', '));
+        return { say: bits.join('. ') + '.' };
+      }
       if (c.what === 'tomorrow') {
         const t = H.addDays(today(), 1), sh = H.shiftsOn(s, t), ev = H.eventsOn(s, t), w = await weatherFor(s.settings).catch(() => ({})), bits = [];
         bits.push(sh.length ? 'Work tomorrow ' + sayTime(sh[0].start) + ' to ' + sayTime(sh[0].end) : 'No work tomorrow');
@@ -929,6 +937,12 @@ async function runVoice(uid, words, free, o = {}) {
       }
       if (c.what === 'weather' && c.when) {
         const w = await weatherFor(s.settings); if (!w.ok) return { say: 'I can’t get the weather right now.' };
+        if (c.when === 'day') {   // one weekday from the days ahead; today's own weekday is the weather now
+          const d = w.days.find(x => x.date && new Date(x.date + 'T12:00').getDay() === c.on);
+          if (d) return { say: `${dayName(d.date)}: ${skyWords(d.code)}, high ${d.hi}, low ${d.lo}${d.rain >= 30 ? ', ' + d.rain + ' percent chance of rain or snow' : ''}.` };
+          if (new Date(today() + 'T12:00').getDay() !== c.on) return { say: 'I only have the weather for the next ' + w.days.length + ' days.' };
+          return { say: `It’s ${w.temp} degrees and ${skyWords(w.code)}, feels like ${w.feels}. High ${w.hi}, low ${w.lo}${w.rain >= 30 ? ', ' + w.rain + ' percent chance of rain or snow' : ''}.` };
+        }
         if (c.when === 'tomorrow') { const d = w.days[0] || {}; return { say: `Tomorrow: ${skyWords(d.code)}, high ${d.hi}, low ${d.lo}${d.rain >= 30 ? ', ' + d.rain + ' percent chance of rain or snow' : ''}.` }; }
         return { say: w.days.slice(0, 5).map(d => dayName(d.date) + ' ' + skyWords(d.code) + ', high ' + d.hi).join('. ') + '.' };
       }
