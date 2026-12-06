@@ -8,6 +8,7 @@
 - **Money: what the next week takes.** The Safe to spend card now carries two small tiles: what is due in the next 7 days and how many bills that is, and the very next bill with its day. Coming up ends with a total line (how many bills, and what they add up to), and each bill's day is short ("Wed, Dec 9") so a row stays on two lines. When the card is full it says how many more are in Budget it instead of cutting a row in half.
 - **Weather: the whole week without scrolling.** The next six days sit side by side with the sky, the high and low and the chance of rain or snow. High, low, sunrise and sunset are four even readings under the temperature.
 - **Inbox: one line for the details.** Each item shows what it is about, then one line with its priority, day, amount and who sent it. A late one turns red.
+- **Week: the weather, the hours, the days off.** From today on, each day shows its forecast beside the date. Each shift says how long it is, a day with nothing in it says Day off, and events from your calendar read the same as your own.
 - **Car: what the next start will do.** Above Start car is one line: how long it warms up, to what temperature, and whether the defrost, wheel and seat come on.
 
 ### Fixed

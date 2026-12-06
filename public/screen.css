@@ -559,3 +559,14 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; -webkit-user
 .car__plan { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-200); }
 .car__plant { margin: 0; font: 600 16px/22px var(--font-sans); }
 .car__plan .hi-money__note { margin: 0; }
+
+/* v2.15.0 Week: the forecast beside each date from today on, hours on each shift, and a quiet word on a day with nothing in it */
+.hi-week__date { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.wk__wx { display: inline-flex; align-items: center; gap: 4px; font: 500 13px/18px var(--font-sans); letter-spacing: 0; color: var(--ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wk__wx b { font-weight: 600; color: var(--ink); }
+.wk__off { margin: 0; font: 500 14px/20px var(--font-sans); color: var(--ink-muted); }
+.hi-week .hi-shift__leave { font: 600 14px/20px var(--font-sans); white-space: nowrap; }
+.p--page .hi-week__date { display: block; }
+.p--page .wk__wx { display: none; }
+.p--page .wk__off { grid-column: 3; }
+.hi-week .hi-shift--event > span:first-child { font: 600 15px/20px var(--font-sans); }   /* your own events and the calendar's read the same */

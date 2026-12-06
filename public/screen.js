@@ -691,9 +691,12 @@
     var w = H.week(S, weekDate()), shifts = 0, travel = S.settings.travel || 0;
     var days = w.days.map(function(d, i){
       var isToday = d.date === V.date, past = d.date < V.date, evs = H.eventsOn(S, d.date);
-      var inner = d.shifts.map(function(x){ shifts++; return '<button class="hi-shift" type="button" data-act="shift" data-v="' + esc(x.id) + '" data-d="' + d.date + '"><span>' + shiftText(x) + '</span><small>' + esc(x.place) + (x.rule ? ' · every week' : '') + '</small>' + (past ? '' : '<span class="hi-shift__leave">Leave by ' + hm(H.hhmm(H.mins(x.start) - travel))[0] + '</span>') + '</button>'; }).join('')
+      // the forecast for today and the days ahead sits beside the date: the sky, the high and the low
+      var f = isToday && WX && WX.ok !== false && WX.hi != null ? { code: WX.code, hi: WX.hi, lo: WX.lo } : (WX && WX.days || []).filter(function(x){ return x.date === d.date; })[0];
+      var wx = f && !past ? '<span class="wk__wx" aria-label="' + esc(sky(f.code, true)[1] + ', high ' + deg(f.hi) + ', low ' + deg(f.lo)) + '">' + ico(sky(f.code, true)[0], '', 'hi-ico--sm') + '<b>' + deg(f.hi) + '</b> ' + deg(f.lo) + '</span>' : '';
+      var inner = d.shifts.map(function(x){ shifts++; return '<button class="hi-shift" type="button" data-act="shift" data-v="' + esc(x.id) + '" data-d="' + d.date + '"><span>' + shiftText(x) + '</span><small>' + esc(x.place) + ' · ' + H.fmtHours(x.mins) + (x.rule ? ' · every week' : '') + '</small>' + (past ? '' : '<span class="hi-shift__leave">Leave by ' + hm(H.hhmm(H.mins(x.start) - travel))[0] + '</span>') + '</button>'; }).join('')
         + evs.map(function(e){ return '<' + (e.cal ? 'div' : 'button type="button" data-act="ev" data-v="' + esc(e.id) + '"') + ' class="hi-shift hi-shift--event' + (e.d ? ' is-done' : '') + '"><span>' + esc(e.t) + '</span><small>' + esc(e.time ? H.fmtTime(e.time) : 'Any time') + (e.cal ? ' · ' + esc(e.from || 'calendar') : '') + '</small></' + (e.cal ? 'div' : 'button') + '>'; }).join('');
-      return '<div class="hi-week__day' + (isToday ? ' is-today' : past ? ' is-past' : '') + '"><p class="hi-caption">' + (isToday ? 'Today' : H.DAYS[i]) + '</p><p class="hi-week__date">' + +d.date.slice(8) + '</p>' + inner
+      return '<div class="hi-week__day' + (isToday ? ' is-today' : past ? ' is-past' : '') + '"><p class="hi-caption">' + (isToday ? 'Today' : H.DAYS[i]) + '</p><p class="hi-week__date">' + +d.date.slice(8) + wx + '</p>' + (inner || '<p class="wk__off">' + (past ? 'Off' : 'Day off') + '</p>')
         + (past ? '' : '<button class="pg__dayadd" type="button" data-act="addshift" data-d="' + d.date + '" aria-label="Add a shift on ' + esc(H.fmtDate(d.date, true)) + '">' + ico('plus') + '</button>') + '</div>';
     }).join('');
     var from = w.days[0].date, to = w.days[6].date, same = from.slice(5, 7) === to.slice(5, 7);
@@ -701,7 +704,7 @@
     var hours = H.fmtHours(w.mins).replace(' h', ''), pay = w.pay != null && !company() ? 'About ' + H.money(w.pay) + ' before tax · ' : '';
     var keys = iconBtn('caret-left', 'Last week', 'data-act="wk" data-d="-1"') + (ui.week ? btn('quiet', 'This week', 'data-act="wk" data-d="0"') : '') + iconBtn('caret-right', 'Next week', 'data-act="wk" data-d="1"')
       + btn('secondary', 'Copy last week', 'data-act="copyweek"', 'copy') + btn('primary', 'Add shift', 'data-act="addshift" data-d="' + (from <= V.date && V.date <= to ? V.date : from) + '"', 'plus');
-    var foot = notice('briefcase', '', (w.mins ? hours + ' hours ' : 'No shifts ') + (ui.week ? (ui.week < 0 ? 'that week' : 'that week') : 'this week'), pay + shifts + ' shift' + (shifts === 1 ? '' : 's'), btn('secondary', 'Hours and pay', 'data-page="pay"', 'chart-bar') + btn('quiet', 'Add an event', 'data-page="event"', 'calendar-blank'));
+    var foot = notice('briefcase', '', (w.mins ? hours + ' hours ' : 'No shifts ') + (ui.week ? (ui.week < 0 ? 'that week' : 'that week') : 'this week'), w.mins ? pay + shifts + ' shift' + (shifts === 1 ? '' : 's') : 'Copy last week fills it in one tap', btn('secondary', 'Hours and pay', 'data-page="pay"', 'chart-bar') + btn('quiet', 'Add an event', 'data-page="event"', 'calendar-blank'));
     return pageFrame('Week', sub, keys, '<div class="hi-page__col"><div class="hi-week">' + days + '</div>' + foot + '</div>');
   }
 
