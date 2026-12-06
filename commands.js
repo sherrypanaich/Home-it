@@ -79,7 +79,7 @@
     pastel: 8, 'deep dive': 23, steampunk: 32, 'golden white': 30, golden: 30, 'true colors': 17, plant: 19 };
   const TV_APPS = { netflix: 'netflix', youtube: 'youtube', 'prime video': 'prime', prime: 'prime', amazon: 'prime', 'disney plus': 'disney', disney: 'disney',
     spotify: 'spotify', 'apple tv': 'appletv', crave: 'crave', plex: 'plex', twitch: 'twitch' };
-  const PAGES = { devices: 'devices', tv: 'devices', ps5: 'devices', home: 'home', today: 'today', lists: 'lists', list: 'lists', todo: 'lists', todos: 'lists', week: 'week', shifts: 'week', schedule: 'week', weather: 'weather',
+  const PAGES = { devices: 'devices', tv: 'devices', ps5: 'devices', home: 'today', today: 'today', settings: 'settings', pay: 'pay', hours: 'pay', calendar: 'week', lists: 'lists', list: 'lists', todo: 'lists', todos: 'lists', week: 'week', shifts: 'week', schedule: 'week', weather: 'weather',
     money: 'money', inbox: 'inbox', news: 'inbox', updates: 'inbox', bills: 'inbox', car: 'car', lights: 'lights', light: 'lights' };
 
   const has = (s, re) => re.test(s);
@@ -724,7 +724,7 @@
     if (has(s, /^how (much time|long) (is )?(left|remaining)\b/)) return out({ kind: 'ask', what: 'timer' });
     if (has(s, /\btimer\b|\bcount ?down\b/) || has(s, /^(set|start) (a )?\d+ ?(minute|min|hour|second)/)) {
       if (has(s, /\b(cancel|stop|off|clear|delete|remove|end)\b/)) return out({ kind: 'timer', min: 0 });
-      if (has(s, /\b(how (long|much)|left|remaining)\b/)) return out({ kind: 'ask', what: 'timer' });
+      if (has(s, /\b(how (long|much)|left|remaining)\b|^(?:show|check)(?: me)? (?:the|my) timer$/)) return out({ kind: 'ask', what: 'timer' });   // "show the timer" used to ask "For how long?"
       // Adding time to the one that is running, or pausing it, can't be done yet. Saying so beats what it used to do:
       // "add 5 minutes to the timer" threw the running timer away for a new 5-minute one, and "pause the timer" asked "For how long?"
       if (has(s, /^(add|put) .*\b(to|on) (the|my|that) timer\b|\bextend (the|my) timer\b|\b\d+ (more|extra) (minutes?|mins?|seconds?|hours?)\b|\b(more|extra) time\b/)) return out({ kind: 'timer', cant: 'add' });
@@ -758,8 +758,11 @@
     }
 
     // pages: "show the inbox", "open weather"
-    m = /^(?:show|open|go to|switch to|take me to)\s+(?:me\s+)?(?:the |my )?(\w+)(?: page)?$/.exec(s);
+    // ("show home" asked the screen for a page called home, which it doesn't have, so nothing happened; "go home" and
+    // "go to the home screen" weren't understood)
+    m = /^(?:show|open|go to|go back to|switch to|take me to)\s+(?:me\s+)?(?:the |my )?(\w+)(?: page| screen)?$/.exec(s);
     if (m && PAGES[m[1]]) return out({ kind: 'page', page: PAGES[m[1]] });
+    if (/^(?:go (?:back )?home|(?:the )?(?:home|main) (?:screen|page))$/.test(s)) return out({ kind: 'page', page: 'today' });
 
     // questions
     if (has(s, /\bwhat (day|date) is it\b|\bwhats the date\b|\bwhat is the date\b|\btodays date\b|\bwhat day is today\b|^(date|the date)$/)) return out({ kind: 'ask', what: 'date' });

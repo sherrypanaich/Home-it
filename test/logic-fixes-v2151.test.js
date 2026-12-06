@@ -348,3 +348,13 @@ test('a timer keeps its seconds, and car things said without the word car get an
   for (const s of ['honk the horn', 'open the trunk', 'pop the trunk', 'roll down the windows', 'open the sunroof']) assert.deepEqual([p(s).kind, p(s).what], ['cant', 'car'], s);
   for (const s of ['open the windows', 'close the blinds']) assert.equal(p(s).kind, 'unknown', s);
 });
+
+test('"go home" opens the home screen, and pages the screen has can be opened by name', () => {
+  const C = require('../commands.js'), p = t => C.parse(t, {});
+  // "show home" used to ask for a page called home, which no screen has: nothing happened
+  for (const s of ['go home', 'show home', 'home screen', 'go to the home screen', 'go back home']) assert.deepEqual([p(s).kind, p(s).page], ['page', 'today'], s);
+  assert.equal(p('open settings').page, 'settings'); assert.equal(p('show my pay').page, 'pay'); assert.equal(p('show the calendar').page, 'week');
+  assert.equal(p('im home').kind, 'away'); assert.equal(p('how many hours do i work this week').kind, 'ask');
+  // "show the timer" asks how long is left (it asked "For how long?")
+  assert.deepEqual([p('show the timer').kind, p('show the timer').what], ['ask', 'timer']);
+});
