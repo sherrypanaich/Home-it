@@ -66,7 +66,8 @@ const ANSWERS = {
   },
   budget: {
     safe_to_spend: () => ({ text: 'Safe to spend', data: { safe: 500, perDay: 50, until: day(6), currency: 'CAD', bills: [], payday: { next: day(6), days: 6, last: day(-8), amount: 1412.5, every: 'every 2 weeks' } } }),
-    add_cash_purchase: a => ({ text: `Added "${a.what}": $${a.amount.toFixed(2)} CAD on ${day(0)}, in Dining.` })
+    add_cash_purchase: a => ({ text: `Added "${a.what}": $${a.amount.toFixed(2)} CAD on ${day(0)}, in Dining.` }),
+    can_i_afford: a => ({ text: 'afford', data: a.amount <= 100 ? { ok: true, comfy: true, low: { date: day(0), bal: 400 } } : a.amount <= 450 ? { ok: true, comfy: false, low: { date: day(3), bal: 50 } } : { ok: false, comfy: false, low: { date: day(20), bal: -2500.4 } } })
   }
 };
 const apps = http.createServer((req, res) => {
@@ -159,6 +160,20 @@ test('when do I get paid: the payday from Budget it and the shifts since the las
   await call('/api/op', { op: 'shift.add', args: { date: day(2), start: '09:00', end: '13:00' } });
   const r = await heard('Jar, when do I get paid?');
   assert.match(r.say, /^Payday is \w+day the \d+(st|nd|rd|th), in 6 days\. Last time it was about 1,413 dollars\. Since your last payday you’ve worked 8 hours, with 4 more hours on your schedule before then\. At 20 dollars an hour that’s about 240 dollars before tax\.$/);
+});
+
+test('can I afford it: Budget it’s answer, said in a sentence', async () => {
+  const p = t => { const { score, heard, ...c } = C.parse(t, {}); return c; };
+  assert.deepEqual(p('can I afford 300'), { kind: 'ask', what: 'afford', amount: 300 });
+  assert.deepEqual(p('can I afford a 200 dollar jacket'), { kind: 'ask', what: 'afford', amount: 200 }, 'the jacket used to get the weather');
+  assert.deepEqual(p('can I afford to spend three hundred and fifty'), { kind: 'ask', what: 'afford', amount: 350 });
+  assert.deepEqual(p('can I afford it'), { kind: 'ask', what: 'money' });
+  let r = await heard('Jar, can I afford 80?');
+  assert.equal(r.say, 'Yes, comfortably. After it, the lowest your chequing gets is 400 dollars, today');
+  r = await heard('Jar, can I afford 300?');
+  assert.match(r.say, /^Yes, but it gets tight\. Your chequing would dip to 50 dollars on \w+day$/);
+  r = await heard('Jar, can I afford two thousand?');
+  assert.match(r.say, /^Not without going below zero\. Your chequing would be at minus 2,500 dollars on \w+ \d+(st|nd|rd|th)$/);
 });
 
 test('an app that stops taking the key, or stops answering, gets a heads-up in the Inbox that goes away when it’s back', async () => {

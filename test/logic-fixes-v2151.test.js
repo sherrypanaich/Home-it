@@ -230,3 +230,17 @@ test('shifts by voice say they can’t, and the week’s hours are a question of
   assert.deepEqual(p('what’s on my to do list'), { kind: 'ask', what: 'list', list: 'today', listName: 'To-do' });
   assert.equal(p('when is my next shift').what, 'nextshift'); assert.equal(p('what should I wear').what, 'weather');
 });
+
+test('numbers over 99 said in words are read whole', () => {
+  // "a hundred and twenty" used to come out as "100 and 20": $100.20 spent, or a 20-minute timer
+  for (const [said, want] of [['two hundred', '200'], ['a hundred and twenty', '120'], ['one hundred fifty', '150'], ['twelve hundred', '1200'], ['two thousand', '2000'],
+    ['two thousand five hundred and ten', '2510'], ['nine hundred ninety nine', '999'], ['one hundred', '100'], ['a hundred', '100'], ['one hundred and one', '101']]) assert.equal(C.norm(said), want, said);
+  // what is left alone: a time, dollars and cents, and an "and" that starts something else
+  assert.equal(C.norm('seven thirty'), '7 30'); assert.equal(C.norm('twelve fifty'), '12 50'); assert.equal(C.norm('twenty five'), '25');
+  assert.equal(C.norm('lights to one hundred and turn on the tv'), 'lights to 100 and turn on the tv');
+  const p = said => C.parse(said, vctx);
+  assert.equal(p('I spent a hundred and twenty on shoes').amount, 120); assert.equal(p('I spent two hundred on shoes').amount, 200);
+  assert.equal(p('I spent one hundred fifty on groceries').amount, 150); assert.equal(p('I spent twelve fifty on lunch').amount, 12.5);
+  assert.equal(p('set a timer for a hundred and twenty minutes').min, 120);
+  assert.deepEqual(p('set the lights to one hundred').want, { dimming: 100 });
+});

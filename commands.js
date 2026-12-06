@@ -32,8 +32,21 @@
       .replace(/\b(a )?couple( of)? minutes\b/g, '2 minutes').replace(/\bhundred percent\b/g, '100 percent').replace(/\bfull brightness\b/g, '100 percent')
       .replace(/\bper cent\b/g, 'percent');
     const w = s.split(' '), out = [];
+    // a number under 100 said in words at w[j]: [value, how many words], or null
+    const small = j => TENS[w[j]] != null ? (ONES[w[j + 1]] != null && ONES[w[j + 1]] < 10 ? [TENS[w[j]] + ONES[w[j + 1]], 2] : [TENS[w[j]], 1]) : ONES[w[j]] != null ? [ONES[w[j]], 1] : null;
     for (let i = 0; i < w.length; i++) {
-      if (w[i] === 'one' && w[i + 1] === 'hundred' || w[i] === 'a' && w[i + 1] === 'hundred') { out.push('100'); i++; continue; }
+      // hundreds and thousands: "two hundred", "a hundred and twenty", "one hundred fifty", "twelve hundred", "two thousand
+      // five hundred". ("A hundred and twenty" used to come out as "100 and 20": $100.20 spent, or a 20-minute timer,
+      // and "two hundred" as "2 100", which nothing understood.)
+      const head = w[i] === 'a' && /^(hundred|thousand)$/.test(w[i + 1] || '') ? [1, 1] : small(i);
+      if (head && /^(hundred|thousand)$/.test(w[i + head[1]] || '') && head[0] >= 1 && head[0] <= 99) {
+        let j = i + head[1], n = head[0];
+        if (w[j] === 'thousand') { n *= 1000; j++; const h = small(j); if (h && w[j + h[1]] === 'hundred' && h[0] >= 1 && h[0] <= 9) { n += h[0] * 100; j += h[1] + 1; } }
+        else { n *= 100; j++; }
+        const k = w[j] === 'and' ? j + 1 : j, t = small(k);
+        if (t && t[0] >= 1 && !/^(hundred|thousand)$/.test(w[k + t[1]] || '')) { n += t[0]; j = k + t[1]; }
+        out.push(String(n)); i = j - 1; continue;
+      }
       if (w[i] === 'hundred') { out.push('100'); continue; }
       if (TENS[w[i]] != null) { let n = TENS[w[i]]; if (ONES[w[i + 1]] != null && ONES[w[i + 1]] < 10) { n += ONES[w[i + 1]]; i++; } out.push(String(n)); continue; }
       if (ONES[w[i]] != null && !(w[i] === 'one' && /^(of|more|light|lamp)$/.test(w[i + 1] || ''))) { out.push(String(ONES[w[i]])); continue; }
@@ -271,7 +284,7 @@
     if (m && !/\b(alarms?|timers?|reminders?|lights?|tv)\b/.test(m[1])) return { kind: 'chore', t: m[1].replace(/ (?:from|off|on) (?:the |my )?list$/, ''), lists: true };
     m = /^(?:i|we) (?:just |already )?(?:bought|picked up|have bought|ve bought) (?:the |some |more |a |an )?(.+)$/.exec(s);
     const shop = (ctx.lists || []).find(l => l.key === 'shop');
-    if (m && shop && m[1].split(' ').length <= 4) return { kind: 'chore', t: m[1], lists: true };   // the shopping list first, then the others
+    if (m && shop && m[1].split(' ').length <= 4 && !/\d/.test(m[1])) return { kind: 'chore', t: m[1], lists: true };   // the shopping list first, then the others
     return null;
   }
   // "we're out of toilet paper", "we need more coffee", "running low on milk": onto the shopping list
@@ -509,6 +522,9 @@
     // "how many hours do I work this week": the week's hours (it used to read today out)
     const hw = /^how (?:many|much) hours? (?:do i|am i|have i|did i|will i)?\s*(?:have|work|working|worked|got)?\s*(this|next|last) week$/.exec(s);
     if (hw) return out({ kind: 'ask', what: 'hours', week: hw[1], score: 5 });
+    // "can I afford 300", "can I afford a 200 dollar jacket": Budget it's answer (the jacket used to get the weather)
+    const af = /^can (?:i|we) afford (?:to (?:spend|buy|pay|get) )?(.+)$/.exec(s), an = af && /(\d{1,6})(?: (\d{2})(?= cents?\b|$))?/.exec(af[1]);
+    if (af) return out(an && +an[1] > 0 ? { kind: 'ask', what: 'afford', amount: +an[1], score: 5 } : { kind: 'ask', what: 'money', score: 5 });
     const apart = lightsApart(s, ctx);
     if (apart) return out(Object.assign(apart, { score: 5 }));
 

@@ -975,6 +975,17 @@ async function runVoice(uid, words, free, o = {}) {
       }
       if (c.what === 'alerts') { const al = (await alertsFor(uid).catch(() => ({ list: [] }))).list; return { say: al.length ? al.map(x => x.name + (x.area ? ' for ' + x.area : '')).join('. ') + '.' : 'No weather warnings right now.' }; }
       if (c.what === 'weather') { const w = await weatherFor(s.settings); return { say: w.ok ? `It’s ${w.temp} degrees and ${skyWords(w.code)}, feels like ${w.feels}. High ${w.hi}, low ${w.lo}${w.rain >= 30 ? ', ' + w.rain + ' percent chance of rain or snow' : ''}.` : 'I can’t get the weather right now.' }; }
+      if (c.what === 'afford') {   // "can I afford 300": Budget it's money calendar with that purchase today
+        const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return { say: 'Money is hidden in company mode.' };
+        const link = linkOf(uid, 'budget'); if (!link) return { say: 'Link Budget it and I can tell you' };
+        try {
+          const r = await askApp(link, 'can_i_afford', { amount: c.amount }), d = r.data, low = d && d.low;
+          if (!d || !low || typeof low.bal !== 'number' || !H.okDate(low.date)) return { say: r.text.split('\n')[0].slice(0, 200) };
+          const far = Math.round((new Date(low.date + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);   // a day more than a week out is said with its month
+          const on = far <= 0 ? 'today' : far < 7 ? 'on ' + dayName(low.date) : 'on ' + new Date(low.date + 'T12:00').toLocaleDateString('en-CA', { month: 'long' }) + ' ' + ordinal(+low.date.slice(8)), at = (low.bal < 0 ? 'minus ' : '') + sayDollars(Math.abs(Math.round(low.bal)));
+          return { say: d.comfy ? 'Yes, comfortably. After it, the lowest your chequing gets is ' + at + ', ' + on : d.ok ? 'Yes, but it gets tight. Your chequing would dip to ' + at + ' ' + on : 'Not without going below zero. Your chequing would be at ' + at + ' ' + on };
+        } catch { return { say: 'I can’t reach Budget it right now' }; }
+      }
       if (c.what === 'money') {
         const m = await moneyFor(uid); if (m.hidden) return { say: 'Money is hidden in company mode.' };
         const bits = []; if (m.split && m.split.ok) bits.push('Split it: ' + m.split.big + ' ' + (m.split.sub || '')); if (m.budget && m.budget.ok) bits.push('Budget it: ' + m.budget.big + ' ' + (m.budget.sub || '').split(' · ')[0]);
