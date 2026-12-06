@@ -218,3 +218,15 @@ test('"is the TV on" is a question, and "when this episode ends" is not now', ()
   for (const s of ['turn the tv off when this episode ends', 'turn off the tv after this', 'turn off the lights when I leave', 'start the car when I’m ready', 'play music in 10 minutes']) assert.equal(p(s).kind, 'later', s);
   assert.equal(p('play some jazz').kind, 'music'); assert.equal(p('turn off the lights').kind, 'lights');
 });
+
+test('shifts by voice say they can’t, and the week’s hours are a question of their own', () => {
+  const p = said => { const { heard, score, ...c } = C.parse(said, vctx); return c; };
+  // these used to add a to-do called "a shift tomorrow 9 to 5", or read the day out
+  for (const s of ['add a shift tomorrow 9 to 5', 'I work Friday from 2 to 10', 'cancel my shift tomorrow', 'move my shift to friday']) assert.deepEqual(p(s), { kind: 'cant', what: 'shift' }, s);
+  assert.deepEqual(p('how many hours do I work this week'), { kind: 'ask', what: 'hours', week: 'this' });
+  assert.deepEqual(p('how many hours next week'), { kind: 'ask', what: 'hours', week: 'next' });
+  // "what's on today" is the day, not the To-do list read out; the list is still asked for by name
+  assert.deepEqual(p('what’s on today'), { kind: 'ask', what: 'today' });
+  assert.deepEqual(p('what’s on my to do list'), { kind: 'ask', what: 'list', list: 'today', listName: 'To-do' });
+  assert.equal(p('when is my next shift').what, 'nextshift'); assert.equal(p('what should I wear').what, 'weather');
+});

@@ -793,7 +793,7 @@ async function runVoice(uid, words, free, o = {}) {
       if (!c.app && has.split && has.budget) return { say: `${capFirst(sayDollars(c.amount))} for ${c.what}: shared in Split it, or cash in Budget it? Say split or cash.`, follow: { k: 'spend-where', c } };
       return spendAsk(uid, Object.assign({}, c, { app: c.app || (has.split ? 'split' : 'budget') }));
     }
-    case 'cant': return { say: c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
+    case 'cant': return { say: c.what === 'shift' ? 'I can’t change shifts by voice yet. You can on the Week page' : c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
     case 'chore':   // "I did the dishes": your chore in Split it (asks first), or a to-do with that name
       // "remove milk from the shopping list", "cross off milk": a list item, ticked off (never a Split it chore)
       if (c.list || c.lists) return tickSay(uid, c.t, c.list, c.listName);
@@ -875,6 +875,11 @@ async function runVoice(uid, words, free, o = {}) {
     case 'ask': {
       if (c.what === 'time') return { say: 'It’s ' + sayTime(H.hhmm(new Date().getHours() * 60 + new Date().getMinutes())) };
       if (c.what === 'timer') return { say: '', do: { timerAsk: true } };
+      if (c.what === 'hours') {   // "how many hours do I work this week"
+        const st = stateOf(uid), w = H.week(st, H.addDays(today(), c.week === 'next' ? 7 : c.week === 'last' ? -7 : 0)), h = Math.round(w.mins / 6) / 10, n = w.days.filter(d => d.shifts.length).length;
+        const when = c.week === 'next' ? 'next week' : c.week === 'last' ? 'last week' : 'this week';
+        return { say: w.mins ? h + ' hour' + (h === 1 ? '' : 's') + ' ' + when + ', over ' + n + ' day' + (n === 1 ? '' : 's') : 'No shifts ' + when };
+      }
       if (c.what === 'tv' || c.what === 'ps5') {   // "is the TV on?"
         const v = await devices.view(uid).catch(() => null), d = v && v[c.what], name = c.what === 'tv' ? 'the TV' : 'the PS5';
         if (!d) return { say: c.what === 'tv' ? 'No TV is set up yet' : 'No PS5 is set up yet' };

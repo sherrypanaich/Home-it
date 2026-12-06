@@ -503,6 +503,12 @@
     // "is the TV on?" is a question: it gets an answer (it used to switch the TV on)
     const q = /^(?:is|are|was|did i leave|have i left) (?:the |my )?(tv|television|telly|ps5|playstation)(?: still| turned| switched| left)? (?:on|off|running|playing)(?: right now| now| still)?$/.exec(s);
     if (q) return out({ kind: 'ask', what: /ps5|playstation/.test(q[1]) ? 'ps5' : 'tv', score: 5 });
+    // Shifts can't be added, moved or cancelled by voice yet. Saying so beats what these used to do: "add a shift
+    // tomorrow 9 to 5" became a to-do, and "I work Friday from 2 to 10" and "cancel my shift tomorrow" read the day out.
+    if (!/ list$/.test(s) && /^(?:add|put|new|create|schedule|cancel|delete|remove|move|change|swap) (?:in )?(?:a |an |my |the )?(?:\w+ )?shift\b/.test(s) || /^(?:i|im|i am) (?:work|working|have work|have a shift|got a shift)\b.*\b(?:from|at|to) \d/.test(s)) return out({ kind: 'cant', what: 'shift', score: 5 });
+    // "how many hours do I work this week": the week's hours (it used to read today out)
+    const hw = /^how (?:many|much) hours? (?:do i|am i|have i|did i|will i)?\s*(?:have|work|working|worked|got)?\s*(this|next|last) week$/.exec(s);
+    if (hw) return out({ kind: 'ask', what: 'hours', week: hw[1], score: 5 });
     const apart = lightsApart(s, ctx);
     if (apart) return out(Object.assign(apart, { score: 5 }));
 
@@ -646,6 +652,7 @@
     if (m && has(s, /\b(work|working|shift|whats on|what is on|what do i have|what have i got|what am i doing|plans?|schedule|anything on|busy|free|off)\b/) && has(s, /^(do|am|is|are|have|what|whats|when|any|anything|which)\b/)
       && !has(s, /\b(weather|rain|snow|cold|hot|warm|temperature|jacket|umbrella|coat|list)\b/)) return out({ kind: 'ask', what: 'day', on: DAY_NAMES.indexOf(m[2]), next: !!m[1] });
     if (has(s, /\bwhats next\b|\bwhat is next\b|\bwhats coming up\b|\bwhat do i have next\b/)) return out({ kind: 'ask', what: 'next' });
+    if (has(s, /^(whats|what is) (on|happening|going on) (today|for today)$/)) return out({ kind: 'ask', what: 'today' });   // the day, not the To-do list read out
     m = /^(?:whats|what is|read|read me|tell me|check|show me)?\s*(?:on )?(?:the |my )?(.+?) list$|^whats on (?:the |my )?(.+?)(?: list)?$/.exec(s);
     if (m && !/^(remove|delete|take|clear|empty|move|add|put|cross|tick|mark|make|create|new|rename|share|send|print|sort|wipe|erase|scratch|strike|start|open|close|buy|get|find|update|change|edit|save|copy)\b/.test((m[1] || m[2] || '').trim())) {
       const ln = (m[1] || m[2] || '').trim(), lists = ctx.lists || [];
@@ -654,7 +661,7 @@
       if (hit) return out({ kind: 'ask', what: 'list', list: hit.key, listName: hit.name });
     }
     if (has(s, /^(whats|what is|hows|how is|what does) (my|this|the) week( like| look like| looking)?$/)) return out({ kind: 'page', page: 'week' });
-    if (has(s, /\b(weather|temperature|cold|hot|warm|rain|raining|snow|snowing|umbrella|jacket|coat)\b/)) { const wd = new RegExp('\\b(' + DAY_NAMES.join('|') + ')\\b').exec(s);   // "what's the weather on Friday": that day, not right now
+    if (has(s, /\b(weather|temperature|cold|hot|warm|rain|raining|snow|snowing|umbrella|jacket|coat)\b|^what (should|do) i wear\b/)) { const wd = new RegExp('\\b(' + DAY_NAMES.join('|') + ')\\b').exec(s);   // "what's the weather on Friday": that day, not right now
       return out(Object.assign({ kind: 'ask', what: 'weather', when: has(s, /\btomorrow\b/) ? 'tomorrow' : has(s, /\b(this week|week|weekend)\b/) ? 'week' : wd ? 'day' : '' }, wd && !has(s, /\btomorrow\b|\b(this week|week|weekend)\b/) ? { on: DAY_NAMES.indexOf(wd[1]) } : {})); }
     if (has(s, /\bwhat time\b|^time$|\bthe time\b/)) return out({ kind: 'ask', what: 'time' });
     if (has(s, /\b(owe|owed|balance|money|spend|budget|safe to spend)\b/)) return out({ kind: 'ask', what: 'money' });
