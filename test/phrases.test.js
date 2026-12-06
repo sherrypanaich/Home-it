@@ -44,3 +44,41 @@ test('a sentence that only mentions the car, the TV or an alarm goes where it wa
   assert.equal(P('turn the car off').act, 'stop'); assert.equal(P('unlock the car').act, 'unlock');
   assert.equal(P('put the lights on').kind, 'lights'); assert.equal(P('put the tv on').kind, 'tv'); assert.equal(P('add bohemian rhapsody to the queue').kind, 'music');
 });
+
+test('"don’t" never does the thing, and "later" is never done right now', () => {
+  const P = t => C.parse(C.norm(t), ctx);
+  // any "don't" about the car is a no, whatever it is about ("don't unlock the car" used to unlock it)
+  for (const t of ['don’t unlock the car', 'please don’t ever unlock the car', 'do not lock the car', 'never stop the car', 'do not turn the car off', 'you shouldn’t start the car', 'no need to warm up the car'])
+    assert.equal(P(t).kind, 'no', t + ' -> ' + JSON.stringify(P(t)));
+  assert.equal(P('don’t forget to lock the car').act, 'lock');
+  for (const [t, act] of [['unlock the car', 'unlock'], ['lock the car', 'lock'], ['stop the car', 'stop'], ['start the car', 'start']]) assert.deepEqual([P(t).kind, P(t).act], ['car', act], t);
+  // the same for the lights, the TV, an alarm, a timer and "everything off": a sentence that starts by saying no is a no
+  for (const t of ['don’t turn off the lights', 'do not turn on the lights', 'don’t turn on the tv', 'don’t turn off the tv', 'don’t wake me up at 7', 'never mind the lights', 'I don’t want the lights on', 'please don’t turn everything off', 'don’t start a timer'])
+    assert.equal(P(t).kind, 'no', t + ' -> ' + JSON.stringify(P(t)));
+  // and in the middle of a sentence, when the "not" sits right before the doing word
+  for (const t of ['can you not turn off the lights', 'you don’t have to turn off the lights', 'let’s not turn on the tv', 'I said don’t turn off the tv', 'it’s not time to turn off the lights',
+    'stop, don’t turn off the lights', 'turn on the lights and don’t turn off the tv'])
+    assert.equal(P(t).kind, 'no', t + ' -> ' + JSON.stringify(P(t)));
+  assert.ok(['no', 'unknown'].includes(P('I am not going to bed').kind), 'not Goodnight, and not a bedroom lamp either');
+  // a "not" with no doing word after it is not a no
+  assert.deepEqual(P('lights not too bright').want, { step: -25 }); assert.equal(P('wake me at 7 not 8').kind, 'alarm'); assert.equal(P('tv off not the lights').act, 'off');
+  assert.equal(P('remind me to not turn off the stove at 5').kind, 'remind'); assert.equal(P('add do not turn off the heater to my list').kind, 'todo');
+  // "don't forget to" means do it, and the words of a to-do or a reminder are left alone
+  assert.deepEqual(P('don’t forget to turn off the lights').want, { on: false });
+  assert.equal(P('add don’t forget passport to my list').kind, 'todo');
+  assert.equal(P('remind me not to forget my keys at 5').kind, 'remind');
+  assert.equal(P('never mind').kind, 'cancel');
+  assert.equal(P('wake me up at 7').kind, 'alarm');
+  // "not a good night" is not goodnight
+  assert.equal(P('good night').kind, 'goodnight'); assert.equal(P('going to bed').kind, 'goodnight');
+  assert.notEqual(P('not a good night').kind, 'goodnight'); assert.notEqual(P('it wasn’t a good night').kind, 'goodnight');
+  // said for later, where only "now" exists: not done now (they used to switch off at once)
+  for (const t of ['turn off the tv in 5 minutes', 'tv off at noon', 'turn off the playstation in 20 minutes', 'lights off at 11', 'lights off at 11 pm', 'lights off at 10 30', 'everything off in an hour', 'turn everything off after 10 minutes'])
+    assert.equal(P(t).kind, 'unknown', t + ' -> ' + JSON.stringify(P(t)));
+  // the ones that are for now, and the lights' own timer, are what they were
+  assert.deepEqual([P('turn off the tv').kind, P('turn off the tv').act], ['tv', 'off']);
+  assert.deepEqual(P('turn the lights off').want, { on: false });
+  assert.deepEqual([P('lights off in 10 minutes').kind, P('lights off in 10 minutes').minutes], ['sleep', 10]);
+  assert.equal(P('turn on the lights at 50 percent').want.dimming, 50);
+  assert.equal(P('everything off').kind, 'alloff');
+});

@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.14.0';
+const VERSION = '2.14.1';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -788,7 +788,7 @@ async function runVoice(uid, words, free, o = {}) {
       if (c.kind === 'cancel' && alarms.isRinging(uid)) { const a = alarms.stop(uid); return { say: a.kind === 'alarm' ? 'Alarm off' : 'Okay', do: { cancel: true } }; }
       if (c.kind === 'cancel' && /^(stop|quiet|shut up)$/.test(c.heard) && sounds.view().playing) { sounds.stop(); return { say: '', do: { cancel: true } }; }
       if (c.kind === 'cancel' && /^(stop|quiet|shut up)$/.test(c.heard)) { const n = await spotify.playing(uid); if (n && n.playing) { await spotify.act(uid, { act: 'pause' }); return { say: '', do: { cancel: true } }; } }
-      return { say: c.kind === 'cancel' ? 'Okay' : 'Nothing to answer right now', do: { [c.kind]: true } };
+      return { say: c.kind === 'cancel' ? 'Okay' : c.kind === 'no' && /\s/.test(String(c.heard || '').replace(/^(no dont|do not)$/, '')) ? 'Okay, I won’t' : 'Nothing to answer right now', do: { [c.kind]: true } };
     case 'help': return { say: 'Try: ' + CMD.EXAMPLES.slice(0, 6).join(', ') };
     case 'music': {
       if (!spotify.linked(uid)) return { say: 'Spotify isn’t connected yet. Set it up in Settings, Music.' };

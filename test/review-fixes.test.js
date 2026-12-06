@@ -127,7 +127,12 @@ test('update.sh tests a new version beside the running one, tries twice, and lea
   assert.match(sh, /update-note/);
   assert.ok(sh.indexOf('git worktree add') < sh.indexOf('git checkout --quiet --detach "$NEW"'), 'the live folder moves only after the tests');
   const apps = fs.readFileSync(path.join(ROOT, 'all-apps', 'apps'), 'utf8');
-  assert.doesNotMatch(apps, /APP_KEY=\$k[sb]/, 'keys never go on a command line');
+  assert.doesNotMatch(apps, /APP_KEY=\$k[sbh]/, 'keys never go on a command line');
+  // Drive it is linked to Home it (the odometer) and to Budget it (pay and car costs), with its keys on standard input,
+  // and it is part of start, stop, status and update when it is on this computer
+  assert.match(apps, /printf '%s\\n' "\$kh" \| RUN_ENV="APP_URL=\$hl" run drive-it link-home/);
+  assert.match(apps, /printf '%s\\n' "\$kb" \| RUN_ENV="APP_URL=\$bl" run drive-it link-budget/);
+  assert.match(apps, /\[ "\$\(where drive-it\)" != none \] && ALL="\$ALL drive-it"/);
   assert.match(apps, /update\.sh/);
   const voice = fs.readFileSync(path.join(ROOT, 'voice-setup.sh'), 'utf8');
   assert.match(voice, /onnxruntime==\d/); assert.match(voice, /FINGERPRINTS/);
