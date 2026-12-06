@@ -1,5 +1,14 @@
 # What's new in Home it
 
+## v2.13.1 · December 6, 2026
+
+**No defrost just below freezing.** Start car only turns on the defrosters when it is colder than -3°, or for snow and ice.
+
+### Changed
+- **Defrost waits for below -3°.** Mornings between -3° and 5° get heat, the heated wheel and your seat, but no front or rear defrost. A morning like December 6 (0.7°, feeling like -3.4°, after a night at -0.4°) now gets 6 minutes at 24° without the defrosters.
+- **Frost after a cold night counts only below -3°.** A night at -1° or -2° no longer turns on the defrosters the next morning; a night below -3° still does.
+- **Rain and fog never turn on defrost on their own.** Freezing rain, freezing drizzle and snow still do, at any temperature.
+
 ## v2.13.0 · December 6, 2026
 
 **Voice that hears you.** The laptop's own log showed why voice kept getting it wrong: “Jar” was written down as Jeff, John or Jenna and the command was thrown away, Home it answered its own voice, the microphone was turned up so far that words arrived distorted, and the TV kept talking over you. All four are fixed.

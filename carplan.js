@@ -5,7 +5,6 @@
   const MIN = 2, MAX = 8;                 // minutes the car may run
   const LOW = 16, HIGH = 28;              // °C every Bluelink car accepts
   const SNOW = [56, 57, 66, 67, 71, 73, 75, 77, 85, 86];                 // snow, freezing drizzle or rain (WMO codes)
-  const WET = [45, 48, 51, 53, 55, 61, 63, 65, 80, 81, 82, 95, 96, 99];  // fog, rain, storms
   const SEAT = { off: 0, low: 6, medium: 7, high: 8, 'low cool': 3, 'medium cool': 4, 'high cool': 5 };   // Bluelink seat codes
   const DEFAULTS = { seats: true, wheel: true, vented: false, warmer: 0, extra: 0 };
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -24,7 +23,7 @@
         why: 'No weather right now, so a normal start.' }, p);
     }
     const t = +wx.temp, f = Number.isFinite(+wx.feels) ? +wx.feels : t, code = +wx.code;
-    const snow = SNOW.includes(code), wet = WET.includes(code);
+    const snow = SNOW.includes(code);
     // How cold is the car itself? A car parked outside sinks to the night's low and then warms back up with the air,
     // over about six hours. nightLo is the lowest temperature of the last 10 hours, nightLoAgo how many hours ago it was.
     const lo = wx.nightLo == null ? NaN : +wx.nightLo;
@@ -52,18 +51,19 @@
     else if (c < -20) r = { minutes: 8, temp: 27, defrost: true, rear: true, wheel: true, seats: 'high', why: 'Bitter cold' };
     else if (c < -10) r = { minutes: 8, temp: 26, defrost: true, rear: true, wheel: true, seats: 'high', why: 'Very cold' };
     else if (c < -5) r = { minutes: 7, temp: 25, defrost: true, rear: true, wheel: true, seats: 'medium', why: 'Freezing' };
-    else if (c < 0) r = { minutes: 6, temp: 24, defrost: true, rear: true, wheel: true, seats: 'medium', why: 'Below freezing' };
-    else if (c < 5) r = { minutes: 5, temp: 23, defrost: t <= 3, rear: t <= 3, wheel: true, seats: 'low', why: t <= 3 ? 'Cold, frost likely' : 'Cold' };
+    // Dec 6: Sherry chose no defrost unless it is below -3° (or snow and ice). Just under freezing gets heat only.
+    else if (c < -3) r = { minutes: 6, temp: 24, defrost: true, rear: true, wheel: true, seats: 'medium', why: 'Below freezing' };
+    else if (c < 0) r = { minutes: 6, temp: 24, defrost: false, rear: false, wheel: true, seats: 'medium', why: 'Just below freezing' };
+    else if (c < 5) r = { minutes: 5, temp: 23, defrost: false, rear: false, wheel: true, seats: 'low', why: 'Cold' };
     else if (c < 10) r = { minutes: 3, temp: 22, defrost: false, rear: false, wheel: false, seats: 'low', why: 'Chilly' };
     else if (c < 15) r = { minutes: 2, temp: 21, defrost: false, rear: false, wheel: false, seats: 'off', why: 'Cool' };
     else r = { minutes: 2, temp: 21, defrost: false, rear: false, wheel: false, seats: 'off', why: 'Mild, fan only' };
     const bits = [r.why + ' (feels ' + Math.round(f) + '°' + (windy ? ' in the wind, ' + Math.round(t) + '° air' : '') + (night ? ', car about ' + Math.round(soak) + '° after ' + Math.round(lo) + '° overnight' : r.cool && baked ? ', car about ' + Math.round(heat) + '° in the sun' : '') + ', so ' + r.temp + '°)'];
     if (snow) { r.minutes += 2; r.defrost = true; r.rear = true; bits.push('snow or ice, so extra time and defrost'); }
-    // Rain or fog alone doesn't need defrost (Dec 4: the wipers handle the outside, one tap on defrost while driving
-    // clears the inside). Only near freezing (3° or less) can they ice the glass, so only then do both defrosters come on.
-    else if (wet && !r.cool && t <= 3) { r.defrost = true; r.rear = true; bits.push((code === 45 || code === 48 ? 'fog' : 'rain') + ' near freezing, so defrost'); }
-    // Frost on the glass after a night near freezing, until the morning has had a few hours to melt it.
-    if (!r.cool && !snow && Number.isFinite(lo) && lo <= 2 && ago <= 5 && !r.defrost) {
+    // Rain or fog alone never turns on defrost (Dec 4: the wipers handle the outside, one tap on defrost while driving
+    // clears the inside). Freezing rain and drizzle are in SNOW above. The cold bands already defrost below -3°.
+    // Frost on the glass after a night below -3°, until the morning has had a few hours to melt it.
+    if (!r.cool && !snow && Number.isFinite(lo) && lo < -3 && ago <= 5 && !r.defrost) {
       r.defrost = true; r.rear = true; bits.push('it was ' + Math.round(lo) + '° overnight, so defrost for frost');
     }
     r.why = bits.join(', ') + '.';

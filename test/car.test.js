@@ -15,14 +15,16 @@ test('the weather picks run time and heat, always 2 to 8 minutes', () => {
   assert.deepEqual([at(-25), at(-5), at(3), at(10), at(20), at(28), at(35)].map(r => r.minutes), [8, 6, 5, 2, 2, 4, 6]);
   const cold = at(-15);
   assert.equal(cold.temp, 26); assert.ok(cold.defrost && cold.wheel && cold.rear); assert.equal(cold.seats, 'high');
-  assert.equal(at(2, 3, 2).defrost, true, 'frost likely at 2 °C');
+  assert.equal(at(2, 3, 2).defrost, false, 'Dec 6: no defrost just above freezing');
+  assert.equal(at(-4, 3, -3).defrost, true, 'below -3°: defrost');
   assert.equal(at(4, 3, 6).defrost, false);
   assert.equal(at(-8, 73).minutes, 8, 'snow adds 2 minutes');
   assert.equal(at(-15, 73).minutes, 8, 'never more than 8');
   assert.equal(at(12, 61).defrost, false, 'rain at 14° needs no defrost');
   assert.equal(P.plan({ ok: true, temp: 8, feels: 6, code: 45 }).defrost, false, 'fog alone needs no defrost');
-  assert.equal(P.plan({ ok: true, temp: 1, feels: -2, code: 48 }).defrost, true, 'freezing fog can ice the glass');
-  assert.equal(P.plan({ ok: true, temp: 2, feels: -1, code: 61 }).defrost, true, 'rain near freezing can ice the glass');
+  assert.equal(P.plan({ ok: true, temp: 1, feels: -2, code: 48 }).defrost, false, 'fog just above freezing: no defrost');
+  assert.equal(P.plan({ ok: true, temp: 2, feels: -1, code: 61 }).defrost, false, 'rain just above freezing: no defrost');
+  assert.equal(P.plan({ ok: true, temp: 1, feels: -1, code: 66 }).defrost, true, 'freezing rain is ice: defrost');
   assert.equal(at(28).seats, 'off', 'no cooled seats unless the car has them');
   assert.equal(P.plan({ ok: true, temp: 30, feels: 28, code: 0 }, { vented: true }).seats, 'medium cool');
   assert.equal(P.plan(null).minutes, 5, 'no weather: a normal start');
@@ -30,6 +32,22 @@ test('the weather picks run time and heat, always 2 to 8 minutes', () => {
   assert.equal(P.plan({ ok: true, temp: -20, feels: -20, code: 0 }, { extra: 2 }).minutes, 8);
   assert.equal(P.plan({ ok: true, temp: 10, feels: 10, code: 0 }, { extra: -2 }).minutes, 2);
   assert.equal(P.plan({ ok: true, temp: -20, feels: -20, code: 0 }, { warmer: 2 }).temp, 28);
+});
+
+test('Dec 6: a morning just below freezing gets heat but no defrost; below -3° gets both defrosters', () => {
+  // 9:16 AM in Belleville: 0.7° air, feels -3.4° in the wind, after a clear night at -0.4°. It got both defrosters.
+  const r = P.plan({ ok: true, temp: 0.7, feels: -3.4, code: 3, nightLo: -0.4, nightLoAgo: 3 });
+  assert.equal(r.defrost, false); assert.equal(r.rear, false);
+  assert.equal(r.temp, 24); assert.equal(r.minutes, 6); assert.equal(r.wheel, true); assert.equal(r.seats, 'medium');
+  assert.doesNotMatch(r.why, /defrost/);
+  // colder than -3°: both defrosters
+  const c = P.plan({ ok: true, temp: -4, feels: -4, code: 0 });
+  assert.ok(c.defrost && c.rear);
+  // snow still gets defrost at any temperature under the cooling bands
+  const s = P.plan({ ok: true, temp: 1, feels: 1, code: 73 });
+  assert.ok(s.defrost && s.rear);
+  // a night below -3° still means frost in the morning
+  assert.ok(P.plan({ ok: true, temp: 2, feels: 2, code: 0, nightLo: -6, nightLoAgo: 2 }).defrost);
 });
 
 test('Dec 4: rain on a mild, windy evening is no reason for defrost or a long run', () => {
@@ -45,9 +63,9 @@ test('Dec 4: rain on a mild, windy evening is no reason for defrost or a long ru
   // around 4° with no wind it is still the cold band, with the heated wheel, but no rear defrost unless frost is likely
   const cold = P.plan({ ok: true, temp: 4, feels: 4, code: 61 });
   assert.equal(cold.minutes, 5); assert.equal(cold.rear, false); assert.equal(cold.defrost, false); assert.equal(cold.wheel, true);
-  // near freezing the rain can ice the glass: both defrosters
+  // Dec 6: rain just above freezing still gets no defrost; it waits for below -3° or snow and ice
   const icy = P.plan({ ok: true, temp: 2, feels: -2, code: 61 });
-  assert.ok(icy.defrost && icy.rear); assert.match(icy.why, /rain near freezing/);
+  assert.ok(!icy.defrost && !icy.rear);
   // real cold still counts the wind, half of it
   assert.equal(P.plan({ ok: true, temp: -6, feels: -12, code: 0 }).temp, 25);
   assert.equal(P.plan({ ok: true, temp: -10, feels: -18, code: 0 }).temp, 26);
@@ -346,8 +364,9 @@ test('the cabin temperature follows how cold it is now and how cold the car got 
   // the car warms back up with the day: a cold night that ended hours ago counts for less, then not at all
   assert.ok(at(10, 10, -5, 1).temp > at(10, 10, -5, 4).temp);
   assert.deepStrictEqual(at(10, 10, -5, 8), at(10, 10));
-  // a mild morning after a frosty night still gets defrost
-  const mild = at(8, 7, -2, 1);
+  // a mild morning after a night below -3° still gets defrost; a night at -2° doesn't (Dec 6)
+  assert.strictEqual(at(8, 7, -2, 1).defrost, false);
+  const mild = at(8, 7, -5, 1);
   assert.strictEqual(mild.defrost, true); assert.ok(mild.temp >= 23);
   // no change when the night was no colder than now, and summer stays cooling
   assert.deepStrictEqual(at(14, 14, 15, 2), at(14, 14));
