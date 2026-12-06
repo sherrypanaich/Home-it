@@ -174,6 +174,9 @@ test('can I afford it: Budget it’s answer, said in a sentence', async () => {
   assert.match(r.say, /^Yes, but it gets tight\. Your chequing would dip to 50 dollars on \w+day$/);
   r = await heard('Jar, can I afford two thousand?');
   assert.match(r.say, /^Not without going below zero\. Your chequing would be at minus 2,500 dollars on \w+ \d+(st|nd|rd|th)$/);
+  // the sun, from the same weather the screen shows ("what time does the sun rise" used to say the time now)
+  r = await heard('Jar, when is sunset?'); assert.equal(r.say, 'Sunset is at 4:44 PM today');
+  r = await heard('Jar, what time does the sun rise?'); assert.equal(r.say, 'Sunrise is at 6:56 AM today');
 });
 
 test('an app that stops taking the key, or stops answering, gets a heads-up in the Inbox that goes away when it’s back', async () => {

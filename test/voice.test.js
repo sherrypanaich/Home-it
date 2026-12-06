@@ -309,6 +309,10 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     await post('/api/voice', { text: 'cancel all alarms' });
     r = await post('/api/voice', { text: 'flash the lights on the car' }); assert.match(r.say, /^I can only start, stop and lock the car/); assert.ok(!r.do || !r.do.car, JSON.stringify(r.do));
     r = await post('/api/voice', { text: 'stop turning off the lights' }); assert.equal(r.say, 'Okay, I won’t');
+    r = await post('/api/voice', { text: 'add a meeting tomorrow at 10' }); assert.match(r.say, /can’t add or change events by voice yet/);
+    assert.ok(!(await get('/api/state')).state.lists.today.some(x => /meeting/.test(x.t)), 'no to-do called "a meeting tomorrow at 10"');
+    r = await post('/api/voice', { text: 'volume 20' }); assert.match(r.say, /can’t set the TV’s volume to a number/);
+    r = await post('/api/voice', { text: 'when is sunset' }); assert.match(r.say, /^Sunset is at \d+(:\d\d)? PM today$|^I can’t get the weather right now\.$/);
     assert.ok(!(await get('/api/state')).state.lists.today.some(x => /shift/.test(x.t)), 'no to-do called "a shift tomorrow 9 to 5"');
     r = await post('/api/voice', { text: 'pause the timer' }); assert.match(r.say, /can’t pause a timer yet/); assert.ok(!r.do || r.do.timer == null);
     r = await post('/api/voice', { text: 'remind me to take 2 pills at 8 pm' }); assert.match(r.say, /to take 2 pills$|to take 2 pills\b/);

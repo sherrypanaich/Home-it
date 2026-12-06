@@ -27,6 +27,10 @@
 - **"Snooze for 10 minutes" snoozes for 10.** It was always 9, whatever was said.
 - **"Remind me tomorrow morning to take out the trash"** asks "What time tomorrow morning?" and keeps the day. The reminder used to be called "tomorrow morning to take out the trash", and "remind me to call mom tomorrow" became a to-do for today called "call mom tomorrow".
 - **The car: what Home it can't reach.** "Flash the lights on the car" asked "Start the car?". The horn, the lights, the trunk and the windows now get "I can only start, stop and lock the car". "Preheat the car" and "defrost the car" ask to start it, and "how much gas do I have", "what's my range" and "what's the odometer" open the Car page.
+- **Events are not to-dos.** "Add a meeting tomorrow at 10" became a to-do called "a meeting tomorrow at 10", and "schedule a dentist appointment for Friday at 3" read today out. Home it can't add events by voice yet, and says so.
+- **"When is sunset?"** gets today's sunset, and "what time does the sun rise" the sunrise (it used to say the time now). "Turn on the lights at sunset" is for later, not the Sunset scene right away.
+- **"Volume 20"** sets the music's volume when music is playing. For the TV, which can only go up or down, Home it says so. Both used to open the Devices page without a word.
+- **Music for later.** "Stop the music in 30 minutes" was not understood, and "stop the rain sounds in 20 minutes" was read as a question about the weather. Both now get the "not for later yet" answer.
 - **$1,650.00 for assistants too.** Bills and Inbox amounts read to an assistant lost the comma over a thousand dollars ("$1650.00").
 - **February 30 is not a day.** An event, a shift or a bill's due day on a day that doesn't exist (February 30, April 31) was saved and listed as "Tuesday, Feb 30". It is now refused, from the screen and from your assistant. Snoozing an Inbox item until such a day is refused too, instead of quietly meaning two days later.
 - **Copy last week doesn't double a day.** Copying last week's shifts skipped a day only when a one-off shift was already there. A repeating shift at the same time now counts too.

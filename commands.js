@@ -333,6 +333,8 @@
   function soundCmd(s) {
     let m = /^(?:stop|turn off|pause|end|no more) (?:the |that )?(rain|fan|noise|white noise|soft noise|pink noise|brown noise|sleep sounds?|sounds?)(?: sounds?| noise)?$/.exec(s);
     if (m) return { kind: 'sound', act: 'stop' };
+    // "stop the rain sounds in 20 minutes" is for later (it used to be read as a question about the weather)
+    if (/^(?:stop|turn off|pause|end) (?:the |that )?(?:rain|fan|noise|white noise|soft noise|pink noise|brown noise|sleep sounds?|sounds?)(?: sounds?| noise)? (?:in|after|at) .+$/.test(s)) return { kind: 'later' };
     m = /^(?:(?:play|start|put on|turn on|give me) )?(.+?)(?: (?:for|until) (.+))?$/.exec(s);
     const kind = m && SOUNDS[m[1].replace(/^(the |some |a )/, '')] || (m && SOUNDS[m[1]]);
     if (!kind) return null;
@@ -437,10 +439,11 @@
   const OTHER_DAY = new RegExp('(?<!\\bsee you )(?<!\\btalk to you )(?<!\\buntil )(?<!\\btill )\\b(?:tomorrow|later|next week|(?:on|this|next) (?:' + DAY_NAMES.join('|') + ')s?)\\b');
   // "turn the TV off when this episode ends", "lights off when I leave", "start the car once I'm ready": not now either
   const WHEN_DONE = /\b(?:when|after|once|as soon as) (?:this|the|my|that|it|i|im|we|were|he|she|they)\b.*\b(?:ends?|finish(?:es|ed)?|over|done|stops?|ready|home|leave|leaving|asleep|bed|up|back)$|\bafter this(?: one| episode| show| song| movie| game| video)?$/;
+  const SUN_AT = /\b(?:at|after|before|by|until|till) (?:sunset|sunrise|sundown|sunup|dawn|dusk|dark)$/;
   const LATER_END = new RegExp(LATER.source + '$');
   function forLater(c, h) {
     if (c.kind === 'multi') return (c.parts || []).some(p => forLater(p, p.said != null ? p.said : h));
-    if (['alloff', 'tv', 'ps5', 'car', 'away', 'lights'].includes(c.kind) && (OTHER_DAY.test(h) || WHEN_DONE.test(h))) return true;
+    if (['alloff', 'tv', 'ps5', 'car', 'away', 'lights'].includes(c.kind) && (OTHER_DAY.test(h) || WHEN_DONE.test(h) || SUN_AT.test(h))) return true;   // "lights on at sunset" used to set the Sunset scene
     if (c.kind === 'music' && ['play', 'resume', 'pause'].includes(c.act) && LATER_END.test(h)) return true;   // "play music in 10 minutes"
 
     if (!LATER.test(h) && !AT_TIME.test(h)) return false;
@@ -450,12 +453,21 @@
     const m = /\bat (\d{1,2})$/.exec(h);
     return !!m && +m[1] >= 1 && +m[1] <= 12 && /\b(on|off)\b/.test(h);
   }
+  // "stop the music in 30 minutes", "pause the music at 10": not understood as a whole, but the same sentence without
+  // its time is a thing Home it does. So it is for later, and gets that answer instead of "I didn't get that".
+  function laterToo(c, ctx) {
+    if (c.kind !== 'unknown' || !c.heard) return c;
+    const m = LATER_END.exec(c.heard) || AT_TIME.exec(c.heard);
+    if (!m || !m.index) return c;
+    const r = parseOne(c.heard.slice(0, m.index).trim(), ctx);
+    return ['music', 'sound', 'tv', 'ps5', 'lights', 'alloff'].includes(r.kind) ? { kind: 'later', heard: c.heard } : c;
+  }
   function parse(text, ctx) {
     ctx = ctx || {};
     const mine = MW && ctx.mine && ctx.mine.length ? ctx.mine : null, s = norm(text);
-    if (!mine || teachIn(s)) return nowOnly(parseOne(s, ctx));   // teaching a word is read as said
+    if (!mine || teachIn(s)) return laterToo(nowOnly(parseOne(s, ctx)), ctx);   // teaching a word is read as said
     const swapped = MW.apply(s, mine);
-    if (swapped === s) return nowOnly(parseOne(s, ctx));
+    if (swapped === s) return laterToo(nowOnly(parseOne(s, ctx)), ctx);
     const plain = nowOnly(parseOne(s, ctx)), own = nowOnly(parseOne(swapped, ctx)), sc = c => c.score != null ? c.score : 1;
     if (own.kind === 'unknown' || (plain.kind !== 'unknown' && sc(plain) > sc(own))) return plain;
     return own;
@@ -519,8 +531,22 @@
     // "is the TV on?" is a question: it gets an answer (it used to switch the TV on)
     const q = /^(?:is|are|was|did i leave|have i left) (?:the |my )?(tv|television|telly|ps5|playstation)(?: still| turned| switched| left)? (?:on|off|running|playing)(?: right now| now| still)?$/.exec(s);
     if (q) return out({ kind: 'ask', what: /ps5|playstation/.test(q[1]) ? 'ps5' : 'tv', score: 5 });
+    // "volume 20", "set the volume to 50": the music's volume when it is playing; the TV can only go up or down
+    // (these used to open the Devices page and say nothing)
+    const vol = /^(?:(?:set|turn|put|change|make) )?(?:the )?(tv |television |music |spotify )?volume (?:to |at )?(\d{1,3})(?: percent)?$/.exec(s);
+    if (vol && !/^(music|spotify)/.test(vol[1] || '')) return out({ kind: 'tv', act: 'volset', arg: Math.max(0, Math.min(100, +vol[2])), score: 5 });
     // Shifts can't be added, moved or cancelled by voice yet. Saying so beats what these used to do: "add a shift
     // tomorrow 9 to 5" became a to-do, and "I work Friday from 2 to 10" and "cancel my shift tomorrow" read the day out.
+    // events are added on the screen: "add a meeting tomorrow at 10" used to become a to-do with that whole name, and
+    // "schedule a dentist appointment for Friday at 3" read today out
+    if (!/ list$/.test(s) && !/^remind\b/.test(s) && (
+      /^(?:add|put|new|create|make|schedule|book|plan|set up|cancel|delete|remove|move|reschedule) (?:a |an |my |the |new )?(?:\w+ ){0,2}?(?:event|appointment|meeting)(?:$| (?:with|for|on|at|to|tomorrow|today|tonight|next|this|called|named)\b)/.test(s) ||
+      /^(?:add|put|schedule|book) .+ (?:to|on|in|into) (?:my|the) calendar\b/.test(s) ||
+      /^(?:i|we) (?:have|got|ve got) (?:a |an |my )?(?:\w+ ){0,3}?(?:appointment|meeting)\b.*\b(?:tomorrow|today|tonight|at \d|on \w+day|next \w+)/.test(s))) return out({ kind: 'cant', what: 'event', score: 5 });
+    // "when is sunset", "what time does the sun rise", "when does it get dark" (the second one used to say the time now)
+    const sun = /\b(?:(sunrise|sun ?up|sun (?:rise|rises|come up|comes up)|get(?:s|ting)? light|dawn)|(sunset|sun ?down|sun (?:set|sets|go down|goes down)|get(?:s|ting)? dark|dusk))\b/.exec(s);
+    if (sun && /^(?:when|what time|whats|what is|how long|at what time)\b/.test(s)) return out({ kind: 'ask', what: 'sun', which: sun[1] ? 'rise' : 'set', score: 5 });
+    if (/^(?:is it|will it be|how|whats|what is) .*\b(?:windy|wind|humid|humidity)\b/.test(s)) return out({ kind: 'ask', what: 'weather', when: has(s, /\btomorrow\b/) ? 'tomorrow' : '', score: 5 });
     if (!/ list$/.test(s) && /^(?:add|put|new|create|schedule|cancel|delete|remove|move|change|swap) (?:in )?(?:a |an |my |the )?(?:\w+ )?shift\b/.test(s) || /^(?:i|im|i am) (?:work|working|have work|have a shift|got a shift)\b.*\b(?:from|at|to) \d/.test(s)) return out({ kind: 'cant', what: 'shift', score: 5 });
     // "how many hours do I work this week": the week's hours (it used to read today out)
     const hw = /^how (?:many|much) hours? (?:do i|am i|have i|did i|will i)?\s*(?:have|work|working|worked|got)?\s*(this|next|last) week$/.exec(s);

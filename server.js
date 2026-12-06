@@ -737,6 +737,13 @@ async function runVoice(uid, words, free, o = {}) {
         const n = await spotify.playing(uid).catch(() => null);
         if (n && n.playing) return { say: await spotify.act(uid, { kind: 'music', act: 'volume', step: c.act === 'volup' ? 10 : -10 }) };
       }
+      if (c.act === 'volset') {   // "volume 20": the music when it is playing and the TV wasn't named
+        if (!/\b(tv|television|telly)\b/.test(c.heard) && spotify.linked(uid)) {
+          const n = await spotify.playing(uid).catch(() => null);
+          if (n && n.playing) return { say: await spotify.act(uid, { kind: 'music', act: 'volume', to: c.arg }) };
+        }
+        return { say: 'I can’t set the TV’s volume to a number. Say volume up or volume down' };
+      }
       // The TV was muted to hear you. "Mute" (or "unmute"): it already is the other way round, so leave it there.
       // Off: give the sound back first, so it isn't still muted when it next comes on. Louder and quieter unmute by themselves.
       if (c.act === 'mute' && ducked.has(uid)) { unduck(uid, true); return { say: 'Mute pressed' }; }
@@ -793,7 +800,7 @@ async function runVoice(uid, words, free, o = {}) {
       if (!c.app && has.split && has.budget) return { say: `${capFirst(sayDollars(c.amount))} for ${c.what}: shared in Split it, or cash in Budget it? Say split or cash.`, follow: { k: 'spend-where', c } };
       return spendAsk(uid, Object.assign({}, c, { app: c.app || (has.split ? 'split' : 'budget') }));
     }
-    case 'cant': return { say: c.what === 'shift' ? 'I can’t change shifts by voice yet. You can on the Week page' : c.what === 'car' ? 'I can only start, stop and lock the car. The rest is in the MyHyundai app' : c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
+    case 'cant': return { say: c.what === 'event' ? 'I can’t add or change events by voice yet. Tap Add an event on the screen' : c.what === 'shift' ? 'I can’t change shifts by voice yet. You can on the Week page' : c.what === 'car' ? 'I can only start, stop and lock the car. The rest is in the MyHyundai app' : c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
     case 'chore':   // "I did the dishes": your chore in Split it (asks first), or a to-do with that name
       // "remove milk from the shopping list", "cross off milk": a list item, ticked off (never a Split it chore)
       if (c.list || c.lists) return tickSay(uid, c.t, c.list, c.listName);
@@ -883,6 +890,10 @@ async function runVoice(uid, words, free, o = {}) {
       return { say: pick(['Hi ' + (nameFor(uid) || '') + '. What can I do?', 'Hey. I’m here', 'Hello. Try “what’s my day”']) };
     }
     case 'ask': {
+      if (c.what === 'sun') {   // "when is sunset": today's, from the weather
+        const w = await weatherFor(s.settings), t = w.ok && (c.which === 'rise' ? w.sunrise : w.sunset);
+        return { say: t ? (c.which === 'rise' ? 'Sunrise' : 'Sunset') + ' is at ' + sayTime(t) + ' today' : 'I can’t get the weather right now.' };
+      }
       if (c.what === 'time') return { say: 'It’s ' + sayTime(H.hhmm(new Date().getHours() * 60 + new Date().getMinutes())) };
       if (c.what === 'timer') return { say: '', do: { timerAsk: true } };
       if (c.what === 'hours') {   // "how many hours do I work this week"

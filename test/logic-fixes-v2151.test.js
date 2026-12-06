@@ -290,3 +290,29 @@ test('alarms: two in one sentence, the alarm you have moved, and a reminder with
   assert.deepEqual(p('remind me to call mom'), { kind: 'todo', t: 'call mom', list: 'today', listName: 'Today' });
   assert.deepEqual(p('remind me about the dentist'), { kind: 'remind', need: 'time', t: 'the dentist' });
 });
+
+test('events, the sun, the volume and music for later', () => {
+  const p = said => { const { heard, score, ...c } = C.parse(said, vctx); return c; };
+  // events are added on the screen: these used to become a to-do with the whole sentence as its name, or read today out
+  for (const s of ['add a meeting tomorrow at 10', 'schedule a dentist appointment for Friday at 3', 'I have a dentist appointment tomorrow at 3', 'add dentist to my calendar',
+    'create an event', 'cancel my dentist appointment', 'move my appointment to Friday']) assert.deepEqual(p(s), { kind: 'cant', what: 'event' }, s);
+  // a to-do that only mentions one stays a to-do
+  assert.equal(p('add buy event tickets to my list').t, 'buy event tickets'); assert.equal(p('add call about the meeting').t, 'call about the meeting');
+  assert.equal(p('add finish meeting notes').kind, 'todo'); assert.equal(p('do I have a meeting tomorrow').what, 'tomorrow');
+  assert.equal(p('remind me about my appointment at 3').kind, 'remind');
+  // "what time does the sun rise" used to say the time now
+  assert.deepEqual(p('what time does the sun rise'), { kind: 'ask', what: 'sun', which: 'rise' });
+  for (const s of ['when is sunset', 'when does the sun set', 'when does it get dark']) assert.deepEqual(p(s), { kind: 'ask', what: 'sun', which: 'set' }, s);
+  assert.deepEqual(p('what time is it'), { kind: 'ask', what: 'time' });
+  assert.equal(p('is it windy outside').what, 'weather'); assert.equal(p('what’s the humidity').what, 'weather');
+  // "lights on at sunset" used to set the Sunset scene right away; the scene itself is still asked for by name
+  for (const s of ['turn on the lights at sunset', 'lights off at sunrise', 'turn off the tv after dark']) assert.equal(p(s).kind, 'later', s);
+  assert.deepEqual(p('set the lights to sunset').want, { scene: 3 });
+  // "volume 20" used to open the Devices page and say nothing
+  assert.deepEqual(p('volume 20'), { kind: 'tv', act: 'volset', arg: 20 }); assert.deepEqual(p('set the volume to 50'), { kind: 'tv', act: 'volset', arg: 50 });
+  assert.deepEqual(p('set the music volume to 50'), { kind: 'music', act: 'volume', to: 50 }); assert.equal(p('volume up').act, 'volup');
+  // music and sleep sounds for later were "I didn't get that", or a question about the weather
+  for (const s of ['stop the music in 30 minutes', 'pause the music in 30 minutes', 'turn off the music in an hour', 'stop the rain sounds in 20 minutes']) assert.equal(p(s).kind, 'later', s);
+  assert.equal(p('stop the music').kind, 'music'); assert.deepEqual(p('stop the rain'), { kind: 'sound', act: 'stop' }); assert.equal(p('play rain sounds for 30 minutes').minutes, 30);
+  assert.equal(p('call mom in 30 minutes').kind, 'unknown');
+});
