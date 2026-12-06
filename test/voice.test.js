@@ -100,7 +100,8 @@ test('everything else', () => {
   assert.equal(say('oye im home').on, false);
   assert.equal(say('oye turn off everything').kind, 'alloff');
   assert.equal(say('oye whats the weather').what, 'weather');
-  assert.equal(say('oye what do i owe').what, 'money');
+  assert.equal(say('oye what do i owe').what, 'owes');   // v2.15.1: who you owe, person by person (it was the two totals)
+  assert.equal(say('oye how much money do i have').what, 'money');
   assert.equal(say('oye show me the inbox').page, 'inbox');
   assert.equal(say('oye yes').kind, 'yes');
   assert.equal(say('oye blah blah').kind, 'unknown');
