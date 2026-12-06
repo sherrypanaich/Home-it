@@ -591,6 +591,19 @@
     // "how many hours do I work this week": the week's hours (it used to read today out)
     const hw = /^how (?:many|much) hours? (?:do i|am i|have i|did i|will i)?\s*(?:have|work|working|worked|got)?\s*(this|next|last) week$/.exec(s);
     if (hw) return out({ kind: 'ask', what: 'hours', week: hw[1], score: 5 });
+    // "what time do I finish", "when do I get off work", "when does my shift end" (the first used to say the time now)
+    if (/^(?:what time|when) (?:do|will|does) (?:i|my shift|work) (?:finish|get off|end|get out|get done)(?: work| my shift)?(?: today| tomorrow| tonight)?$|^(?:what time|when) (?:am i|is my shift|is work) (?:done|off|finished|over)(?: work)?(?: today| tomorrow| tonight)?$/.test(s)) return out({ kind: 'ask', what: 'finish', day: has(s, /\btomorrow\b/) ? 'tomorrow' : 'today', score: 5 });
+    // "how long is my shift", "how many hours do I work today" (they read the whole day out)
+    const hd = /^how (?:long is my shift|long do i work|long am i working|many hours (?:do i|am i) (?:work|working|have))(?: (today|tomorrow))?$/.exec(s);
+    if (hd) return out({ kind: 'ask', what: 'hours', day: hd[1] || 'today', score: 5 });
+    // "do I work this weekend" (it answered about today), "when is my next day off", "is today a holiday", "when is the next holiday"
+    if (/^(?:do i (?:work|have work|have a shift|have to work)|am i (?:working|off|free)|any (?:work|shifts)) (?:on |at |over )?(?:this |the )?weekend$/.test(s)) return out({ kind: 'ask', what: 'weekend', score: 5 });
+    if (/^(?:when is|whens|whats|what is) my next day off$|^when am i (?:next off|off next)$|^when do i (?:next )?have (?:a|my next) day off$|^(?:my )?next day off$/.test(s)) return out({ kind: 'ask', what: 'dayoff', score: 5 });
+    const hol = /^is (today|tomorrow) a (?:stat |statutory |public )?holiday$/.exec(s);
+    if (hol) return out({ kind: 'ask', what: 'holiday', day: hol[1], score: 5 });
+    if (/^(?:when is|whens|whats|what is) the next (?:stat |statutory |public )?holiday$/.test(s)) return out({ kind: 'ask', what: 'holiday', score: 5 });
+    // "what do I have this week", "what's on this week": the Week page (it read today out)
+    if (/^(?:what do i have|whats on|what is on|whats happening|whats my schedule|what is my schedule)(?: for)? this week$/.test(s)) return out({ kind: 'page', page: 'week', score: 5 });
     // "what are my chores", "whose turn is it to take out the trash", "is it my turn for the dishes": Split it's chores
     if (/^(?:what|which) (?:are my chores|chores (?:do i have|are mine|are due|are left|do i need to do)(?: today| this week)?|chores)$|^(?:do i have|are there|any) (?:any )?chores(?: today| this week| to do| left)*$|^(?:my )?chores$/.test(s)) return out({ kind: 'ask', what: 'chores', score: 5 });
     const turn = /^whose turn (?:is it )?(?:to do |to |for |on )?(?:the |my )?(.+?)(?: chore)?$/.exec(s) || /^is it my turn (?:to do |to |for |on )?(?:the |my )?(.+?)(?: chore)?$/.exec(s) || /^who (?:does|is doing|takes out|is taking out) (?:the |my )?(.+?)(?: chore)?(?: this week| today| next)?$/.exec(s);

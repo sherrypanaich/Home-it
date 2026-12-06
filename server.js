@@ -950,6 +950,38 @@ async function runVoice(uid, words, free, o = {}) {
         return { say: !t ? 'There’s no timer running' : left < 55e3 ? 'Less than a minute left on the timer' : 'About ' + howLong(Math.round(left / 60e3) * 60) + ' left on the timer' };
       }
       if (c.what === 'chores') return choresSay(uid, c.t);   // "what are my chores", "whose turn is it for the dishes"
+      if (c.what === 'finish') {   // "what time do I finish", "when do I get off work tomorrow"
+        if (c.day === 'tomorrow') { const sh = H.shiftsOn(s, H.addDays(today(), 1)); return { say: sh.length ? 'Tomorrow you finish at ' + sayTime(sh[sh.length - 1].end) : 'No work tomorrow' }; }
+        const v = await dayNow(uid), sh = v.shift;
+        return { say: v.phase === 'working' ? 'You finish at ' + sayTime(sh.end) : v.phase === 'before' || v.phase === 'soon' ? 'You finish at ' + sayTime(sh.end) + ' today' : v.phase === 'done' ? 'You finished at ' + sayTime(sh.end) : 'No work today' };
+      }
+      if (c.what === 'hours' && c.day) {   // "how long is my shift", "how many hours do I work tomorrow"
+        const sh = H.shiftsOn(s, H.addDays(today(), c.day === 'tomorrow' ? 1 : 0)), h = Math.round(sh.reduce((n, x) => n + x.mins, 0) / 6) / 10;
+        return { say: sh.length ? h + ' hour' + (h === 1 ? '' : 's') + ' ' + c.day + ', ' + sh.map(x => sayTime(x.start) + ' to ' + sayTime(x.end)).join(' and ') : 'No work ' + c.day };
+      }
+      if (c.what === 'weekend') {   // "do I work this weekend": the coming Saturday and Sunday (today, on a weekend)
+        const td = today(), dow = new Date(td + 'T12:00').getDay(), days = dow === 0 ? [td] : [H.addDays(td, 6 - dow), H.addDays(td, 7 - dow)];
+        const bits = days.map(d => [d, H.shiftsOn(s, d)]).filter(([, sh]) => sh.length).map(([d, sh]) => (d === td ? 'today' : d === H.addDays(td, 1) ? 'tomorrow' : dayName(d)) + ' ' + sh.map(x => sayTime(x.start) + ' to ' + sayTime(x.end)).join(' and '));
+        return { say: bits.length ? 'You work ' + bits.join(', and ') : dow === 0 ? 'No work today' : 'No work this weekend' };
+      }
+      if (c.what === 'dayoff') {   // "when is my next day off": the first day with no shift
+        const td = today();
+        for (let i = 0; i < 35; i++) {
+          const d = H.addDays(td, i); if (H.shiftsOn(s, d).length) continue;
+          return { say: i === 0 ? 'You’re off today' : 'Your next day off is ' + (i === 1 ? 'tomorrow' : dayName(d) + (i > 6 ? ', ' + new Date(d + 'T12:00').toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) : '')) };
+        }
+        return { say: 'No day off in the next five weeks' };
+      }
+      if (c.what === 'holiday') {   // "is today a holiday", "when is the next holiday"
+        const td = today(), from = c.day === 'tomorrow' ? 1 : 0, name = c.day ? H.holiday(H.addDays(td, from)) : '';
+        if (name) return { say: 'Yes, ' + c.day + ' is ' + name };
+        for (let i = from + (c.day ? 1 : 0); i < 400; i++) {
+          const d = H.addDays(td, i), n = H.holiday(d); if (!n) continue;
+          const when = i === 0 ? 'today' : i === 1 ? 'tomorrow' : new Date(d + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' });
+          return { say: (c.day ? 'No. ' : '') + 'The next holiday is ' + n + ', ' + when };
+        }
+        return { say: c.day ? 'No' : 'I don’t know the next holiday' };
+      }
       if (c.what === 'hours') {   // "how many hours do I work this week"
         const st = stateOf(uid), w = H.week(st, H.addDays(today(), c.week === 'next' ? 7 : c.week === 'last' ? -7 : 0)), h = Math.round(w.mins / 6) / 10, n = w.days.filter(d => d.shifts.length).length;
         const when = c.week === 'next' ? 'next week' : c.week === 'last' ? 'last week' : 'this week';

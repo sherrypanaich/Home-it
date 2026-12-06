@@ -361,3 +361,16 @@ test('"go home" opens the home screen, and pages the screen has can be opened by
   // "show the timer" asks how long is left (it asked "For how long?")
   assert.deepEqual([p('show the timer').kind, p('show the timer').what], ['ask', 'timer']);
 });
+
+test('questions about the shift: when it ends, how long it is, the weekend, the next day off, holidays', () => {
+  const C = require('../commands.js'), p = t => { const { heard, score, ...c } = C.parse(t, {}); return c; };
+  for (const s of ['what time do I finish', 'when do I get off work', 'when does my shift end', 'what time am I done']) assert.deepEqual(p(s), { kind: 'ask', what: 'finish', day: 'today' }, s);
+  assert.equal(p('when do I finish tomorrow').day, 'tomorrow');
+  for (const s of ['when do I finish the laundry', 'when do I get off the bus']) assert.notEqual(p(s).what, 'finish', s);
+  assert.deepEqual(p('how long is my shift'), { kind: 'ask', what: 'hours', day: 'today' }); assert.deepEqual(p('how many hours am I working tomorrow'), { kind: 'ask', what: 'hours', day: 'tomorrow' });
+  assert.deepEqual(p('how many hours do I work this week'), { kind: 'ask', what: 'hours', week: 'this' });
+  for (const s of ['do I work this weekend', 'am I off this weekend', 'am I working on the weekend']) assert.equal(p(s).what, 'weekend', s);   // it answered about today
+  assert.equal(p('when is my next day off').what, 'dayoff');
+  assert.deepEqual(p('is tomorrow a holiday'), { kind: 'ask', what: 'holiday', day: 'tomorrow' }); assert.deepEqual(p('when is the next holiday'), { kind: 'ask', what: 'holiday' });
+  assert.deepEqual(p('what do I have this week'), { kind: 'page', page: 'week' }); assert.equal(p('whats on today').what, 'today');
+});

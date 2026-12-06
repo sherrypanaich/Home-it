@@ -220,5 +220,13 @@ test('"am I working now" is about now, "do I work today" about today, and tomorr
   r = await heard('Jar, what’s the date tomorrow?'); assert.equal(r.say, 'Tomorrow is ' + tm.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }));   // it said today's
   r = await heard('Jar, what day is tomorrow?'); assert.match(r.say, /^Tomorrow is \w+day, \w+ \d+$/);
   const wd = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][(new Date().getDay() + 3) % 7], d3 = new Date(); d3.setDate(d3.getDate() + 3);
+  // more about the shift: when it ends, how long it is, the weekend, the next day off, holidays
+  r = await heard('Jar, what time do I finish?'); assert.match(r.say, /^You finish at \d/);   // it used to say the time now
+  r = await heard('Jar, when do I finish tomorrow?'); assert.equal(r.say, 'No work tomorrow');
+  r = await heard('Jar, how long is my shift?'); assert.match(r.say, /^(2 hours today, \d|No work today$)/);   // (no work today: the shift on now began before midnight)
+  r = await heard('Jar, when is my next day off?'); assert.match(r.say, /^(Your next day off is tomorrow|You’re off today)$/);
+  r = await heard('Jar, do I work this weekend?'); assert.match(r.say, /^(You work (today|tomorrow|Saturday|Sunday) \d|No work (this weekend|today)$)/);
+  r = await heard('Jar, when is the next holiday?'); assert.match(r.say, /^The next holiday is [A-Z].+, (today|tomorrow|\w+day, \w+ \d+)$/);
+  r = await heard('Jar, is today a holiday?'); assert.match(r.say, /^(Yes, today is |No\. The next holiday is )/);
   r = await heard('Jar, what is the date on ' + wd + '?'); assert.equal(r.say, wd[0].toUpperCase() + wd.slice(1) + ' is ' + d3.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }));
 });
