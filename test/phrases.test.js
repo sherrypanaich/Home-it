@@ -52,6 +52,15 @@ test('"don’t" never does the thing, and "later" is never done right now', () =
     assert.equal(P(t).kind, 'no', t + ' -> ' + JSON.stringify(P(t)));
   assert.equal(P('don’t forget to lock the car').act, 'lock');
   for (const [t, act] of [['unlock the car', 'unlock'], ['lock the car', 'lock'], ['stop the car', 'stop'], ['start the car', 'start']]) assert.deepEqual([P(t).kind, P(t).act], ['car', act], t);
+  // the same for the lights, the TV, an alarm, a timer and "everything off": a sentence that starts by saying no is a no
+  for (const t of ['don’t turn off the lights', 'do not turn on the lights', 'don’t turn on the tv', 'don’t turn off the tv', 'don’t wake me up at 7', 'never mind the lights', 'I don’t want the lights on', 'please don’t turn everything off', 'don’t start a timer'])
+    assert.equal(P(t).kind, 'no', t + ' -> ' + JSON.stringify(P(t)));
+  // "don't forget to" means do it, and the words of a to-do or a reminder are left alone
+  assert.deepEqual(P('don’t forget to turn off the lights').want, { on: false });
+  assert.equal(P('add don’t forget passport to my list').kind, 'todo');
+  assert.equal(P('remind me not to forget my keys at 5').kind, 'remind');
+  assert.equal(P('never mind').kind, 'cancel');
+  assert.equal(P('wake me up at 7').kind, 'alarm');
   // "not a good night" is not goodnight
   assert.equal(P('good night').kind, 'goodnight'); assert.equal(P('going to bed').kind, 'goodnight');
   assert.notEqual(P('not a good night').kind, 'goodnight'); assert.notEqual(P('it wasn’t a good night').kind, 'goodnight');

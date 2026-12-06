@@ -6,6 +6,7 @@
 
 ### Fixed
 - **“Don’t unlock the car” no longer unlocks it.** Any “don’t”, “do not” or “never” in a sentence about the car is now a no, whatever comes after it. Before, only “don’t start” was caught. “Don’t forget to lock the car” still locks it.
+- **“Don’t turn off the lights” leaves them on.** The same goes for the TV, an alarm (“don’t wake me up at 7” used to set one), a timer and “please don’t turn everything off”. A sentence that starts with “don’t”, “do not”, “never” or “I don’t want” is now a no. “Don’t forget to turn off the lights” still turns them off, and a to-do that has “don’t” in it is still added.
 - **“Turn off the TV in 5 minutes” no longer turns it off right away.** The same goes for “lights off at 11” and “everything off in an hour”: Jarvis can only do these now, so it says it didn’t get that instead of doing it at the wrong time. “Lights off in 10 minutes” works as before.
 - **“Not a good night” is not Goodnight.**
 - **Assistants can’t file nonsense.** A title sent in the wrong shape was saved in the Inbox as “[object Object]”, and a word where minutes belong gave “off in NaN min”. Now the assistant is told what is wrong and nothing is saved.

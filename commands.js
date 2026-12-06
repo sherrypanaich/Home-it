@@ -307,7 +307,13 @@
   // (Lights do have a timer: "lights off in 10 minutes" is read before this as its own command.)
   const LATER = /\b(?:in|after) (?:\d+|a|an|half an?|a few|a couple of) ?(?:more )?(?:second|sec|minute|min|hour|hr)s?\b/;
   const AT_TIME = /\bat (?:\d{1,2}(?:(?::| )\d{2})?(?: ?(?:am|pm|a m|p m|oclock))?|noon|midnight)$/;
+  // "don't turn off the lights", "do not wake me up at 7", "I don't want the lights on", "please don't turn everything
+  // off": a sentence that starts by saying no is never the thing itself. (It used to switch the lights off, set the
+  // alarm, and so on.) "Don't forget to …" means do it, and words inside a to-do or a reminder are left alone.
+  const SAYS_NO = /^(?:(?:please|ok|okay|hey|no|and|so|actually|jarvis) )*(?:dont|do not|never|i dont want|i do not want|we dont want|you dont need to|no need to)\b(?! forget\b)/;
+  const NOT_ACTS = ['todo', 'remind', 'unknown', 'vague', 'ask', 'page', 'teach', 'train', 'yes', 'no', 'cancel', 'help'];
   function nowOnly(c) {
+    if (c.kind && !NOT_ACTS.includes(c.kind) && SAYS_NO.test(c.heard || '')) return { kind: 'no', heard: c.heard };
     const off = ((c.kind === 'tv' || c.kind === 'ps5') && c.act === 'off') || c.kind === 'alloff' || (c.kind === 'lights' && c.want && c.want.on === false);
     return off && (LATER.test(c.heard) || AT_TIME.test(c.heard)) ? { kind: 'unknown', heard: c.heard } : c;
   }
