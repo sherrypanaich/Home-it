@@ -34,3 +34,27 @@ test('alarms ring at their time, keep ringing until stopped, and reminders say i
   assert.equal(B.remove('u', () => true), 1);
   fs.rmSync(DATA, { recursive: true, force: true });
 });
+
+test('an alarm that repeats keeps its clock time when the clocks change', () => {
+  // America/Toronto: the clocks go forward on March 14, 2027 (2:00 becomes 3:00) and back on November 7
+  const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-alarms-dst-'));
+  let t = new Date(2027, 2, 13, 23, 0).getTime(); const rings = [];
+  const A = require('../alarms')({ DATA_DIR: DATA, changed() {}, ring: (uid, d) => rings.push(d), now: () => t, tickMs: 0 });
+  const hm = ms => { const d = new Date(ms); return d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const a = A.add('u', 'alarm', { at: { h: 2, m: 30, ampm: 'am' }, days: [0, 1, 2, 3, 4, 5, 6] });
+  assert.equal(hm(a.at), '14 3:30');                       // there is no 2:30 that night: it rings at 3:30
+  t = a.at; A.tick(); A.stop('u');
+  assert.equal(hm(A.list('u')[0].at), '15 2:30');          // and at 2:30 again the next night (it stayed at 3:30 for good)
+  // a 7:00 weekday alarm across the change is still 7:00
+  const DATA2 = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-alarms-dst-'));
+  t = new Date(2027, 2, 12, 8, 0).getTime();               // Friday morning
+  const B = require('../alarms')({ DATA_DIR: DATA2, changed() {}, ring() {}, now: () => t, tickMs: 0 });
+  const b = B.add('u', 'alarm', { at: { h: 7, m: 0, ampm: 'am' }, days: [1, 2, 3, 4, 5] });
+  assert.equal(hm(b.at), '15 7:00'); assert.equal(b.at - t, (3 * 24 - 1 - 1) * 3600e3);   // Monday 7:00, one hour less of real time
+  // the night the clocks go back: 1:30 comes twice, the alarm rings once
+  t = new Date(2027, 10, 6, 23, 0).getTime();
+  const c = B.add('u', 'alarm', { at: { h: 1, m: 30, ampm: 'am' }, days: [0, 1, 2, 3, 4, 5, 6] });
+  assert.equal(hm(c.at), '7 1:30'); t = c.at; B.tick(); B.stop('u');
+  assert.equal(hm(B.list('u').find(x => x.days.length === 7).at), '8 1:30');
+  fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(DATA2, { recursive: true, force: true });
+});
