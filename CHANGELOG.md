@@ -19,6 +19,7 @@
 - **Settings line up.** On General, the two columns start on the same line. On Car, "Warmth" and "Run time" are short labels with one note under them, and the car is named once ("2022 Kona", not "2022 Kona Kona").
 - **Settings rows breathe.** Rows with a two-line note (Home and night, Routines, Alarms) have a little space above and below, so the words no longer touch the lines between them. The "Wakes at" time box sits at the right edge, under "Goes dark at".
 - **A wake-up light on one line.** Its row reads "6:40 AM · Wake-up light", with how long it fades, which lights and which days underneath.
+- **Days in two even rows.** On Add an event, the six day choices sit three and three, so "Pick a day" is no longer alone on a second line.
 - **Ten colours in two even rows.** The colour dots in Colour and timer sit five and five, not seven and three.
 - **Forget sits beside Save.** For your partner's phone and the passenger seat, the Forget button used to float over the Save button. The two now share one line, Save on the right, and the card needs no scrolling. Further down a Settings column, a card's last button stays in its place instead of covering the text above it.
 

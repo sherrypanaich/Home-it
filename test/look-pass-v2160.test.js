@@ -83,3 +83,7 @@ test('a wake-up light row keeps its title to one line, and ten colours sit five 
   assert.match(JS, /s\.act === 'wake' \? 'Over ' \+ \(s\.fade \|\| 15\) \+ ' min · ' : ''/);
   assert.match(CSS, /\.pg__swatches \{ display: grid; grid-template-columns: repeat\(5, 48px\); justify-content: space-between;/);
 });
+
+test('Add an event: the day choices sit in even rows', () => {
+  assert.match(JS, /picked \? day : day, 'Day', 'hi-chips--even'\)/);
+});
