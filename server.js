@@ -875,6 +875,12 @@ async function runVoice(uid, words, free, o = {}) {
     case 'ask': {
       if (c.what === 'time') return { say: 'It’s ' + sayTime(H.hhmm(new Date().getHours() * 60 + new Date().getMinutes())) };
       if (c.what === 'timer') return { say: '', do: { timerAsk: true } };
+      if (c.what === 'tv' || c.what === 'ps5') {   // "is the TV on?"
+        const v = await devices.view(uid).catch(() => null), d = v && v[c.what], name = c.what === 'tv' ? 'the TV' : 'the PS5';
+        if (!d) return { say: c.what === 'tv' ? 'No TV is set up yet' : 'No PS5 is set up yet' };
+        const st = c.what === 'tv' ? d.power : d.state;
+        return { say: st === 'on' ? 'Yes, ' + name + ' is on' : st === 'off' ? 'No, ' + name + ' is off' : st === 'rest' ? 'The PS5 is in rest mode' : 'I can’t tell if ' + name + ' is on right now' };
+      }
       if (c.what === 'date') { const d = new Date(); return { say: 'It’s ' + d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }) }; }
       if (c.what === 'alarms') {
         const l = alarms.list(uid, 'alarm');

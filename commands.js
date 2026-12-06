@@ -419,9 +419,14 @@
   // leaving tomorrow": another day, or just "later". ("See you tomorrow" and "see you later" are goodbyes, and goodnight
   // is left out: "going to bed, see you tomorrow" is still Goodnight.)
   const OTHER_DAY = new RegExp('(?<!\\bsee you )(?<!\\btalk to you )(?<!\\buntil )(?<!\\btill )\\b(?:tomorrow|later|next week|(?:on|this|next) (?:' + DAY_NAMES.join('|') + ')s?)\\b');
+  // "turn the TV off when this episode ends", "lights off when I leave", "start the car once I'm ready": not now either
+  const WHEN_DONE = /\b(?:when|after|once|as soon as) (?:this|the|my|that|it|i|im|we|were|he|she|they)\b.*\b(?:ends?|finish(?:es|ed)?|over|done|stops?|ready|home|leave|leaving|asleep|bed|up|back)$|\bafter this(?: one| episode| show| song| movie| game| video)?$/;
+  const LATER_END = new RegExp(LATER.source + '$');
   function forLater(c, h) {
     if (c.kind === 'multi') return (c.parts || []).some(p => forLater(p, p.said != null ? p.said : h));
-    if (['alloff', 'tv', 'ps5', 'car', 'away', 'lights'].includes(c.kind) && OTHER_DAY.test(h)) return true;
+    if (['alloff', 'tv', 'ps5', 'car', 'away', 'lights'].includes(c.kind) && (OTHER_DAY.test(h) || WHEN_DONE.test(h))) return true;
+    if (c.kind === 'music' && ['play', 'resume', 'pause'].includes(c.act) && LATER_END.test(h)) return true;   // "play music in 10 minutes"
+
     if (!LATER.test(h) && !AT_TIME.test(h)) return false;
     if (['alloff', 'tv', 'ps5', 'car', 'away', 'goodnight'].includes(c.kind)) return true;
     if (c.kind !== 'lights') return false;
@@ -495,6 +500,9 @@
     // "when do I get paid" (Split it and Budget it do the work; Home it asks first and says what happened)
     const money = moneyCmd(s) || choreCmd(s) || listOff(s, ctx) || shopAdd(s, ctx) || payAsk(s);
     if (money) return out(Object.assign(money, { score: 5 }));
+    // "is the TV on?" is a question: it gets an answer (it used to switch the TV on)
+    const q = /^(?:is|are|was|did i leave|have i left) (?:the |my )?(tv|television|telly|ps5|playstation)(?: still| turned| switched| left)? (?:on|off|running|playing)(?: right now| now| still)?$/.exec(s);
+    if (q) return out({ kind: 'ask', what: /ps5|playstation/.test(q[1]) ? 'ps5' : 'tv', score: 5 });
     const apart = lightsApart(s, ctx);
     if (apart) return out(Object.assign(apart, { score: 5 }));
 

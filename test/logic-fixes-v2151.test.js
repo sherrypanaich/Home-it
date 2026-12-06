@@ -207,3 +207,14 @@ test('"all the lights except the bedroom" leaves the bedroom alone', async () =>
     sent.length = 0; await L.apply('u', 'all-but:mac:a8bb50000003', L.want({ on: false })); assert.deepEqual(sent.sort(), ['Bed lamp off', 'Counter off']);
   } finally { L.stop && L.stop(); fs.rmSync(DIR, { recursive: true, force: true }); }
 });
+
+test('"is the TV on" is a question, and "when this episode ends" is not now', () => {
+  const p = said => { const { heard, score, ...c } = C.parse(said, vctx); return c; };
+  // it used to switch the TV on
+  for (const s of ['is the tv on', 'is the TV off', 'did I leave the TV on', 'is the tv still on']) assert.deepEqual(p(s), { kind: 'ask', what: 'tv' }, s);
+  assert.deepEqual(p('is the ps5 on'), { kind: 'ask', what: 'ps5' });
+  assert.deepEqual(p('turn on the tv'), { kind: 'tv', act: 'on' }); assert.deepEqual(p('tv off'), { kind: 'tv', act: 'off' });
+  // these used to be done right away
+  for (const s of ['turn the tv off when this episode ends', 'turn off the tv after this', 'turn off the lights when I leave', 'start the car when I’m ready', 'play music in 10 minutes']) assert.equal(p(s).kind, 'later', s);
+  assert.equal(p('play some jazz').kind, 'music'); assert.equal(p('turn off the lights').kind, 'lights');
+});

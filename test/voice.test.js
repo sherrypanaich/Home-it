@@ -295,6 +295,7 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     r = await post('/api/voice', { text: 'clear the shopping list' }); assert.match(r.say, /can’t clear a list/);
     r = await post('/api/voice', { text: 'add tent to the camping list' }); assert.match(r.say, /^There’s no list called camping\. Your lists are /);
     assert.ok(!(await get('/api/state')).state.lists.today.some(x => /camping/.test(x.t)), 'nothing was added to Today');
+    r = await post('/api/voice', { text: 'is the tv on' }); assert.match(r.say, /TV/); assert.ok(!/^(TV on|Turning)/.test(r.say), r.say);
     r = await post('/api/voice', { text: 'pause the timer' }); assert.match(r.say, /can’t pause a timer yet/); assert.ok(!r.do || r.do.timer == null);
     r = await post('/api/voice', { text: 'remind me to take 2 pills at 8 pm' }); assert.match(r.say, /to take 2 pills$|to take 2 pills\b/);
     { const H2 = require('../home'), td = H2.ymd(new Date()), d3 = H2.addDays(td, 3), d4 = H2.addDays(td, 4), name = d => new Date(d + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long' });
