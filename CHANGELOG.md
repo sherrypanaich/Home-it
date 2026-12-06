@@ -17,6 +17,20 @@
 - **A quieter log.** The speech model no longer complains every five minutes about spellings it doesn't know.
 
 For anyone running their own: `VOICE_MIC_VOLUME`, `VOICE_GAIN_MOST` and `VOICE_WAKE_LEVEL` in home-it.env change the microphone level, the most speech is turned up, and how sure the “Hey Jarvis” listener must be.
+## v2.12.1 · December 5, 2026
+
+**Plain names, nothing overlapping.** Bills read the way you’d say them instead of the way your bank prints them, and nothing on the bedroom screen is cut short or runs into the row below.
+
+### Improved
+- **Plain bill names.** A bill your bank calls “NETFLIX.COM 866-579-7172 ON” reads **Netflix** on Money, in the Inbox’s Bills coming up and for your assistant. A name you typed is left alone.
+- **What needs you shows in full on Today.** A long one takes a second line instead of stopping after a few words.
+- A long name on Money or in a list wraps onto a second line and stops there.
+
+### Fixed
+- **Bills coming up no longer run into each other** when a name takes two lines.
+- **Tapping a Needs-you row from Split it or Budget it on Today opens that app.** It did nothing before.
+- The small dots between details no longer hang at the end of a line: “7:00 PM · Family” wraps as whole pieces.
+- “Split it, Budget it” under Apps in the More menu shows in full.
 
 ## v2.12.0 · December 5, 2026
 
