@@ -507,6 +507,10 @@ function sayAloud(text, { chime = false } = {}) {
     for (const [cmd, args] of [['spd-say', ['-w', text]], ['espeak-ng', [text]], ['espeak', [text]]]) if (await run(cmd, args)) return;
   }).catch(() => {}).finally(() => { talking = Math.max(0, talking - 1); talkedAt = Date.now(); });
 }
+// Another alarm or reminder that is the same as this one: same minute, same days, same words.
+function twinOf(uid, a) {
+  return alarms.list(uid, a.kind).find(x => x.id !== a.id && Math.abs(x.at - a.at) < 60e3 && String(x.days || '') === String(a.days || '') && CMD.norm(x.t || '') === CMD.norm(a.t || ''));
+}
 // How long, in words: 90 -> "1 minute 30 seconds", 7200 -> "2 hours".
 function howLong(sec) {
   const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, x = Math.round(sec % 60), n = (v, w) => v + ' ' + w + (v === 1 ? '' : 's');
@@ -894,6 +898,13 @@ async function runVoice(uid, words, free, o = {}) {
       // no AM or PM said: the half of the day the alarm was already in (a 7 AM alarm moved "to 7 30" is 7:30 AM)
       if (was && c.at && !c.at.ampm && c.at.h >= 1 && c.at.h <= 12) c.at = Object.assign({}, c.at, { ampm: new Date(was.at).getHours() < 12 ? 'am' : 'pm' });
       const a = await tryIt(() => alarms.add(uid, 'alarm', was ? Object.assign({}, c, was.days && !c.days && c.on == null ? { days: was.days } : {}, was.music ? { music: true } : {}) : c)); if (typeof a === 'string') return { say: a };
+      // The same alarm said twice (or heard twice) is kept once: two used to be set, and they rang one after the other.
+      const twin = !was && twinOf(uid, a);
+      if (twin) {
+        const better = a.music && !twin.music && !twin.auto;   // "...with music" the second time: the new one stays
+        alarms.remove(uid, x => x.id === (better ? twin.id : a.id), true);
+        if (!better) return { say: 'You already have an alarm for ' + whenWords(twin.at) + (twin.days ? ', ' + daysWords(twin.days) : '') };
+      }
       if (was) { alarms.remove(uid, x => x.id === was.id, true); return { say: 'Alarm moved to ' + whenWords(a.at) + (a.days ? ', ' + daysWords(a.days) : '') }; }
       if (old.length > 1) return { say: 'Alarm set for ' + whenWords(a.at) + '. Your other ' + old.length + ' alarms are still set' };
       return { say: 'Alarm set for ' + whenWords(a.at) + (a.days ? ', ' + daysWords(a.days) : '') + (a.music && spotify.linked(uid) ? ', with music' : '') };
@@ -910,7 +921,9 @@ async function runVoice(uid, words, free, o = {}) {
       }
       if (c.need === 'what') return { say: 'What should I remind you about?', follow: { k: 'remind-what' } };
       if (c.need === 'time') return { say: c.day ? 'What time ' + c.day + '?' : 'When should I remind you?', follow: { k: 'remind-time', t: c.t, day: c.day } };
-      const a = await tryIt(() => alarms.add(uid, 'remind', c)); return { say: typeof a === 'string' ? a : 'Okay, I’ll remind you ' + (a.days ? daysWords(a.days) + ' at ' + whenWords(a.at).replace(/ (tomorrow|on \w+)$/, '') : c.inMin != null ? 'in ' + inWords(a.at) : 'at ' + whenWords(a.at)) + ' to ' + a.t }; }
+      const a = await tryIt(() => alarms.add(uid, 'remind', c));
+      if (typeof a !== 'string') { const twin = twinOf(uid, a); if (twin) alarms.remove(uid, x => x.id === twin.id, true); }   // the same reminder said twice is one reminder
+      return { say: typeof a === 'string' ? a : 'Okay, I’ll remind you ' + (a.days ? daysWords(a.days) + ' at ' + whenWords(a.at).replace(/ (tomorrow|on \w+)$/, '') : c.inMin != null ? 'in ' + inWords(a.at) : 'at ' + whenWords(a.at)) + ' to ' + a.t }; }
     case 'snooze': {   // "snooze for 10 minutes", "5 more minutes": that long (it used to be 9 whatever was said)
       const m = /\b(\d{1,2}) (?:more )?min/.exec(c.heard || ''), mins = m ? Math.max(1, Math.min(60, +m[1])) : 9;
       const a = alarms.snooze(uid, mins); return { say: a ? 'Snoozed for ' + mins + (mins === 1 ? ' minute' : ' minutes') : 'Nothing is ringing' };

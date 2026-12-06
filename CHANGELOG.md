@@ -43,6 +43,7 @@
 - **A timer set by voice rings.** With the home screen open, "set a timer for ten minutes" was answered and then nothing counted down or rang, and "how long is left on the timer" got no answer. The timer is now kept by Home it itself: it rings on the laptop and on every open screen like an alarm, a new timer takes over from the old one, and "how long is left" says "About 7 minutes left on the timer". A timer asked for by an assistant runs too.
 - **Timers in seconds.** "Set a timer for 90 seconds" was rounded to 2 minutes and "30 seconds" to a whole minute. They now ring after 90 and 30 seconds.
 - **Assistants hear both halves.** When an assistant sent "lock the car and turn off the lights", the lights went off but the answer was only that the car can't be locked from there. The answer now says both.
+- **The same alarm twice is one alarm.** "Set an alarm for 7" said twice, or heard twice, set two alarms that rang one after the other. The second time Home it now says "You already have an alarm for 7 AM". The same reminder said twice is one reminder.
 - **"Go home" opens the home screen.** "Show home" was answered with nothing, and "go to the home screen" was not understood. "Open settings", "show my pay" and "show the calendar" open those pages, and "show the timer" says how long is left.
 - **"Honk the horn", "open the trunk".** Car things said without the word car got "I didn't catch that". They now get the same answer as with it: Home it can only start, stop and lock the car.
 

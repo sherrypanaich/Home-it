@@ -322,6 +322,17 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     await post('/api/voice', { text: 'cancel all alarms' });
     r = await post('/api/voice', { text: 'flash the lights on the car' }); assert.match(r.say, /^I can only start, stop and lock the car/); assert.ok(!r.do || !r.do.car, JSON.stringify(r.do));
     r = await post('/api/voice', { text: 'stop turning off the lights' }); assert.equal(r.say, 'Okay, I won’t');
+    // the same alarm or reminder said twice is kept once (two were set, and they rang one after the other)
+    const mine = async kind => (await get('/api/alarms')).alarms.filter(a => a.kind === kind && !a.auto);
+    await post('/api/voice', { text: 'cancel all my alarms' });
+    r = await post('/api/voice', { text: 'set an alarm for 5 15 am' }); assert.match(r.say, /^Alarm set for 5:15 AM/);
+    r = await post('/api/voice', { text: 'set an alarm for 5 15 am' }); assert.match(r.say, /^You already have an alarm for 5:15 AM/); assert.equal((await mine('alarm')).length, 1);
+    r = await post('/api/voice', { text: 'set an alarm for 5 15 am every monday' }); assert.match(r.say, /^Alarm set for/); assert.equal((await mine('alarm')).length, 2, 'one that repeats is a different alarm');
+    const before = (await mine('remind')).length;
+    r = await post('/api/voice', { text: 'remind me at 4 10 am to feed the cat' }); r = await post('/api/voice', { text: 'remind me at 4 10 am to feed the cat' });
+    assert.match(r.say, /^Okay, I’ll remind you at 4:10 AM/); assert.equal((await mine('remind')).length, before + 1);
+    r = await post('/api/voice', { text: 'remind me at 4 10 am to water the plants' }); assert.equal((await mine('remind')).length, before + 2, 'other words: another reminder');
+    await post('/api/voice', { text: 'cancel all my alarms' });
     // two things in one breath are both done, and what a part leaves to the screen (the car's question) is passed on
     r = await post('/api/voice', { text: 'set a timer for 10 minutes and turn off the lights' });
     assert.equal(r.say, 'Timer for 10 minutes. All lights off'); tm = await timers(); assert.equal(tm.length, 1); assert.ok(Math.abs(tm[0].at - Date.now() - 10 * 60e3) < 5000, 'the timer runs (it used to be dropped)');
