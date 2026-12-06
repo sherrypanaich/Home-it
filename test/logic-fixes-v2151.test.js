@@ -501,3 +501,23 @@ test('music, said the way people say it', () => {
   assert.deepEqual(p('turn it up a little'), { kind: 'tv', act: 'volup', arg: 3 });
   assert.deepEqual(p('turn the music down a bit'), { kind: 'music', act: 'volume', step: -10 });
 });
+
+test('reminders: a time with nothing to say, a when that can’t be kept, the list, and again', () => {
+  const p = t => { const { heard, score, ...c } = C.parse(t, { rooms: [], lights: [], lists: [{ key: 'today', name: 'To-do' }] }); return c; };
+  // a time and nothing to remind about asks what (these were not understood)
+  for (const t of ['remind me in half an hour', 'remind me at 3', 'set a reminder for 3 pm', 'remind me at half past 6']) assert.deepEqual(p(t), { kind: 'remind', need: 'what' }, t);
+  // a when that can't be kept says so (it asked "What time?" and called the reminder "in 2 days to water the plants")
+  for (const t of ['remind me in 2 days to water the plants', 'remind me next week to renew my licence', 'remind me on the 15th to pay rent', 'remind me every hour to drink water',
+    'remind me this weekend to clean', 'remind me before work to pack lunch', 'remind me when i get home to do laundry', 'remind me later']) assert.deepEqual(p(t), { kind: 'cant', what: 'remindwhen' }, t);
+  // what still works
+  assert.deepEqual(p('remind me tomorrow morning to take out the trash'), { kind: 'remind', need: 'time', t: 'take out the trash', day: 'tomorrow morning' });
+  assert.deepEqual(p('remind me in 20 minutes to check the oven'), { kind: 'remind', t: 'check the oven', at: null, inMin: 20, tomorrow: false });
+  assert.deepEqual(p('remind me to water the plants in 2 hours'), { kind: 'remind', t: 'water the plants', at: null, inMin: 120, tomorrow: false });
+  assert.equal(p('remind me to call mom').kind, 'todo');
+  // seconds stay seconds
+  assert.equal(p('remind me in 90 seconds to flip the eggs').inMin, 1.5);
+  // the list of reminders ("what time is my reminder" said the time now)
+  for (const t of ['what are my reminders', 'when is my reminder', 'what time is my reminder']) assert.deepEqual(p(t), { kind: 'ask', what: 'reminders' }, t);
+  // again, later: the one that just rang ("remind me again in 10 minutes" made a reminder called "again")
+  for (const t of ['remind me again in 10 minutes', 'snooze the reminder', 'remind me again later']) assert.deepEqual(p(t), { kind: 'snooze' }, t);
+});

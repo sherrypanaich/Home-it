@@ -547,7 +547,8 @@ async function dayNow(uid) {
 }
 const whenWords = ms => { const d = new Date(ms), t = sayTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), day = H.ymd(d), td = today();
   return t + (day === td ? '' : day === H.addDays(td, 1) ? ' tomorrow' : ' on ' + dayName(d)); };
-const inWords = ms => { const m = Math.round((ms - Date.now()) / 60e3), mins = n => n + ' minute' + (n === 1 ? '' : 's'); return m < 60 ? mins(m) : Math.floor(m / 60) + ' hour' + (m >= 120 ? 's' : '') + (m % 60 ? ' and ' + mins(m % 60) : ''); };
+const inWords = ms => { const sec = Math.round((ms - Date.now()) / 5000) * 5; if (sec < 300 && sec % 60) return howLong(sec);   // "in 90 seconds" is said as that, not as 2 minutes
+  const m = Math.round((ms - Date.now()) / 60e3), mins = n => n + ' minute' + (n === 1 ? '' : 's'); return m < 60 ? mins(m) : Math.floor(m / 60) + ' hour' + (m >= 120 ? 's' : '') + (m % 60 ? ' and ' + mins(m % 60) : ''); };
 const JOKES = ['Why did the scarecrow win an award? He was outstanding in his field.', 'I told my wifi we needed to talk. Now it won’t connect with me.', 'Why don’t eggs tell jokes? They’d crack each other up.',
   'What do you call a fake noodle? An impasta.', 'Why did the bicycle fall over? It was two tired.', 'I’m reading a book about anti-gravity. It’s impossible to put down.', 'What do you call cheese that isn’t yours? Nacho cheese.',
   'Why can’t a nose be twelve inches long? Then it would be a foot.', 'How does a penguin build its house? Igloos it together.', 'Why did the coffee file a police report? It got mugged.'];
@@ -853,7 +854,7 @@ async function runVoice(uid, words, free, o = {}) {
       if (!c.app && has.split && has.budget) return { say: `${capFirst(sayDollars(c.amount))} for ${c.what}: shared in Split it, or cash in Budget it? Say split or cash.`, follow: { k: 'spend-where', c } };
       return spendAsk(uid, Object.assign({}, c, { app: c.app || (has.split ? 'split' : 'budget') }));
     }
-    case 'cant': return { say: c.what === 'payment' ? 'I can’t record a payment between people by voice. You can in Split it' : c.what === 'event' ? 'I can’t add or change events by voice yet. Tap Add an event on the screen' : c.what === 'shift' ? 'I can’t change shifts by voice yet. You can on the Week page' : c.what === 'car' ? 'I can only start, stop and lock the car. The rest is in the MyHyundai app' : c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
+    case 'cant': return { say: c.what === 'remindwhen' ? 'I can only remind you at a time today, tomorrow or on a weekday. Say it like “remind me Friday at 3 to call the bank”' : c.what === 'payment' ? 'I can’t record a payment between people by voice. You can in Split it' : c.what === 'event' ? 'I can’t add or change events by voice yet. Tap Add an event on the screen' : c.what === 'shift' ? 'I can’t change shifts by voice yet. You can on the Week page' : c.what === 'car' ? 'I can only start, stop and lock the car. The rest is in the MyHyundai app' : c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
     case 'chore':   // "I did the dishes": your chore in Split it (asks first), or a to-do with that name
       // "remove milk from the shopping list", "cross off milk": a list item, ticked off (never a Split it chore)
       if (c.list || c.lists) return tickSay(uid, c.t, c.list, c.listName);

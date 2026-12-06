@@ -704,7 +704,7 @@
     if (hit) return out(hit);
 
     // a ringing alarm or timer: "stop" ends it (handled where it rings), "snooze" gives 9 more minutes
-    if (has(s, /^(snooze|snooze (it|the alarm|alarm)|(5|five|9|nine|10|ten) more minutes)$/)) return out({ kind: 'snooze' });
+    if (has(s, /^(snooze|snooze (it|that|the alarm|alarm|the reminder|reminder|the timer)( for .+)?|(5|five|9|nine|10|ten) more minutes|remind me again( later| in a bit| in a few minutes| in \d+ minutes?)?)$/)) return out({ kind: 'snooze' });   // "remind me again in 10 minutes" used to make a reminder called "again"
 
     // "add car wash to the shopping list", "put tv batteries on my list": a to-do, whatever it mentions. Checked before the
     // car, the TV and alarms, which used to take any sentence with their word in it. "Put the lights on later" and the like
@@ -736,6 +736,8 @@
       return out({ kind: 'ask', what: 'alarms' });
     }
     // reminders with a time: "remind me in 20 minutes to check the oven", "remind me at 5 to call mom"
+    // "what are my reminders", "when is my reminder": the list ("what time is my reminder" used to say the time now)
+    if (/^(?:what|whats|when|whens|which|show|list|read|tell me|do i have|have i got|are there)\b.*\breminders?\b/.test(s) && !/\b(set|add|make|create|cancel|delete|remove|stop|clear)\b/.test(s)) return out({ kind: 'ask', what: 'reminders' });
     let rm = /^(?:remind me|(?:set |make |add |create )?(?:a |an )?reminder|dont let me forget|do not let me forget|help me remember)(?: (?:for|to|that|about)\b)?\s*(.*)$/.exec(s);
     if (rm && !rm[1]) return out({ kind: 'remind', need: 'what' });   // "set a reminder": asks what and when
     if (rm) {
@@ -746,11 +748,15 @@
         let t = rm[1].replace(new RegExp('\\b(in|after) \\d+(?:\\.\\d+)? ?' + UNIT + '(?: (?:and )?\\d+ ?' + UNIT + ')*(?: and a half)?\\b'), '');
         if (cm) t = t.replace(cm.src, ' ');
         t = t.replace(DAY_WORDS, ' ').replace(/\s+/g, ' ').trim().replace(/^(to|that|about)\s+/, '').replace(/\s+(at|for|by|on)$/, '').trim();
-        if (t) return out({ kind: 'remind', t, at: c, inMin: c ? null : mins, tomorrow: has(rm[1], /\btomorrow\b/) });
+        if (t) return out({ kind: 'remind', t, at: c, inMin: c ? null : (minutesIn(rm[1]), minutesIn.exact != null && minutesIn.exact < 5 ? minutesIn.exact : mins), tomorrow: has(rm[1], /\btomorrow\b/) });   // "in 90 seconds" is 90 seconds, not 2 minutes
+        return out({ kind: 'remind', need: 'what' });   // "remind me at 3", "remind me in half an hour": a time and nothing to say (it was not understood)
       } else if (!/^remind me to /.test(s) || has(rm[1], LATER_DAY)) {   // asks "When?"
         // "remind me tomorrow morning to take out the trash": the day is kept for the answer and stays out of the words
         // (the reminder used to be called "tomorrow morning to take out the trash"; "remind me to call mom tomorrow"
         // used to be a to-do for today called "call mom tomorrow")
+        // a when that can't be kept yet: in 2 days, next week, on the 15th, every hour, before work, when I get home. It
+        // used to ask "What time?" and then call the reminder "in 2 days to water the plants".
+        if (/\b(?:in (?:\d+|a|a few|a couple of|two|three) (?:days?|weeks?|months?)|next (?:week|month|year)|this weekend|on the \d+(?:st|nd|rd|th)?|every (?:hour|other day|\d+ (?:hours|minutes|days))|(?:before|after) (?:work|my shift|dinner|lunch|breakfast|school)|when (?:i|im|we|the)\b|later|sometime|some time|soon)\b/.test(rm[1])) return out({ kind: 'cant', what: 'remindwhen' });
         const day = (rm[1].match(LATER_DAY) || [])[0];
         const t = (day ? rm[1].replace(LATER_DAY, ' ') : rm[1]).replace(/\s+/g, ' ').trim().replace(/^(to|that|about)\s+/, '').replace(/\s+(at|for|by|on)$/, '').trim();
         if (!t) return out({ kind: 'remind', need: 'what' });
