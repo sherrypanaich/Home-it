@@ -51,7 +51,8 @@
   // ---------- dates and times ----------
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-  const okDate = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v + 'T12:00:00Z'));
+  // A real day on the calendar: February 30 is not one (Date.parse quietly rolls it into March).
+  const okDate = v => { if (typeof v !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(v)) return false; const t = Date.parse(v + 'T12:00:00Z'); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; };
   const okTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
   const utc = date => new Date(date + 'T12:00:00Z');
   const addDays = (date, n) => new Date(utc(date).getTime() + n * 864e5).toISOString().slice(0, 10);
@@ -634,7 +635,7 @@
       const to = weekStart(a.week), from = addDays(to, -7); let n = 0;
       for (const x of s.shifts.filter(y => y.date >= from && y.date < to)) {
         const date = addDays(x.date, 7);
-        if (s.shifts.some(y => y.date === date && y.start === x.start)) continue;
+        if (shiftsOn(s, date).some(y => y.start === x.start)) continue;   // a repeating shift already there counts too
         s.shifts.push({ id: this.rid('s'), date, start: x.start, end: x.end, place: x.place }); n++;
       }
       return n ? 'Copied ' + n + ' shift' + (n === 1 ? '' : 's') : 'Nothing to copy from last week';

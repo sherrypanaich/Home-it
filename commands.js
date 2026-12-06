@@ -319,8 +319,22 @@
   const NOT_ACTS = ['todo', 'remind', 'unknown', 'vague', 'ask', 'page', 'teach', 'train', 'yes', 'no', 'cancel', 'help'];
   function nowOnly(c) {
     if (c.kind && !NOT_ACTS.includes(c.kind) && (SAYS_NO.test(c.heard || '') || NOT_DO.test(c.heard || ''))) return { kind: 'no', heard: c.heard };
-    const off = ((c.kind === 'tv' || c.kind === 'ps5') && c.act === 'off') || c.kind === 'alloff' || (c.kind === 'lights' && c.want && c.want.on === false);
-    return off && (LATER.test(c.heard) || AT_TIME.test(c.heard)) ? { kind: 'unknown', heard: c.heard } : c;
+    return forLater(c, c.heard || '') ? { kind: 'unknown', heard: c.heard } : c;
+  }
+  // The same goes for switching things on: "start the car at 7", "turn the TV on in 5 minutes", "I'm leaving in ten
+  // minutes", "I'm going to bed at 11" and "lights on at 6 pm" were all done right away (the lights went to 10%, the
+  // 6 read as a brightness). A bare number after "lights at" is still a brightness ("lights at 50"); it is a time when it
+  // has am, pm or minutes, or is 1 to 12 in a sentence that says on or off. In "turn off the lights and wake me at 7" each
+  // half is looked at by itself, so the alarm's time doesn't stop the lights.
+  const CLOCK_AT = /\bat (?:\d{1,2}(?::| )\d{2}(?: ?(?:am|pm|a m|p m))?|\d{1,2} ?(?:am|pm|a m|p m|oclock)|noon|midnight)$/;
+  function forLater(c, h) {
+    if (c.kind === 'multi') return (c.parts || []).some(p => forLater(p, p.said != null ? p.said : h));
+    if (!LATER.test(h) && !AT_TIME.test(h)) return false;
+    if (['alloff', 'tv', 'ps5', 'car', 'away', 'goodnight'].includes(c.kind)) return true;
+    if (c.kind !== 'lights') return false;
+    if ((c.want && c.want.on === false) || LATER.test(h) || CLOCK_AT.test(h)) return true;
+    const m = /\bat (\d{1,2})$/.exec(h);
+    return !!m && +m[1] >= 1 && +m[1] <= 12 && /\b(on|off)\b/.test(h);
   }
   function parse(text, ctx) {
     ctx = ctx || {};
@@ -557,7 +571,7 @@
         const p = parts[i].replace(/^also /, '');
         const c = INTENTS.match(p, ctx, K)[0] || (i && verb ? INTENTS.match(verb + ' ' + p, ctx, K)[0] : null);
         if (!c || c.cmd.kind === 'clarify' || c.cmd.kind === 'vague') return null;
-        cmds.push(c.cmd);
+        cmds.push(Object.defineProperty(Object.assign({}, c.cmd), 'said', { value: p }));   // hidden: what this half said, for nowOnly
       }
       if (cmds.length > 1) return Object.defineProperty({ kind: 'multi', parts: cmds }, 'score', { value: parts.length + 1 });
     }
