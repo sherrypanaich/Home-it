@@ -152,6 +152,17 @@ test('a chore by voice: asks first, then Split it passes the turn on; a to-do wi
   assert.ok((await state()).lists.today.find(x => x.t === 'Water the plants').d);
   r = await heard('Jar, I did the gardening.');
   assert.match(r.say, /couldn’t find a chore called gardening/);
+  // questions about chores are answered from Split it (they used to be "I didn't get that")
+  r = await heard('Jar, what are my chores?'); assert.equal(r.say, 'One chore is yours: Take out the recycling');
+  r = await heard('Jar, whose turn is it for the dishes?'); assert.equal(r.say, 'It’s Mo’s turn for Dishes');
+  r = await heard('Jar, is it my turn to take out the recycling?'); assert.equal(r.say, 'It’s your turn for Take out the recycling');
+  r = await heard('Jar, whose turn is it to mow the lawn?'); assert.equal(r.say, 'I couldn’t find a chore called mow the lawn in Split it');
+  // money between people is not recorded by voice, and "did Alex pay me" is a question, not a chore called "alex pay me"
+  r = await heard('Jar, Alex paid me 50'); assert.match(r.say, /can’t record a payment between people by voice/);
+  assert.deepEqual(C.parse('did Alex pay me', {}).what, 'money'); assert.equal(C.parse('did the dishes', {}).kind, 'chore'); assert.equal(C.parse('did you hear me', {}).kind, 'unknown');
+  assert.deepEqual((({ heard, score, ...c }) => c)(C.parse('add 15 dollars for coffee', {})), { kind: 'spend', amount: 15, what: 'coffee', app: null, group: null });
+  for (const s of ['is rent paid', 'when’s rent due', 'did I pay rent']) assert.equal(C.parse(s, {}).what, 'bills', s);
+  assert.equal(C.parse('I paid 60 for gas', {}).kind, 'spend');
 });
 
 test('when do I get paid: the payday from Budget it and the shifts since the last one', async () => {

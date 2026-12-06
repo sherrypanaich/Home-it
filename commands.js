@@ -357,7 +357,9 @@
     ['budget', new RegExp('^(?:add|log|put) (?:a )?cash (?:purchase |expense |spending )?(?:of )?' + AMT + ' (?:for|on) ' + WHAT + '$')],
     ['budget', new RegExp('^(?:add|log|put) ' + AMT + ' (?:cash )?(?:for|on) ' + WHAT + ' (?:to|in|on|into) budget ?it$')],
     // either one: Home it asks which
-    [null, new RegExp('^(?:i )?(?:paid|spent) ' + AMT + ' (?:for|on) ' + WHAT + '$')]
+    [null, new RegExp('^(?:i )?(?:paid|spent) ' + AMT + ' (?:for|on) ' + WHAT + '$')],
+    // "add 15 dollars for coffee" (it used to be a to-do called "15 dollars for coffee")
+    [null, new RegExp('^(?:add|log|put) ' + AMT + ' (?:for|on) ' + WHAT + '$'), /\b(dollars?|bucks)\b/]
   ];
   function moneyCmd(s) {
     for (const [app, re, need] of MONEY) {
@@ -376,6 +378,8 @@
       || /^(?:the |my )?(.+?) (?:chore )?(?:is|are) (?:done|finished)$/.exec(s);
     if (!m) return null;
     const t = m[1].trim();
+    // "did Alex pay me", "did you hear me": a question, not a chore that is done ("did the dishes" still is)
+    if (/^did /.test(s) && (/^(i|you|we|he|she|they|it|anyone|anybody|someone|somebody)\b/.test(t) || (t.split(' ').length >= 3 && !/^did (the|my) /.test(s)))) return null;
     if (!t || t.split(' ').length > 5 || /^(it|that|this|them|everything|all|work|for (the|to)day|today|my shift|the timer|timer|the alarm|alarm)$/.test(t) || /\b(lights?|tv|ps5|music|car|alarm|timer)\b/.test(t)) return null;
     return { kind: 'chore', t };
   }
@@ -537,6 +541,9 @@
     if (vol && !/^(music|spotify)/.test(vol[1] || '')) return out({ kind: 'tv', act: 'volset', arg: Math.max(0, Math.min(100, +vol[2])), score: 5 });
     // Shifts can't be added, moved or cancelled by voice yet. Saying so beats what these used to do: "add a shift
     // tomorrow 9 to 5" became a to-do, and "I work Friday from 2 to 10" and "cancel my shift tomorrow" read the day out.
+    // money between people is recorded in Split it, not by voice ("Alex paid me 50" was not understood)
+    if (/^(?:\w+ (?:paid|sent|gave|e ?transferred) me(?: back)?\b|i (?:paid|sent|gave|e ?transferred) \w+(?: back)? \d|i paid \w+ back$|(?:record|add|log) a payment\b|settle up\b)/.test(s) && !/^i (?:paid|sent|gave) (?:(?:the|a|an|my)\b|\d)/.test(s)) return out({ kind: 'cant', what: 'payment', score: 5 });
+    if (/^did \w+ (?:pay|send|e ?transfer|give) me\b|^(?:has|have) \w+ paid me\b/.test(s)) return out({ kind: 'ask', what: 'money', score: 5 });
     // events are added on the screen: "add a meeting tomorrow at 10" used to become a to-do with that whole name, and
     // "schedule a dentist appointment for Friday at 3" read today out
     if (!/ list$/.test(s) && !/^remind\b/.test(s) && (
@@ -551,6 +558,11 @@
     // "how many hours do I work this week": the week's hours (it used to read today out)
     const hw = /^how (?:many|much) hours? (?:do i|am i|have i|did i|will i)?\s*(?:have|work|working|worked|got)?\s*(this|next|last) week$/.exec(s);
     if (hw) return out({ kind: 'ask', what: 'hours', week: hw[1], score: 5 });
+    // "what are my chores", "whose turn is it to take out the trash", "is it my turn for the dishes": Split it's chores
+    if (/^(?:what|which) (?:are my chores|chores (?:do i have|are mine|are due|are left|do i need to do)(?: today| this week)?|chores)$|^(?:do i have|are there|any) (?:any )?chores(?: today| this week| to do| left)*$|^(?:my )?chores$/.test(s)) return out({ kind: 'ask', what: 'chores', score: 5 });
+    const turn = /^whose turn (?:is it )?(?:to do |to |for |on )?(?:the |my )?(.+?)(?: chore)?$/.exec(s) || /^is it my turn (?:to do |to |for |on )?(?:the |my )?(.+?)(?: chore)?$/.exec(s) || /^who (?:does|is doing|takes out|is taking out) (?:the |my )?(.+?)(?: chore)?(?: this week| today| next)?$/.exec(s);
+    if (turn && /^(is it|it|next)$/.test(turn[1])) return out({ kind: 'ask', what: 'chores', score: 5 });
+    if (turn && turn[1].split(' ').length <= 5 && !/\b(lights?|tv|ps5|music|car|alarm|timer)\b/.test(turn[1])) return out({ kind: 'ask', what: 'chores', t: turn[1].replace(/ (this week|today|next)$/, ''), score: 5 });
     // "can I afford 300", "can I afford a 200 dollar jacket": Budget it's answer (the jacket used to get the weather)
     const af = /^can (?:i|we) afford (?:to (?:spend|buy|pay|get) )?(.+)$/.exec(s), an = af && /(\d{1,6})(?: (\d{2})(?= cents?\b|$))?/.exec(af[1]);
     if (af) return out(an && +an[1] > 0 ? { kind: 'ask', what: 'afford', amount: +an[1], score: 5 } : { kind: 'ask', what: 'money', score: 5 });
@@ -716,7 +728,8 @@
     // questions
     if (has(s, /\bwhat (day|date) is it\b|\bwhats the date\b|\bwhat is the date\b|\btodays date\b|\bwhat day is today\b|^(date|the date)$/)) return out({ kind: 'ask', what: 'date' });
     if (has(s, /\bgood ?morning\b|\bmorning (briefing|update|report)\b|\bbrief me\b|\bwhats (new|up) today\b/)) return out({ kind: 'ask', what: 'morning' });
-    if (has(s, /\b(bills?|due|payments?)\b/) && has(s, /\b(what|whats|which|any|when|do i|have i|is|are|show|tell)\b|^bills?$/)) return out({ kind: 'ask', what: 'bills' });
+    if (has(s, /\b(bills?|due|payments?)\b/) && has(s, /\b(what|whats|which|any|when|whens|do i|have i|did i|is|are|show|tell)\b|^bills?$/)) return out({ kind: 'ask', what: 'bills' });
+    if (has(s, /^(is|was|did|has) (the |my )?(rent|hydro|internet|phone|insurance|car payment|\w+ bill)\b.*\b(paid|pay|due|late|gone out|come out)\b|^(did i pay|have i paid) (the |my )?(rent|hydro|internet|phone|insurance|car payment|\w+ bill)\b/)) return out({ kind: 'ask', what: 'bills' });   // "is rent paid"
     if (has(s, /\b(when should i leave|when do i (have to |need to )?leave|what time (do|should) i (have to |need to )?(leave|go|head out)|time to leave|how long (until|till|before) (my )?(shift|work))\b/)) return out({ kind: 'ask', what: 'leave' });
     if (!has(s, /\btomorrow\b/) && has(s, /\b(next shift|work next|working next|when do i work|when am i working|next day (at|of) work|what time (do i|am i) (work|working|start|starting)|what time is (my )?(next )?(shift|work)|when is my (next )?shift|when do i start)\b/)) return out({ kind: 'ask', what: 'nextshift' });
     if (has(s, /\btomorrow\b/) && !has(s, /\b(weather|rain|snow|cold|hot|warm|temperature|jacket|umbrella|coat)\b/)) return out({ kind: 'ask', what: 'tomorrow' });

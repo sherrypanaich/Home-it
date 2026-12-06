@@ -31,6 +31,10 @@
 - **"When is sunset?"** gets today's sunset, and "what time does the sun rise" the sunrise (it used to say the time now). "Turn on the lights at sunset" is for later, not the Sunset scene right away.
 - **"Volume 20"** sets the music's volume when music is playing. For the TV, which can only go up or down, Home it says so. Both used to open the Devices page without a word.
 - **Music for later.** "Stop the music in 30 minutes" was not understood, and "stop the rain sounds in 20 minutes" was read as a question about the weather. Both now get the "not for later yet" answer.
+- **"What are my chores?"** and "whose turn is it to take out the trash?" are answered from Split it: whose turn it is and when it is due. They were not understood before.
+- **"Did Alex pay me?" is a question.** It was taken as a chore called "alex pay me" that you had done. "Alex paid me 50" and "I paid Alex 50" say that payments between people are recorded in Split it, not by voice.
+- **"Add 15 dollars for coffee"** asks whether it is shared or cash, like "I spent 15 on coffee". It used to become a to-do called "15 dollars for coffee". "Is rent paid?" and "when's rent due?" read your bills.
+- Bills further out are said as "Sunday the 13th" (it was "Sunday the 13").
 - **$1,650.00 for assistants too.** Bills and Inbox amounts read to an assistant lost the comma over a thousand dollars ("$1650.00").
 - **February 30 is not a day.** An event, a shift or a bill's due day on a day that doesn't exist (February 30, April 31) was saved and listed as "Tuesday, Feb 30". It is now refused, from the screen and from your assistant. Snoozing an Inbox item until such a day is refused too, instead of quietly meaning two days later.
 - **Copy last week doesn't double a day.** Copying last week's shifts skipped a day only when a one-off shift was already there. A repeating shift at the same time now counts too.

@@ -660,6 +660,23 @@ async function choreSay(uid, t) {
   }
   return { say: link ? 'I couldn’t find a chore called ' + t + ' in Split it, or on your lists.' : t + ' isn’t on your lists, and Split it isn’t linked for chores.' };
 }
+// "What are my chores", "whose turn is it to take out the trash": read from Split it
+async function choresSay(uid, t) {
+  const link = linkOf(uid, 'split'); if (!link) return { say: 'Split it isn’t linked for chores.' };
+  let chores = [];
+  try { const r = await askApp(link, 'list_chores'); chores = r.data && Array.isArray(r.data.chores) ? r.data.chores.filter(x => x && x.title) : []; } catch { return { say: 'I can’t reach Split it right now.' }; }
+  const td = today(), when = d => !d ? '' : d < td ? ', late' : d === td ? ', due today' : d === H.addDays(td, 1) ? ', due tomorrow' : ', due ' + (d <= H.addDays(td, 6) ? dayName(d) : new Date(d + 'T12:00').toLocaleDateString('en-CA', { month: 'long' }) + ' ' + ordinal(+d.slice(8)));
+  const name = x => String(x.title).slice(0, 60);
+  if (t) {
+    const q = CMD.norm(t), stem = w => w.replace(/(ing|es|s)$/, ''), words = q.split(' ').filter(w => !['the', 'my', 'a', 'an', 'out', 'up', 'take', 'do'].includes(w)).map(stem);
+    const hits = chores.filter(x => { const n = CMD.norm(x.title); return n === q || n.includes(q) || (words.length > 0 && words.every(w => n.split(' ').map(stem).includes(w))); });
+    if (!hits.length) return { say: 'I couldn’t find a chore called ' + t + ' in Split it' };
+    return { say: hits.slice(0, 3).map(x => (x.yourTurn ? 'It’s your turn for ' : 'It’s ' + String(x.who || 'someone else').slice(0, 30) + '’s turn for ') + name(x) + when(x.due)).join('. ') };
+  }
+  const mine = chores.filter(x => x.yourTurn);
+  if (!mine.length) return { say: chores.length ? 'No chores are yours right now' : 'No chores are set up in Split it' };
+  return { say: (mine.length === 1 ? 'One chore is yours: ' : mine.length + ' chores are yours: ') + mine.slice(0, 5).map(x => name(x) + when(x.due)).join('; ') + (mine.length > 5 ? '; and ' + (mine.length - 5) + ' more' : '') };
+}
 // "Cross off milk", "remove eggs from the shopping list": the first open item like it, on that list or on any
 function tickSay(uid, t, key, listName) {
   const q = CMD.norm(t), stem = w => w.replace(/(ing|es|s)$/, ''), words = q.split(' ').filter(w => !['the', 'my', 'a', 'an', 'some'].includes(w)).map(stem);
@@ -800,7 +817,7 @@ async function runVoice(uid, words, free, o = {}) {
       if (!c.app && has.split && has.budget) return { say: `${capFirst(sayDollars(c.amount))} for ${c.what}: shared in Split it, or cash in Budget it? Say split or cash.`, follow: { k: 'spend-where', c } };
       return spendAsk(uid, Object.assign({}, c, { app: c.app || (has.split ? 'split' : 'budget') }));
     }
-    case 'cant': return { say: c.what === 'event' ? 'I can’t add or change events by voice yet. Tap Add an event on the screen' : c.what === 'shift' ? 'I can’t change shifts by voice yet. You can on the Week page' : c.what === 'car' ? 'I can only start, stop and lock the car. The rest is in the MyHyundai app' : c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
+    case 'cant': return { say: c.what === 'payment' ? 'I can’t record a payment between people by voice. You can in Split it' : c.what === 'event' ? 'I can’t add or change events by voice yet. Tap Add an event on the screen' : c.what === 'shift' ? 'I can’t change shifts by voice yet. You can on the Week page' : c.what === 'car' ? 'I can only start, stop and lock the car. The rest is in the MyHyundai app' : c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
     case 'chore':   // "I did the dishes": your chore in Split it (asks first), or a to-do with that name
       // "remove milk from the shopping list", "cross off milk": a list item, ticked off (never a Split it chore)
       if (c.list || c.lists) return tickSay(uid, c.t, c.list, c.listName);
@@ -896,6 +913,7 @@ async function runVoice(uid, words, free, o = {}) {
       }
       if (c.what === 'time') return { say: 'It’s ' + sayTime(H.hhmm(new Date().getHours() * 60 + new Date().getMinutes())) };
       if (c.what === 'timer') return { say: '', do: { timerAsk: true } };
+      if (c.what === 'chores') return choresSay(uid, c.t);   // "what are my chores", "whose turn is it for the dishes"
       if (c.what === 'hours') {   // "how many hours do I work this week"
         const st = stateOf(uid), w = H.week(st, H.addDays(today(), c.week === 'next' ? 7 : c.week === 'last' ? -7 : 0)), h = Math.round(w.mins / 6) / 10, n = w.days.filter(d => d.shifts.length).length;
         const when = c.week === 'next' ? 'next week' : c.week === 'last' ? 'last week' : 'this week';
@@ -928,7 +946,7 @@ async function runVoice(uid, words, free, o = {}) {
         const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return { say: 'Money is hidden in company mode.' };
         const t = today(), b = H.billList(s, m.budget && m.budget.bills, t, 14).filter(x => !x.paid);
         if (!b.length) return { say: 'No bills due in the next two weeks' };
-        const when = d => d < t ? 'late' : d === t ? 'today' : d === H.addDays(t, 1) ? 'tomorrow' : 'on ' + dayName(d) + (d > H.addDays(t, 6) ? ' the ' + (+d.slice(8)) : '');
+        const when = d => d < t ? 'late' : d === t ? 'today' : d === H.addDays(t, 1) ? 'tomorrow' : 'on ' + dayName(d) + (d > H.addDays(t, 6) ? ' the ' + ordinal(+d.slice(8)) : '');   // "Sunday the 13th" (it said "the 13")
         return { say: b.slice(0, 5).map(x => x.n + (x.a != null ? ', ' + Math.round(x.a) + ' dollars,' : '') + ' due ' + when(x.due)).join('. ') + (b.length > 5 ? '. And ' + (b.length - 5) + ' more' : '') };
       }
       if (c.what === 'nextshift' || c.what === 'leave' || c.what === 'next') {
