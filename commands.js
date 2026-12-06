@@ -5,7 +5,7 @@
 //   parse(text, ctx)     -> { kind, ... }    ctx: { rooms: [], lights: [{ mac, name }], lists: [{ key, name }], scenes: { id: name }, saved: [{ id, name }] }
 //
 // kinds: multi (several at once), clarify (asks which one), vague ("turn it off"), lights, sleep, todo, timer, alarm, remind, snooze, music, wakeword, goodnight, company, car, page, ask, fun, yes, no, cancel, help, unknown,
-//        sound (sleep sounds), scene (one of your own saved scenes), nightcheck. An alarm or reminder may carry days: [0..6] when it repeats.
+//        sound (sleep sounds), scene (one of your own saved scenes), nightcheck, later (said for later, which can't be done yet). An alarm or reminder may carry days: [0..6] when it repeats.
 (function (root, make) { if (typeof module === 'object' && module.exports) module.exports = make(require('./intents'), require('./mywords')); else root.CMD = make(root.INTENTS, root.MYWORDS); })(this, function (INTENTS, MW) {
   'use strict';
 
@@ -303,7 +303,8 @@
   // Your own words (ctx.mine, see mywords.js) are swapped in first. When that reads worse than what was heard
   // ("lights of" taught as "lights off", but the sentence was something else), the plain reading wins.
   // "turn off the tv in 5 minutes", "lights off at 11", "everything off in an hour": said for later, and these can only
-  // be done right away. Doing it now would be the wrong thing, so the sentence counts as not understood instead.
+  // be done right away. Doing it now would be the wrong thing, so the sentence gets kind 'later' instead, and the answer
+  // says that it can't be done for later yet (it used to count as not understood: "Sorry, I didn't catch that").
   // (Lights do have a timer: "lights off in 10 minutes" is read before this as its own command.)
   const LATER = /\b(?:in|after) (?:\d+|a|an|half an?|a few|a couple of) ?(?:more )?(?:second|sec|minute|min|hour|hr)s?\b/;
   const AT_TIME = /\bat (?:\d{1,2}(?:(?::| )\d{2})?(?: ?(?:am|pm|a m|p m|oclock))?|noon|midnight)$/;
@@ -319,7 +320,7 @@
   const NOT_ACTS = ['todo', 'remind', 'unknown', 'vague', 'ask', 'page', 'teach', 'train', 'yes', 'no', 'cancel', 'help'];
   function nowOnly(c) {
     if (c.kind && !NOT_ACTS.includes(c.kind) && (SAYS_NO.test(c.heard || '') || NOT_DO.test(c.heard || ''))) return { kind: 'no', heard: c.heard };
-    return forLater(c, c.heard || '') ? { kind: 'unknown', heard: c.heard } : c;
+    return forLater(c, c.heard || '') ? { kind: 'later', heard: c.heard } : c;
   }
   // The same goes for switching things on: "start the car at 7", "turn the TV on in 5 minutes", "I'm leaving in ten
   // minutes", "I'm going to bed at 11" and "lights on at 6 pm" were all done right away (the lights went to 10%, the

@@ -74,7 +74,7 @@ test('"don’t" never does the thing, and "later" is never done right now', () =
   assert.notEqual(P('not a good night').kind, 'goodnight'); assert.notEqual(P('it wasn’t a good night').kind, 'goodnight');
   // said for later, where only "now" exists: not done now (they used to switch off at once)
   for (const t of ['turn off the tv in 5 minutes', 'tv off at noon', 'turn off the playstation in 20 minutes', 'lights off at 11', 'lights off at 11 pm', 'lights off at 10 30', 'everything off in an hour', 'turn everything off after 10 minutes'])
-    assert.equal(P(t).kind, 'unknown', t + ' -> ' + JSON.stringify(P(t)));
+    assert.equal(P(t).kind, 'later', t + ' -> ' + JSON.stringify(P(t)));   // v2.15.1: its own answer, not "didn't catch that"
   // the ones that are for now, and the lights' own timer, are what they were
   assert.deepEqual([P('turn off the tv').kind, P('turn off the tv').act], ['tv', 'off']);
   assert.deepEqual(P('turn the lights off').want, { on: false });

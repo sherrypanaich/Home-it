@@ -42,7 +42,7 @@ test('switching something on "at 7" or "in ten minutes" is not done right away',
     'turn on the lights at 6 pm', 'lights on at 7', 'turn on the bedroom lights at 6 30', 'lights on in 10 minutes', 'turn on the lights in an hour', 'lights on at noon',
     'lights blue at 9 pm', 'lights to 40 at 6 pm', "i'm leaving in 10 minutes", "i'm leaving at 5", "i'm going to bed in an hour", 'goodnight in 10 minutes',
     'turn on the tv and the lights at 6 pm', 'lights off and start the car in 5 minutes'])
-    assert.equal(kind(t), 'unknown', t);
+    assert.equal(kind(t), 'later', t);
   // what could be done later before still is, and the same things said for now are done now
   assert.deepEqual(C.parse('lights off in ten minutes', vctx), { heard: 'lights off in 10 minutes', kind: 'sleep', target: 'all', minutes: 10 });
   assert.equal(kind('start the car'), 'car'); assert.equal(kind("i'm leaving"), 'away'); assert.equal(kind('goodnight'), 'goodnight'); assert.equal(kind('turn the tv on'), 'tv');
