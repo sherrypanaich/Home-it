@@ -25,9 +25,9 @@
       more: { title: 'Lately', lines: ['Costco run, you paid $184.60, your share $46.15', 'Pizza night, Maya paid $62.00', 'Jordan paid you $40.00', 'Hydro, Jo paid $138.60'] },
       needs: H.appNeeds('split', '', { payments: [{ from: 'Maya', amount: 60, date: today, group: 'Maple St' }], bills: [], chores: [{ title: 'Bins out', due: d(1), group: 'Maple St' }] }, today) },
     budget: { ok: true, at: at, big: '$318.00', sub: 'safe to spend · $35.33 a day until ' + H.fmtDate(d(9)), rows: [],
-      bills: [{ name: 'Netflix', amount: 16.49, due: d(1), sub: true }, { name: 'Phone', amount: 55, due: d(3) }, { name: 'Rent', amount: 1200, due: d(8) }, { name: 'Internet', amount: 70, due: d(12) },
+      bills: [{ name: 'Netflix', amount: 16.49, due: d(1), sub: true }, { name: 'Phone', amount: 55, due: d(3) }, { name: 'Rent', amount: 1200, due: d(8) }, { name: 'Internet bill $70.00 auto-pays ' + H.fmtDate(d(12)).replace(/^\S+ /, ''), amount: 70, due: d(12) },
         { name: 'Spotify', amount: 11.99, due: d(17), sub: true }, { name: 'Car insurance', amount: 162.4, due: d(-1) }],
-      more: { title: 'Budgets this month', lines: ['Groceries: $212 of $400, $188 left ($10/day)', 'Eating out: $96 of $120, $24 left - nearly used up', 'Transport: $60 of $150, $90 left', 'Fun: $135 of $120, $15 OVER'] },
+      more: { title: 'Budgets this month', lines: [today.slice(0, 7) + ': $1,184.20 left of $1,850.00. About $45.55 a day for everyday spending.', 'Groceries: $212.00 of $400.00, $188.00 left ($7.23/day)', 'Eating out: $96.00 of $120.00, $24.00 left ($0.92/day) - nearly used up', 'Transport: $60.00 of $150.00, $90.00 left ($3.46/day)', 'Fun: $135.00 of $120.00, $15.00 OVER', 'Shopping: $88.40 of $200.00, $111.60 left ($4.29/day)', 'Pets: $40.00 of $80.00, $40.00 left ($1.54/day)'] },
       needs: H.appNeeds('budget', '', { newCharges: 4, budgets: [{ name: 'Fun', state: 'over', left: -15 }], alerts: [] }, today) }
   };
   var LIGHTS = { bulbs: [

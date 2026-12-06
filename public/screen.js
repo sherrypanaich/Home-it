@@ -8,7 +8,7 @@
   var S = null, ME = { name: '', kiosk: false }, VERSION = '', WX = null, MONEY = {}, LIGHTS = null, DEV = null, CAR = null, V = null, MUSIC = null, ALARMS = null, WORK = null, LK = null, CALS = [], SOUND = null, BATT = null, ROUT = null, ASSIST = null, CHECK = null;
   var store = { get: function(k){ try { return localStorage.getItem('homeit2.' + k); } catch(e){ return null; } }, set: function(k, v){ try { localStorage.setItem('homeit2.' + k, v); } catch(e){} } };
   var ui = { screen: store.get('screen') || 'today', priv: store.get('private') === '1', sheet: null, carArm: 0, goodnight: +store.get('goodnight') || 0, peek: 0, added: '', dragging: false, offline: false, minute: -1, busy: {},
-    page: null, stack: [], f: {}, arm: '', armAt: 0, week: 0, set: store.get('set') || 'lights', osk: store.get('osk') === '1', idleAt: Date.now(), kbLift: 0, carAsk: false, wasOffline: 0 };
+    page: null, stack: [], f: {}, arm: '', armAt: 0, week: 0, set: store.get('set') || 'lights', osk: store.get('osk') !== '0', idleAt: Date.now(), kbLift: 0, carAsk: false, wasOffline: 0 };
   // the phone's layout, kept on each phone: 'a' one screen (the default), 'b' two tabs (Today and House)
   var PLAY = store.get('playout') === 'b' ? 'b' : 'a';
   // the phone's look, kept on each phone: 'auto' follows the time of day like the bedroom screen, or always Day / always Night
@@ -313,6 +313,70 @@
     var bu = MONEY.budget; if (!bu || !bu.ok || !bu.more) return [];
     return bu.more.lines.map(function(l){ var i = l.indexOf(': '); return i > 0 ? { name: l.slice(0, i), note: l.slice(i + 2).replace(/ - /g, ', ').replace(/ OVER\b/g, ' over') } : { name: l, note: '' }; });
   }
+  // Budget it's lines read as numbers: "Dining out: $195.85 of $300.00, $104.15 left ($4.01/day)", and the month's
+  // total "2026-12: $2,094.74 left of $2,750.93. About $29.13 a day for everyday spending."
+  var MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function num$(t){ return +String(t).replace(/,/g, ''); }
+  function budgetParsed(){
+    var total = null, rows = [];
+    budgetRows().forEach(function(r){
+      var ym = /^(\d{4})-(\d\d)$/.exec(r.name), m, pd = /\$([\d,]+(?:\.\d+)?)(?:\/day| a day)/.exec(r.note);
+      if (ym && (m = /\$([\d,]+(?:\.\d+)?) left of \$([\d,]+(?:\.\d+)?)/.exec(r.note))){
+        var lim = num$(m[2]), left = num$(m[1]);
+        total = { name: MONTHS_LONG[+ym[2] - 1] || r.name, limit: lim, left: left, spent: Math.max(0, lim - left), perDay: pd ? num$(pd[1]) : null, over: false };
+        return;
+      }
+      if (ym && (m = /\$([\d,]+(?:\.\d+)?) over(?: of| on)? \$([\d,]+(?:\.\d+)?)/i.exec(r.note))){
+        total = { name: MONTHS_LONG[+ym[2] - 1] || r.name, limit: num$(m[2]), left: -num$(m[1]), spent: num$(m[2]) + num$(m[1]), perDay: null, over: true }; return;
+      }
+      m = /\$([\d,]+(?:\.\d+)?) of \$([\d,]+(?:\.\d+)?)/.exec(r.note);
+      if (!m){ rows.push({ name: ym ? MONTHS_LONG[+ym[2] - 1] : r.name, note: r.note }); return; }
+      var used = num$(m[1]), of = num$(m[2]), over = / over\b/i.test(r.note) || used > of;
+      rows.push({ name: r.name, spent: used, limit: of, left: of - used, over: over, near: !over && /nearly/i.test(r.note), perDay: pd ? num$(pd[1]) : null });
+    });
+    // over first, then nearly used up, then the most used: what needs a look is at the top
+    rows.sort(function(a, b){ var k = function(r){ return r.limit == null ? 3 : r.over ? 0 : r.near ? 1 : 2; }; return k(a) - k(b) || ((b.spent / b.limit) || 0) - ((a.spent / a.limit) || 0); });
+    return { total: total, rows: rows };
+  }
+  function budgetIcon(n){
+    n = String(n).toLowerCase();
+    return /din|eat|restaurant|food|take ?out|coffee|lunch/.test(n) ? 'fork-knife' : /grocer|superstore|costco/.test(n) ? 'shopping-cart' : /shop|cloth/.test(n) ? 'coat-hanger'
+      : /gas|fuel|car|transport|transit|uber|parking/.test(n) ? 'car-profile' : /fun|entertain|movie|game|hobb/.test(n) ? 'popcorn' : /home|house|rent/.test(n) ? 'house-simple'
+      : /util|hydro|electric|power/.test(n) ? 'lightning' : /phone|mobile/.test(n) ? 'device-mobile' : /subscri|stream/.test(n) ? 'arrows-clockwise' : 'piggy-bank';
+  }
+  // one budget at a glance: name, what's left (or over) on the right, the bar, and spent of limit under it
+  function budgetMeter(r, big){
+    if (r.limit == null) return '<div class="bud bud--text"><p class="bud__name">' + esc(r.name) + '</p><p class="bud__note">' + esc(r.note) + '</p></div>';
+    var pct = r.limit ? Math.min(100, r.spent / r.limit * 100) : 100, kind = r.over ? 'alert' : r.near || pct >= 90 ? 'glow' : big ? 'cool' : '';
+    var right = r.over ? money(cents2(-r.left).replace('-', '')) + ' over' : money(cents2(r.left)) + ' left';
+    var note = money(cents2(r.spent)) + ' of ' + money(cents2(r.limit)) + (r.perDay != null && !r.over ? ' · ' + money(cents2(r.perDay)) + (big ? ' a day' : '/day') : '');
+    return '<div class="bud' + (big ? ' bud--big' : '') + (r.over ? ' bud--over' : '') + '">' + (big ? '' : '<span class="hi-disc hi-disc--sm' + (r.over ? ' hi-disc--alert' : '') + '">' + ico(budgetIcon(r.name)) + '</span>')
+      + '<div class="hi-meter' + (kind ? ' hi-meter--' + kind : '') + '" style="--value:' + Math.round(pct) + '"><div class="hi-meter__head"><span class="bud__name">' + esc(r.name) + '</span><span class="bud__left">' + right + '</span></div><div class="hi-meter__bar"></div><p class="bud__note">' + note + '</p></div></div>';
+  }
+  // "Rogers bill $56.50 auto-pays Dec 14" (typed or sent by Muse) shows as "Rogers", with "Auto-pays" beside the date:
+  // the amount and the date already have their own places in the row.
+  function billName(n){
+    var t = String(n || ''), auto = /auto[- ]?pa(y|id)/i.test(t);
+    t = t.replace(/\s*\(?\$\s?[\d,]+(?:\.\d\d)?\)?/g, ' ')
+      .replace(/\s*\b(auto[- ]?pays?|auto[- ]?paid|due|pays?|on)\b(\s+(on|by))?\s+((mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?((jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}|\d{4}-\d\d-\d\d|\d{1,2}(st|nd|rd|th)?)\b.*$/i, '')
+      .replace(/\s*\bauto[- ]?pa(ys?|id)\b/i, '').replace(/\s+bill$/i, '').replace(/\s{2,}/g, ' ').trim();
+    return { name: t || String(n || ''), auto: auto };
+  }
+  function billIcon(n, sub){
+    n = String(n).toLowerCase();
+    return /loan|mortgage|line of credit|\bloc\b/.test(n) ? 'bank' : /visa|mastercard|amex|credit|card/.test(n) ? 'credit-card' : /rent|condo|property|strata/.test(n) ? 'house-simple'
+      : /rogers|bell|telus|fido|koodo|freedom|virgin|chatr|phone|mobile|cell/.test(n) ? 'device-mobile' : /internet|wi-?fi|shaw|teksavvy|cable/.test(n) ? 'wifi-high'
+      : /hydro|electric|power|enbridge|\bgas\b|heat/.test(n) ? 'lightning' : /water/.test(n) ? 'waves' : /netflix|disney|prime|crave|youtube|apple tv|paramount|\btv\b/.test(n) ? 'television-simple'
+      : /spotify|music|audible|podcast/.test(n) ? 'speaker-high' : /playstation|\bps\b|xbox|nintendo|game/.test(n) ? 'game-controller' : /car|auto insur|lease|presto|parking/.test(n) ? 'car-profile'
+      : /gym|fitness|yoga/.test(n) ? 'person-simple-walk' : /insur/.test(n) ? 'lock-key' : sub ? 'arrows-clockwise' : 'receipt';
+  }
+  // the Money screen's budgets: the month on top, then the budgets that need a look first
+  function budgetCard(most){
+    var bp = budgetParsed(), bu = MONEY.budget, over = bp.rows.filter(function(r){ return r.over; }).length, shown = bp.rows.slice(0, most), rest = bp.rows.length - shown.length;
+    return '<div class="hi-card money__card money__budgets"><div class="money__head"><p class="hi-caption">' + esc(bu.more.title || 'Budgets') + '</p>' + (over ? pill('alert', '', over + ' over') : '<p class="hi-caption">' + bp.rows.length + (bp.rows.length === 1 ? ' budget' : ' budgets') + '</p>') + '</div>'
+      + (bp.total ? budgetMeter(bp.total, true) : '') + shown.map(function(r){ return budgetMeter(r); }).join('')
+      + (rest > 0 ? '<button class="money__more" type="button" data-page="money2">' + rest + ' more in Details' + ico('caret-right') + '</button>' : '') + '</div>';
+  }
   function bills(){ var bu = MONEY.budget; return H.billList(S, bu && bu.bills, V.date, 30).filter(function(b){ return !b.paid; }); }
   // "REAL CDN SUPERSTORE #1520 BRAMPTON ON, you paid $84.32" from Split it reads "Real Canadian Superstore, you paid $84.32"
   function plainLine(l){ var m = /^(.*?)(, (?:you|[^,]{1,40}) paid .*)$/.exec(String(l || '')); return m ? H.nice(m[1]) + m[2] : l; }
@@ -323,8 +387,8 @@
   function cents2(n){ return (n < 0 ? '-' : '') + '$' + Math.abs(+n).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function billRow(b){
     var when = b.days < 0 ? 'Late, was due ' + H.fmtDate(b.due) : b.days === 0 ? 'Due today' : b.days === 1 ? 'Due tomorrow' : H.DAYS_LONG[H.dow(b.due)] + ', ' + H.fmtDate(b.due).replace(/^\S+ /, '');
-    var late = b.days < 0;
-    return moneyRow(b.sub ? 'arrows-clockwise' : 'receipt', late ? 'alert' : '', b.n, when + (b.sub ? ' · subscription' : ''), b.a != null ? cents2(b.a) : '', late ? 'hi-money--late' : '');
+    var late = b.days < 0, bn = billName(b.n);
+    return moneyRow(billIcon(bn.name, b.sub), late ? 'alert' : b.days <= 1 ? 'glow' : '', bn.name, when + (bn.auto ? ' · auto-pays' : b.sub ? ' · subscription' : ''), b.a != null ? cents2(b.a) : '', late ? 'hi-money--late' : b.days <= 1 ? 'hi-money--soon' : '');
   }
   function updatedAgo(){
     var at = Math.max((MONEY.split && MONEY.split.at) || 0, (MONEY.budget && MONEY.budget.at) || 0); if (!at) return '';
@@ -414,7 +478,7 @@
       + '<div class="hi-setting money__hide"><span>Hide amounts<span class="hi-setting__note">Dots until you turn it off</span></span><button class="hi-switch" role="switch" aria-checked="' + ui.priv + '" aria-label="Hide amounts" data-private></button></div>'
       + '<div class="money__keys">' + btn('quiet', 'Details', 'data-page="money2"', 'chart-bar') + btn('quiet', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four') + '</div></section>'
       + '<section class="money__col">'
-      + (br.length ? '<div class="hi-card money__card"><div class="money__head"><p class="hi-caption">' + esc(bu.more.title || 'Budgets') + '</p><p class="hi-caption">' + br.length + '</p></div>' + br.slice(0, 4).map(function(r){ return moneyRow('piggy-bank', /OVER|nearly/i.test(r.note) ? 'alert' : '', r.name, r.note, ''); }).join('') + '</div>' : '')
+      + (br.length ? budgetCard(sp ? 3 : 6) : '')
       + (sp ? '<div class="hi-card money__card money__card--fill"><div class="money__head"><p class="hi-caption">Friends</p><p class="hi-caption">From Split it</p></div>' + (sr.length ? sr.slice(0, 4).map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="money__foot">Everyone is square.</p>') + '</div>' : '')
       + '</section>'
       + '<section class="hi-card money__card money__card--fill"><div class="money__head"><p class="hi-caption">Coming up</p><p class="hi-caption">Next 30 days</p></div>'
@@ -788,15 +852,10 @@
   function pMoney2(){
     var priv = ui.priv ? ' is-private' : '';
     if (company()) return pageFrame('Money details', '', '', '<section class="hi-card">' + empty('eye-slash', '', 'Hidden while you have company', 'Money comes back tomorrow.') + '</section>');
-    var br = budgetRows(), over = 0;
-    var meters = br.map(function(r){
-      var m = /\$(\d+(?:,\d{3})*(?:\.\d+)?) of \$(\d+(?:,\d{3})*(?:\.\d+)?)/.exec(r.note), used = m ? +m[1].replace(/,/g, '') : 0, of = m ? +m[2].replace(/,/g, '') : 0, isOver = /OVER/i.test(r.note) || (of && used > of);
-      if (isOver) over++;
-      var amt = m ? (isOver ? 'Over by ' + H.money(used - of) + ' · ' : '') + '$' + m[1] + ' of $' + m[2] : r.note;
-      return meter(r.name, money(amt), of ? used / of * 100 : 0, isOver ? 'alert' : /nearly/i.test(r.note) ? 'glow' : '');
-    }).join('');
+    var bp = budgetParsed(), br = bp.rows, over = br.filter(function(r){ return r.over; }).length;
+    var meters = (bp.total ? budgetMeter(bp.total, true) : '') + br.map(function(r){ return budgetMeter(r); }).join('');
     var bu = MONEY.budget, sp = MONEY.split, sr = splitRows();
-    var c1 = card(bu && bu.more ? bu.more.title : 'Budget this month', over ? pill('alert', '', over + ' over') : '', br.length ? '<div class="pg__meters">' + meters + '</div>' : '<p class="pg__quiet">' + (bu ? 'Budget it has no budgets set for this month.' : 'Budget it isn’t linked yet.') + '</p>', '', 'mb');
+    var c1 = card(bu && bu.more ? bu.more.title : 'Budget this month', over ? pill('alert', '', over + ' over') : '', br.length || bp.total ? '<div class="pg__meters">' + meters + '</div>' : '<p class="pg__quiet">' + (bu ? 'Budget it has no budgets set for this month.' : 'Budget it isn’t linked yet.') + '</p>', '', 'mb');
     var c2 = card('Who owes who', cap('From Split it'), (sr.length ? sr.map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Everyone is square.' : 'Split it isn’t linked yet.') + '</p>')
       + (sp ? '<div class="hi-card__foot">' + (sp.ok && sp.big ? '<p class="pg__quiet">' + esc(sp.big === 'All square' ? 'All square' : (sp.owe ? 'You owe ' : 'Owed to you ') + '') + (sp.big === 'All square' ? '' : money(sp.big)) + '</p>' : '') + btn('secondary hi-btn--block', 'Settle up in Split it', 'data-app="split"') + '</div>' : ''), '', 'mw');
     var lately = sp && sp.more && sp.more.lines || [];
@@ -1300,9 +1359,20 @@
       var ch = OSK.shift ? k.toUpperCase() : k; return '<button class="hi-key" type="button" data-key="' + esc(ch) + '">' + esc(ch) + '</button>';
     }).join('') + '</div>'; }).join('') + '</div>';
   }
+  // Every list that scrolls keeps its place when the screen redraws (each minute, and when news comes in).
+  // A list is found again by where it sits on the page, so nothing has to be marked by hand.
+  function scrollPath(el, top){ var p = []; while (el && el !== top){ p.unshift(Array.prototype.indexOf.call(el.parentNode.children, el)); el = el.parentNode; } return p.join('.'); }
+  function keepScrolls(){
+    var out = [];
+    [stage, document.getElementById('sheet')].forEach(function(top){ if (!top) return; top.querySelectorAll('*').forEach(function(el){ if (el.scrollTop || el.scrollLeft) out.push({ top: top, path: scrollPath(el, top), y: el.scrollTop, x: el.scrollLeft }); }); });
+    return out;
+  }
+  function putScrolls(kept){
+    kept.forEach(function(k){ var el = k.top; k.path.split('.').forEach(function(i){ el = el && el.children[+i]; }); if (el){ el.scrollTop = k.y; el.scrollLeft = k.x; } });
+  }
   function oskTarget(){ var a = document.activeElement; return a && a.tagName === 'INPUT' && /^(text|email|password|url|search|number|)$/.test(a.type) ? a : null; }
   function oskShow(){
-    var k = document.getElementById('osk'), t = oskTarget(), want = MODE === 'display' && ui.osk && t;
+    var k = document.getElementById('osk'), t = oskTarget(), want = MODE === 'display' && ui.osk && !ui.oskHid && t;
     if (!want){ if (k && !k.hidden){ k.hidden = true; ui.kbLift = 0; scale(); } return; }
     if (!k){ k = document.createElement('div'); k.id = 'osk'; document.body.appendChild(k); }
     k.innerHTML = oskHtml(); k.hidden = false;
@@ -1487,6 +1557,8 @@
   }
   function render(){
     if (!S || ui.dragging) return;
+    // a finger on the screen, or a list still gliding after a swipe: redraw a moment later, so the swipe isn't cut short
+    if (MODE === 'display' && (ui.holding || Date.now() - (ui.scrollAt || 0) < 350)){ if (!ui.later) ui.later = setTimeout(function(){ ui.later = 0; render(); }, 400); return; }
     view();
     if (ui.page && !PAGEFN[ui.page]) ui.page = null;
     if (MODE === 'phone' && ui.page && ui.page !== 'phone'){ ui.page = null; ui.stack = []; }   // the other pages are on the bedroom screen only
@@ -1500,6 +1572,7 @@
     var a = document.activeElement, fk = a && a.dataset && a.tagName === 'INPUT' ? (a.dataset.f ? '[data-f="' + a.dataset.f + '"]' : a.dataset.setting ? '[data-setting="' + a.dataset.setting + '"]' : a.name ? '[name="' + a.name + '"]' : null) : null, sel = null;
     try { if (fk) sel = [a.selectionStart, a.selectionEnd]; } catch(e){}
     var scrolls = {}; document.querySelectorAll('[data-scroll]').forEach(function(el){ scrolls[el.dataset.scroll] = el.scrollTop; });
+    var where = (ui.page || ui.screen) + '|' + (ui.sheet || ''), kept = where === ui.scrollWhere ? keepScrolls() : [];
     var html, pg = ui.page && PAGEFN[ui.page];
     if (lv === 'locked') html = dLocked(asleep);
     else if (MODE === 'display') html = asleep ? dSleep() : idle ? dDayClock() : held ? heldHtml() : pg ? pg() : ui.screen === 'room' ? dRoom() : ui.screen === 'money' ? dMoney() : dToday();
@@ -1511,6 +1584,7 @@
     if (fk){ var el = document.querySelector(fk); if (el){ el.focus(); try { if (sel && sel[0] != null) el.setSelectionRange(sel[0], sel[1]); } catch(e){} } }
     else if (want && was !== ui.sheet && (ui.sheet === 'todo' || ui.sheet === 'newlist') && !(MODE === 'display' && !ui.osk && matchMedia('(pointer: coarse)').matches)){ var f1 = sh.querySelector('input'); if (f1) f1.focus(); }
     document.querySelectorAll('[data-scroll]').forEach(function(el){ if (scrolls[el.dataset.scroll]) el.scrollTop = scrolls[el.dataset.scroll]; });
+    putScrolls(kept); ui.scrollWhere = where;
     stage.querySelectorAll('.hi-dayarc').forEach(function(el){ I.dayArc(el); });
     stage.querySelectorAll('[data-mic]').forEach(function(b){ if (window.Voice) Voice.mic(b); });
     if (ui.offline) stage.insertAdjacentHTML('afterbegin', '<div class="offline">' + notice('wifi-slash', 'alert', 'Can’t reach the laptop', 'Showing what it last knew' + (ui.lastOk ? ', from ' + at12(ui.lastOk) : '') + '. Lights and the car won’t respond.', '<button class="hi-btn hi-btn--secondary" type="button" data-act="retry">Try again</button>') + '</div>');
@@ -1764,6 +1838,51 @@
   var touchedAt = 0;
   document.addEventListener('pointerdown', function(e){ if (e.pointerType === 'touch' || e.pointerType === 'pen'){ touchedAt = Date.now(); document.documentElement.classList.add('is-touch'); } }, true);
   document.addEventListener('pointermove', function(e){ if (e.pointerType === 'mouse' && Date.now() - touchedAt > 1000) document.documentElement.classList.remove('is-touch'); }, true);
+  // Swipe to scroll. On the bedside laptop the browser can take a finger for a mouse, and a mouse drag
+  // doesn't scroll a list: you had to grab the scroll bar. A drag on any list now moves it like a finger
+  // on a phone, keeps gliding a little when you let go, and never counts as a tap on what it started on.
+  var DRAG = null, glide = 0;
+  function scroller(el){
+    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement){
+      if (el.id === 'osk') return null;
+      var cs = getComputedStyle(el), y = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1, x = /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+      if (x || y) return { el: el, x: x, y: y };
+    }
+    return null;
+  }
+  function zoom(){ var r = stage.getBoundingClientRect(); return MODE === 'display' && r.width ? r.width / 1280 : 1; }
+  document.addEventListener('pointerdown', function(e){
+    ui.holding = Date.now(); cancelAnimationFrame(glide);
+    if (MODE !== 'display' || e.pointerType === 'touch' || e.button !== 0 || e.target.closest('input, select, textarea, .hi-slider, [data-key]')) { DRAG = null; return; }
+    var s = scroller(e.target); DRAG = s ? { s: s, x: e.clientX, y: e.clientY, on: false, k: zoom(), t: e.timeStamp, v: 0, vx: 0 } : null;
+  }, true);
+  document.addEventListener('pointermove', function(e){
+    var d = DRAG; if (!d || !(e.buttons & 1)) return;
+    var dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.on){ if (Math.abs(d.s.y ? dy : dx) < 10 && Math.abs(d.s.x ? dx : dy) < 10) return; d.on = true; root.classList.add('is-dragging'); d.x = e.clientX; d.y = e.clientY; return; }
+    var dt = Math.max(1, e.timeStamp - d.t), my = (e.clientY - d.y) / d.k, mx = (e.clientX - d.x) / d.k;
+    if (d.s.y) d.s.el.scrollTop -= my; if (d.s.x) d.s.el.scrollLeft -= mx;
+    d.v = .8 * (-my / dt) + .2 * d.v; d.vx = .8 * (-mx / dt) + .2 * d.vx; d.t = e.timeStamp; d.x = e.clientX; d.y = e.clientY;
+    ui.scrollAt = Date.now(); e.preventDefault();
+  }, true);
+  function letGo(e){
+    var d = DRAG; DRAG = null; ui.holding = 0;
+    if (!d || !d.on) return;
+    root.classList.remove('is-dragging'); ui.dragEnd = Date.now();
+    if (e.timeStamp - d.t > 80) return;   // the finger stopped before it lifted: no glide
+    var v = d.v, vx = d.vx, last = performance.now();
+    (function step(now){
+      var dt = now - last; last = now; v *= Math.pow(.995, dt); vx *= Math.pow(.995, dt);
+      if (d.s.y) d.s.el.scrollTop += v * dt; if (d.s.x) d.s.el.scrollLeft += vx * dt; ui.scrollAt = Date.now();
+      if (Math.abs(v) > .02 || Math.abs(vx) > .02) glide = requestAnimationFrame(step);
+    })(last);
+  }
+  window.addEventListener('pointerup', letGo, true);
+  window.addEventListener('pointercancel', letGo, true);
+  // the tap that ends a drag is not a tap on the button it started on
+  document.addEventListener('click', function(e){ if (Date.now() - (ui.dragEnd || 0) < 300){ ui.dragEnd = 0; e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('scroll', function(){ ui.scrollAt = Date.now(); }, true);
+  document.addEventListener('dragstart', function(e){ if (MODE === 'display') e.preventDefault(); });
   document.addEventListener('pointerdown', function(e){
     if (e.target.closest('[data-key]')) e.preventDefault();   // keep the typing box focused while a key is pressed
     var wasIdle = idleNow(); ui.idleAt = Date.now(); if (wasIdle){ e.preventDefault(); ui.swallow = Date.now(); render(); }
@@ -1821,7 +1940,9 @@
     var k = e.target.dataset && e.target.dataset.setting;
     if (k){ var v = e.target.value; if (k === 'rate') v = v === '' ? 0 : v; if ((k === 'nightFrom' || k === 'nightTo') && !v) return; if (String(S.settings[k]) !== String(v)) setSetting(k, v); }
   });
-  document.addEventListener('focusin', function(e){ if (e.target.tagName === 'INPUT') { ui.kbLift = 0; oskShow(); } });
+  document.addEventListener('focusin', function(e){ if (e.target.tagName === 'INPUT') { ui.kbLift = 0; ui.oskHid = false; oskShow(); } });
+  // typing on a real keyboard (the laptop opened up again) puts the screen's keyboard away until the next typing box
+  document.addEventListener('keydown', function(e){ if (e.isTrusted && e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && oskTarget() && !ui.oskHid){ ui.oskHid = true; oskShow(); } }, true);
   document.addEventListener('focusout', function(){ setTimeout(function(){ if (!oskTarget()) oskShow(); }, 0); });
   document.addEventListener('submit', function(e){
     var f = e.target; e.preventDefault();

@@ -1,5 +1,22 @@
 # What's new in Home it
 
+## v2.14.0 · December 6, 2026
+
+**Swipe, type and see your money at a glance on the bedside screen.** Lists scroll with your finger, a small keyboard comes up when you tap a typing box with the laptop folded, and the Money screen shows budgets as bars.
+
+### New
+- **A small keyboard on the screen.** Tap any typing box and a compact keyboard comes up at the bottom middle of the screen, about half the width it used to be, so the page stays in view around it. It is now on by itself. Type on the laptop's own keyboard and it goes away until the next typing box. Settings, Home and night, Keyboard on the screen turns it off.
+- **Budgets as bars.** Budgets this month starts with the whole month by name ("December", not "2026-12"): what's left, a bar, and how much a day that leaves. Under it, each budget has its own bar with what's left (or how much over) on the right, and spent of the limit under it. Budgets that are over or nearly used up come first, with their own icon. The rest are one tap away in Details, which shows them the same way.
+
+### Improved
+- **Bills read cleanly.** A bill sent as "Rogers bill $56.50 auto-pays Dec 14" shows as "Rogers", with "auto-pays" beside the date; the amount and the date already have their own places. Each bill gets an icon for what it is (phone, internet, rent, loan, hydro, streaming, music, car) instead of the same receipt for all, and a bill due today or tomorrow stands out.
+- **A thin scroll line instead of the grey bar.** The browser's grey bar with arrows is gone from the bedside screen. A thin rounded line in the screen's own colours shows where you are in a list.
+
+### Fixed
+- **Lists didn't scroll with a finger.** In Settings (Alarms, Car, Voice and others) and on the Inbox, a swipe did nothing and the only way down was dragging the scroll bar. A card inside a scrolling column caught the swipe and kept it, even with nothing of its own to scroll. Swiping now moves every list on every page.
+- **A drag scrolls too.** Where the browser takes a finger for a mouse, a drag on a list now moves it like a swipe, glides a little when you let go, and never counts as a tap on the button it started on.
+- **Lists keep their place.** Every list stays where you scrolled it when the screen updates (each minute, and when news comes in), and the screen waits until your finger is off before it redraws.
+
 ## v2.13.1 · December 6, 2026
 
 **No defrost just below freezing.** Start car only turns on the defrosters when it is colder than -3°, or for snow and ice.
