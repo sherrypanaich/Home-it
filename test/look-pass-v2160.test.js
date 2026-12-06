@@ -96,3 +96,11 @@ test('Hide amounts covers the lines of words too, and pay', () => {
   assert.match(JS, /rate && !hide \? 'At ' \+ H\.cents\(rate\) \+ ' an hour, before tax' : 'Hours from your shifts'/);
   assert.match(JS, /w\.pay != null && !company\(\) && !ui\.priv \? 'About '/);
 });
+
+test('a timer set by voice shows its countdown as a pill, read from the alarms the laptop keeps', () => {
+  assert.match(JS, /function vTimer\(\)\{ var now = Date\.now\(\); return \(ALARMS \|\| \[\]\)\.filter\(function\(a\)\{ return a\.kind === 'timer' && \+a\.at > now; \}\)/);
+  assert.equal((JS.match(/if \(vTimer\(\)\) pills\.unshift\(vtPill\(\)\);/g) || []).length, 2);
+  assert.match(JS, /querySelectorAll\('\.pg__vpill'\)\.forEach\(function\(p\)\{ var left = /);
+  // the tapped timer still lives in the page; the voice one must never start it, or it would ring twice
+  assert.doesNotMatch(JS, /d\.timer\b/);
+});

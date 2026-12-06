@@ -429,6 +429,7 @@
     if (onCount()) pills.push(pill('glow', 'lightbulb', onCount() + ' on'));
     if (away()) pills.push(pill('cool', 'person-simple-walk', 'Away'));
     if (company()) pills.push(pill('', 'eye-slash', 'Company'));
+    if (vTimer()) pills.unshift(vtPill());
     if (TM) pills.unshift(tmPill());
     if (alertPill()) pills.unshift(alertPill());
     if (housePill()) pills.push(housePill());
@@ -517,6 +518,7 @@
     var pills = [];
     if (!onCount()) pills.push(pill('', 'check', 'Everything is off')); else pills.push(pill('', 'lightbulb', onCount() + ' still on'));
     if (CAR && CAR.status && CAR.status.locked === false) pills.push(pill('alert', 'lock-key', 'Car is unlocked'));
+    if (vTimer()) pills.unshift(vtPill());
     if (TM) pills.unshift(tmPill());
     if (alertPill()) pills.push(alertPill());
     var al = nextAlarm(); if (al) line = 'Alarm ' + at12(al.at) + ' · ' + line.replace(/^Tomorrow: s/, 's').replace(/^Shift/, 'shift').replace(/^Nothing booked tomorrow$/, 'nothing booked tomorrow');
@@ -1341,8 +1343,12 @@
       + '<div class="hi-timer__keys">' + (ring ? btn('danger', 'Stop', 'data-act="tstop"', 'bell-ringing') + btn('secondary', '1 more minute', 'data-act="tmore"')
         : (TM.paused != null ? btn('primary', 'Resume', 'data-act="tresume"', 'play') : btn('secondary', 'Pause', 'data-act="tpause"', 'pause')) + btn('quiet', 'Cancel', 'data-act="tstop"')) + '</div></section>';
   }
+  // A timer set by voice is kept by the laptop (an alarm of kind 'timer'), not by this page. It shows its countdown here too.
+  function vTimer(){ var now = Date.now(); return (ALARMS || []).filter(function(a){ return a.kind === 'timer' && +a.at > now; }).sort(function(a, b){ return a.at - b.at; })[0] || null; }
+  function vtPill(){ var v = vTimer(); if (!v) return ''; return pill('glow', 'clock-countdown', 'Timer ' + tmText(Math.ceil((v.at - Date.now()) / 1000))).replace('<span class="hi-pill', '<span data-vat="' + (+v.at) + '" class="pg__vpill hi-pill'); }
   var beepT = 0;
   function tmTick(){
+    document.querySelectorAll('.pg__vpill').forEach(function(p){ var left = Math.ceil((+p.getAttribute('data-vat') - Date.now()) / 1000); if (left <= 0) p.remove(); else p.lastChild.textContent = 'Timer ' + tmText(left); });
     if (!TM) return;
     var el = document.querySelector('[data-tleft]'); if (el && !tmRinging()) el.textContent = tmText(tmLeft());
     document.querySelectorAll('.pg__tpill').forEach(function(p){ p.lastChild.textContent = (TM.name || 'Timer') + ' ' + (tmRinging() ? 'is done' : tmText(tmLeft())); });

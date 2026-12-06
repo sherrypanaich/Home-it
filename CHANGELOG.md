@@ -8,6 +8,7 @@
 - **At work, at a glance.** During a shift the card on Today shows a bar of how far through it you are, with when you started, how long you have worked and when you will be home. It used to show one number and a lot of empty space.
 - **The time on every page.** Room, Money, Inbox, Week and the pages behind them carry the clock in the side rail.
 - **Add a shift from Today.** On a day with nothing booked, the Day off card has an Add a shift button, so a new shift is one tap away instead of three.
+- **A timer set by voice shows its countdown.** After "Jarvis, set a timer for ten minutes" a pill on Today counts down beside the weather warning, the same way the tapped kitchen timer does. It goes with the voice timer fix in v2.15.1, which makes that timer ring.
 
 ### Improved
 - **Now, not Next.** A shift you are in the middle of is marked Now in the day's list.
