@@ -298,6 +298,17 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     r = await post('/api/voice', { text: 'is the tv on' }); assert.match(r.say, /TV/); assert.ok(!/^(TV on|Turning)/.test(r.say), r.say);
     r = await post('/api/voice', { text: 'how many hours do I work this week' }); assert.match(r.say, /hours? this week, over \d+ days?$|^No shifts this week$/);
     r = await post('/api/voice', { text: 'add a shift tomorrow 9 to 5' }); assert.match(r.say, /can’t change shifts by voice yet/);
+    // alarms: two in one sentence are both set, and "change my alarm" moves the one you have instead of adding a second
+    await post('/api/voice', { text: 'cancel all alarms' });
+    r = await post('/api/voice', { text: 'set an alarm for 6 and 6 30 am' }); assert.match(r.say, /^Alarm set for 6 AM.*\. Alarm set for 6:30 AM/);
+    r = await post('/api/voice', { text: 'change my alarm to 9' }); assert.match(r.say, /^Alarm set for 9 .*Your other 2 alarms are still set$/);
+    await post('/api/voice', { text: 'cancel all alarms' });
+    r = await post('/api/voice', { text: 'wake me up at 7 every weekday' }); assert.match(r.say, /^Alarm set for 7 AM.*every weekday$/);
+    r = await post('/api/voice', { text: 'move my alarm to 7 30' }); assert.match(r.say, /^Alarm moved to 7:30 AM.*every weekday$/);   // stays a morning alarm, on its days
+    r = await post('/api/voice', { text: 'what alarms do I have' }); assert.match(r.say, /^One alarm, 7:30 AM/);
+    await post('/api/voice', { text: 'cancel all alarms' });
+    r = await post('/api/voice', { text: 'flash the lights on the car' }); assert.match(r.say, /^I can only start, stop and lock the car/); assert.ok(!r.do || !r.do.car, JSON.stringify(r.do));
+    r = await post('/api/voice', { text: 'stop turning off the lights' }); assert.equal(r.say, 'Okay, I won’t');
     assert.ok(!(await get('/api/state')).state.lists.today.some(x => /shift/.test(x.t)), 'no to-do called "a shift tomorrow 9 to 5"');
     r = await post('/api/voice', { text: 'pause the timer' }); assert.match(r.say, /can’t pause a timer yet/); assert.ok(!r.do || r.do.timer == null);
     r = await post('/api/voice', { text: 'remind me to take 2 pills at 8 pm' }); assert.match(r.say, /to take 2 pills$|to take 2 pills\b/);

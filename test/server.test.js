@@ -264,6 +264,9 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'Jar set a reminder', woke: true }); assert.equal(r.say, 'What should I remind you about?');
   r = await heard({ text: 'call mom' }); assert.equal(r.say, 'When should I remind you?');
   r = await heard({ text: 'in 20 minutes' }); assert.equal(r.say, 'Okay, I’ll remind you in 20 minutes to call mom');
+  // a day but no time: the day is kept for the answer, and stays out of what the reminder says
+  r = await heard({ text: 'Jar remind me tomorrow morning to take out the trash', woke: true }); assert.equal(r.say, 'What time tomorrow morning?');
+  r = await heard({ text: '9' }); assert.equal(r.say, 'Okay, I’ll remind you at 9 AM tomorrow to take out the trash');
   r = await heard({ text: 'Jar set alarm', woke: true }); r = await heard({ text: 'never mind' }); assert.equal(r.say, 'Okay');
   // not understood: says what it heard and the closest command; "yes" runs it
   r = await heard({ text: 'Jar the bill stuff', woke: true }); assert.match(r.say, /^I heard “the bill stuff”\. Did you mean “What bills are due”\?/);

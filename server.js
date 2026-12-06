@@ -793,7 +793,7 @@ async function runVoice(uid, words, free, o = {}) {
       if (!c.app && has.split && has.budget) return { say: `${capFirst(sayDollars(c.amount))} for ${c.what}: shared in Split it, or cash in Budget it? Say split or cash.`, follow: { k: 'spend-where', c } };
       return spendAsk(uid, Object.assign({}, c, { app: c.app || (has.split ? 'split' : 'budget') }));
     }
-    case 'cant': return { say: c.what === 'shift' ? 'I can’t change shifts by voice yet. You can on the Week page' : c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
+    case 'cant': return { say: c.what === 'shift' ? 'I can’t change shifts by voice yet. You can on the Week page' : c.what === 'car' ? 'I can only start, stop and lock the car. The rest is in the MyHyundai app' : c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
     case 'chore':   // "I did the dishes": your chore in Split it (asks first), or a to-do with that name
       // "remove milk from the shopping list", "cross off milk": a list item, ticked off (never a Split it chore)
       if (c.list || c.lists) return tickSay(uid, c.t, c.list, c.listName);
@@ -802,8 +802,8 @@ async function runVoice(uid, words, free, o = {}) {
     case 'page': return { say: '', do: { page: c.page } };
     case 'yes': case 'no': case 'cancel':
       if (c.kind === 'cancel' && alarms.isRinging(uid)) { const a = alarms.stop(uid); return { say: a.kind === 'alarm' ? 'Alarm off' : 'Okay', do: { cancel: true } }; }
-      if (c.kind === 'cancel' && /^(stop|quiet|shut up)$/.test(c.heard) && sounds.view().playing) { sounds.stop(); return { say: '', do: { cancel: true } }; }
-      if (c.kind === 'cancel' && /^(stop|quiet|shut up)$/.test(c.heard)) { const n = await spotify.playing(uid); if (n && n.playing) { await spotify.act(uid, { act: 'pause' }); return { say: '', do: { cancel: true } }; } }
+      if (c.kind === 'cancel' && /^(stop|quiet|shut up|be quiet|stop (it|that|this))$/.test(c.heard) && sounds.view().playing) { sounds.stop(); return { say: '', do: { cancel: true } }; }
+      if (c.kind === 'cancel' && /^(stop|quiet|shut up|be quiet|stop (it|that|this))$/.test(c.heard)) { const n = await spotify.playing(uid); if (n && n.playing) { await spotify.act(uid, { act: 'pause' }); return { say: '', do: { cancel: true } }; } }
       return { say: c.kind === 'cancel' ? 'Okay' : c.kind === 'no' && /\s/.test(String(c.heard || '').replace(/^(no dont|do not)$/, '')) ? 'Okay, I won’t' : 'Nothing to answer right now', do: { [c.kind]: true } };
     case 'later': return { say: 'I can’t do that for later yet. Ask me again when you want it done.' };   // "start the car at 7", "TV off in 5 minutes"
     case 'help': return { say: 'Try: ' + CMD.EXAMPLES.slice(0, 6).join(', ') };
@@ -847,7 +847,14 @@ async function runVoice(uid, words, free, o = {}) {
         alarms.remove(uid, a => a.id === one.id);
         return { say: 'Cancelled your ' + whenWords(one.at) + ' alarm' };
       }
-      const a = await tryIt(() => alarms.add(uid, 'alarm', c)); if (typeof a === 'string') return { say: a };
+      // "change my alarm to 8": with one alarm of your own, that alarm moves (it keeps its days and its music)
+      const old = c.change ? alarms.list(uid, 'alarm').filter(x => !x.auto) : [];
+      const was = old.length === 1 ? old[0] : null;
+      // no AM or PM said: the half of the day the alarm was already in (a 7 AM alarm moved "to 7 30" is 7:30 AM)
+      if (was && c.at && !c.at.ampm && c.at.h >= 1 && c.at.h <= 12) c.at = Object.assign({}, c.at, { ampm: new Date(was.at).getHours() < 12 ? 'am' : 'pm' });
+      const a = await tryIt(() => alarms.add(uid, 'alarm', was ? Object.assign({}, c, was.days && !c.days && c.on == null ? { days: was.days } : {}, was.music ? { music: true } : {}) : c)); if (typeof a === 'string') return { say: a };
+      if (was) { alarms.remove(uid, x => x.id === was.id, true); return { say: 'Alarm moved to ' + whenWords(a.at) + (a.days ? ', ' + daysWords(a.days) : '') }; }
+      if (old.length > 1) return { say: 'Alarm set for ' + whenWords(a.at) + '. Your other ' + old.length + ' alarms are still set' };
       return { say: 'Alarm set for ' + whenWords(a.at) + (a.days ? ', ' + daysWords(a.days) : '') + (a.music && spotify.linked(uid) ? ', with music' : '') };
     }
     case 'remind': {
@@ -861,9 +868,12 @@ async function runVoice(uid, words, free, o = {}) {
         return { say: c.all ? 'Cancelled ' + (gone > 1 ? 'all ' + gone + ' reminders' : 'your reminder') : 'Cancelled the reminder to ' + pick.t };
       }
       if (c.need === 'what') return { say: 'What should I remind you about?', follow: { k: 'remind-what' } };
-      if (c.need === 'time') return { say: 'When should I remind you?', follow: { k: 'remind-time', t: c.t } };
+      if (c.need === 'time') return { say: c.day ? 'What time ' + c.day + '?' : 'When should I remind you?', follow: { k: 'remind-time', t: c.t, day: c.day } };
       const a = await tryIt(() => alarms.add(uid, 'remind', c)); return { say: typeof a === 'string' ? a : 'Okay, I’ll remind you ' + (a.days ? daysWords(a.days) + ' at ' + whenWords(a.at).replace(/ (tomorrow|on \w+)$/, '') : c.inMin != null ? 'in ' + inWords(a.at) : 'at ' + whenWords(a.at)) + ' to ' + a.t }; }
-    case 'snooze': { const a = alarms.snooze(uid); return { say: a ? 'Snoozed for 9 minutes' : 'Nothing is ringing' }; }
+    case 'snooze': {   // "snooze for 10 minutes", "5 more minutes": that long (it used to be 9 whatever was said)
+      const m = /\b(\d{1,2}) (?:more )?min/.exec(c.heard || ''), mins = m ? Math.max(1, Math.min(60, +m[1])) : 9;
+      const a = alarms.snooze(uid, mins); return { say: a ? 'Snoozed for ' + mins + (mins === 1 ? ' minute' : ' minutes') : 'Nothing is ringing' };
+    }
     case 'fun': {
       if (c.what === 'joke') return { say: pick(JOKES) };
       if (c.what === 'coin') return { say: Math.random() < .5 ? 'Heads' : 'Tails' };
@@ -1302,7 +1312,7 @@ async function heard(uid, text, free, woke, grammar, via, print) {
     }
     const tries = [said, heardG].filter(Boolean);
     for (const t of tries) {
-      const p = f.k === 'alarm' ? 'set an alarm for ' + t : f.k === 'timer' ? 'timer ' + t : f.k === 'remind-time' ? 'remind me to ' + f.t + ' ' + (/^(in|at|on|tomorrow|tonight)\b/.test(t) ? t : 'at ' + t) : f.k === 'remind-what' ? 'remind me ' + t : f.k === 'suggest' && k === 'yes' ? f.words : null;
+      const p = f.k === 'alarm' ? 'set an alarm for ' + t : f.k === 'timer' ? 'timer ' + t : f.k === 'remind-time' ? 'remind me to ' + f.t + ' ' + (/^(in|at|on|tomorrow|tonight)\b/.test(t) ? t : 'at ' + t) + (f.day && !/\b(tomorrow|tonight|today|morning|afternoon|evening|night)\b/.test(t) ? ' ' + f.day : '') : f.k === 'remind-what' ? 'remind me ' + t : f.k === 'suggest' && k === 'yes' ? f.words : null;
       if (!p) continue;
       // a string of numbers is not a time: whisper wrote "5.48.8.5.45.N" out of noise once, and it became a 5:48 alarm
       if ((f.k === 'alarm' || f.k === 'timer' || f.k === 'remind-time') && (t.match(/\d+/g) || []).length > 4) continue;

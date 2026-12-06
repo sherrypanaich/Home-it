@@ -244,3 +244,49 @@ test('numbers over 99 said in words are read whole', () => {
   assert.equal(p('set a timer for a hundred and twenty minutes').min, 120);
   assert.deepEqual(p('set the lights to one hundred').want, { dimming: 100 });
 });
+
+test('yes, no and never mind are heard in the ways people say them', () => {
+  const k = said => C.parse(said, vctx).kind;
+  // these all used to be "I didn't get that", which also dropped a question that was waiting for an answer
+  for (const s of ['yeah do it', 'yes go ahead', 'ok do it', 'sure go ahead', 'please do', 'go for it']) assert.equal(k(s), 'yes', s);
+  for (const s of ['nah', 'wait no', 'no wait', 'no stop', 'no no', 'don’t do that']) assert.equal(k(s), 'no', s);
+  for (const s of ['cancel that', 'cancel it', 'stop it', 'stop that', 'scratch that', 'forget that', 'not now', 'maybe later', 'no thank you']) assert.equal(k(s), 'cancel', s);
+  // "stop turning off the lights" used to turn them off
+  for (const s of ['stop turning off the lights', 'stop dimming the lights', 'quit turning on the tv']) assert.equal(k(s), 'no', s);
+  assert.equal(k('stop the music'), 'music'); assert.equal(k('stop playing'), 'music'); assert.equal(k('stop the car'), 'car'); assert.equal(k('stop the timer'), 'timer');
+  // "dimming" and "dimmed" used to switch the lights on at full
+  for (const s of ['would you mind dimming the lights', 'start dimming the lights', 'lights dimmed']) assert.deepEqual(C.parse(s, vctx).want, { step: -25 }, s);
+});
+
+test('the car: what Home it can’t reach says so, and gas is asked without the word car', () => {
+  const p = said => { const { heard, score, ...c } = C.parse(said, vctx); return c; };
+  // "flash the lights on the car" used to ask "Start the car?", because of the "on"
+  for (const s of ['flash the lights on the car', 'honk the horn on the car', 'open the trunk of the car', 'roll down the car windows']) assert.deepEqual(p(s), { kind: 'cant', what: 'car' }, s);
+  for (const s of ['preheat the car', 'defrost the car', 'warm up the car', 'turn on the car']) assert.deepEqual(p(s), { kind: 'car', act: 'start' }, s);
+  for (const s of ['how much gas do I have', 'what’s my range', 'how far can I drive', 'what’s the odometer', 'is the car trunk open']) assert.deepEqual(p(s), { kind: 'page', page: 'car' }, s);
+  assert.equal(p('how much did I spend on gas').what, 'money'); assert.equal(p('don’t flash the car lights').kind, 'no');
+  assert.deepEqual(p('lock the car'), { kind: 'car', act: 'lock' });
+});
+
+test('alarms: two in one sentence, the alarm you have moved, and a reminder with a day but no time', () => {
+  const p = said => { const { heard, score, ...c } = C.parse(said, vctx); return c; };
+  const al = (h, m, ampm = '', more = {}) => ({ kind: 'alarm', act: 'set', at: { h, m, ampm }, inMin: null, music: false, tomorrow: false, ...more });
+  // only the second one used to be set
+  assert.deepEqual(p('set an alarm for 7 and 7 30'), { kind: 'multi', parts: [al(7, 0), al(7, 30)] });
+  assert.deepEqual(p('set two alarms 6 and 6 30 am'), { kind: 'multi', parts: [al(6, 0, 'am'), al(6, 30, 'am')] });
+  assert.deepEqual(p('wake me up at 6 45 and another one at 7'), { kind: 'multi', parts: [al(6, 45), al(7, 0)] });
+  assert.equal(p('set alarms for 5 and 5 15 and 5 30').parts.length, 3);
+  assert.equal(p('wake me at 9 and 10 tomorrow').parts[1].tomorrow, true);
+  // "set an alarm for 12 and 1" used to set the alarm and put the lights at 10 percent
+  assert.deepEqual(p('set an alarm for 12 and 1').parts.map(x => x.kind), ['alarm', 'alarm']);
+  assert.deepEqual(p('set an alarm for 7 and 7'), al(7, 0));
+  assert.equal(p('wake me up in 2 hours and 30 minutes').inMin, 150);
+  assert.deepEqual(p('set an alarm for 7 and turn on the lights').parts.map(x => x.kind), ['alarm', 'lights']);
+  assert.equal(p('change my alarm to 8').change, true); assert.equal(p('move my alarm to 7 30').change, true); assert.equal(p('set an alarm for 8').change, undefined);
+  // a day with no time: asks for the time, keeps the day, and the day stays out of the words
+  assert.deepEqual(p('remind me tomorrow morning to take out the trash'), { kind: 'remind', need: 'time', t: 'take out the trash', day: 'tomorrow morning' });
+  assert.deepEqual(p('remind me tonight to lock the door'), { kind: 'remind', need: 'time', t: 'lock the door', day: 'tonight' });
+  assert.deepEqual(p('remind me to call mom tomorrow'), { kind: 'remind', need: 'time', t: 'call mom', day: 'tomorrow' });   // was a to-do for today called "call mom tomorrow"
+  assert.deepEqual(p('remind me to call mom'), { kind: 'todo', t: 'call mom', list: 'today', listName: 'Today' });
+  assert.deepEqual(p('remind me about the dentist'), { kind: 'remind', need: 'time', t: 'the dentist' });
+});

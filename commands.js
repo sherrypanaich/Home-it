@@ -145,6 +145,7 @@
     return '';
   }
   // The words for the part of the day, which a reminder's own text leaves out ("call mom", not "call mom tonight")
+  const LATER_DAY = /\b(tomorrow morning|tomorrow afternoon|tomorrow evening|tomorrow night|this afternoon|this evening|tonight|tomorrow)\b/;
   const DAY_WORDS = /\b(in the morning|this morning|tomorrow morning|in the afternoon|in the evening|this evening|tonight|at night|tomorrow|today)\b/g;
 
   // Music (Spotify): "play taylor swift", "play my chill playlist", "play bad guy by billie eilish on the tv"
@@ -207,7 +208,7 @@
     if (pct) x.want.dimming = Math.max(10, Math.min(100, +pct[1]));
     else if (has(s, /\bhalf\b/)) x.want.dimming = 50;
     else if (has(s, /\b(full|max|maximum|all the way up)\b/)) x.want.dimming = 100;
-    else if (has(s, /\b(dim|dimmer|darker|lower|down|less bright|too bright|less light|not so bright|too much light)\b/)) x.want.step = -25;   // ("less light" used to switch them on)
+    else if (has(s, /\b(dim|dimmer|dimming|dimmed|darker|lower|down|less bright|too bright|less light|not so bright|too much light)\b/)) x.want.step = -25;   // ("less light" used to switch them on)
     else if (has(s, /\b(brighter|brighten|lighter|up|more light|too dark)\b/)) x.want.step = 25;
     const c = COLORS.find(k => words(s).includes(' ' + k + ' '));
     if (c) x.want.color = c;
@@ -406,9 +407,11 @@
   // "it's not time to turn off the lights", "I'm not going to bed". "Lights not too bright" and "wake me at 7, not 8"
   // have no doing word after the "not" and are left alone.
   const NOT_DO = /(?<!\bwhy )\b(?:dont|do not|never|not|shouldnt|no need to)(?: (?:have to|need to|want to|want you to|ever|even|you|please|time to))* (?:turn|switch|shut|set|start|stop|lock|unlock|wake|open|close|play|pause|dim|put|kill|cut|arm|go|going)\b/;
+  // "stop turning off the lights", "quit dimming the lights": asks for it to end, not for it to be done.
+  const STOP_ING = /\b(?:stop|quit) (?:turning|switching|shutting|dimming|changing|setting|locking|unlocking)\b/;
   const NOT_ACTS = ['todo', 'remind', 'unknown', 'vague', 'ask', 'page', 'teach', 'train', 'yes', 'no', 'cancel', 'help'];
   function nowOnly(c) {
-    if (c.kind && !NOT_ACTS.includes(c.kind) && (SAYS_NO.test(c.heard || '') || NOT_DO.test(c.heard || ''))) return { kind: 'no', heard: c.heard };
+    if (c.kind && !NOT_ACTS.includes(c.kind) && (SAYS_NO.test(c.heard || '') || NOT_DO.test(c.heard || '') || STOP_ING.test(c.heard || ''))) return { kind: 'no', heard: c.heard };
     return forLater(c, c.heard || '') ? { kind: 'later', heard: c.heard } : otherDay(c);
   }
   // An alarm or a reminder for another day (tomorrow, a weekday, or one that repeats) with no am or pm said. For today
@@ -496,9 +499,9 @@
     if (has(s, /^(night check|run (the )?night check|is everything (locked|off|set)( up)?( for (the night|tonight|bed))?|am i (all )?set for (the night|tonight|bed)|did i lock (up|the car))$/)) return out({ kind: 'nightcheck', score: 5 });
     if (has(s, /^(are there |is there |any |do we have |what are the )?(any )?(weather )?(warnings?|alerts?)( today| right now| in effect| out)?$/) && has(s, /\b(warnings?|alerts?)\b/)) return out({ kind: 'ask', what: 'alerts', score: 5 });
 
-    if (has(s, /^(cancel|stop|never ?mind|forget it|nothing|no thanks|shut up|quiet)$/)) return out({ kind: 'cancel' });
-    if (has(s, /^(yes|yeah|yep|yup|sure|ok|okay|do it|go|go ahead|confirm|start it|yes please)( please)?$/)) return out({ kind: 'yes' });
-    if (has(s, /^(no|nope|dont|do not|no dont)$/)) return out({ kind: 'no' });
+    if (has(s, /^(cancel|stop|never ?mind|forget it|nothing|no thanks|shut up|quiet|(cancel|stop|forget|scratch|never ?mind) (that|it|this)|no thank you|not now|maybe later)$/)) return out({ kind: 'cancel' });
+    if (has(s, /^((yes|yeah|yep|yup|sure|ok|okay) )?(yes|yeah|yep|yup|sure|ok|okay|do it|do that|go|go ahead|go for it|confirm|start it|please do|yes please)( please)?$/)) return out({ kind: 'yes' });
+    if (has(s, /^(no|nope|nah|dont|do not|no dont|no no|wait no|no wait|no stop|no dont do (it|that)|dont do (it|that))$/)) return out({ kind: 'no' });
     if (has(s, /^(help|what can (you|i) (do|say)|commands)$/)) return out({ kind: 'help' });
 
 
@@ -546,7 +549,21 @@
       if (has(s, /\b(cancel|delete|remove|clear|turn off|stop|off|no)\b/)) return out({ kind: 'alarm', act: 'off', all: has(s, /\b(all|alarms)\b/) });
       if (has(s, /^(when|what|whats|is|do i have|did i set|are there|any)\b|\bwhat time is my\b/)) return out({ kind: 'ask', what: 'alarms' });
       const mins = minutesIn(s), c = clockIn(s) || (mins == null ? compactClock(s) : null);
-      if (c || mins != null) return out({ kind: 'alarm', act: 'set', at: c, inMin: c ? null : mins, music: has(s, /\b(music|spotify|song|songs|playlist)\b/), tomorrow: has(s, /\btomorrow\b/) });
+      // "set an alarm for 7 and 7 30": two alarms (only the second used to be set)
+      const T1 = '\\d{1,2}(?: \\d{2})? ?(?:am|pm)?', MORE = '(?:another(?: 1| one| alarm)? |(?:1|one) more )?(?:at |for )?';
+      const two = mins == null && new RegExp('^.*?(' + T1 + '(?: and ' + MORE + T1 + '){1,3})$').exec(s.replace(/ (tomorrow morning|in the morning|tomorrow|tonight|today)$/, ''));
+      if (two) {
+        const ats = two[1].split(' and ').map(x => clockIn('at ' + x.replace(new RegExp('^' + MORE), '')));
+        if (ats.every(Boolean)) {
+          const ap = (ats.find(x => x.ampm) || {}).ampm;
+          const uniq = ats.map(x => Object.assign(x, x.ampm ? {} : { ampm: ap || '' })).filter((x, k) => ats.findIndex(y => y.h === x.h && y.m === x.m) === k);
+          const one = at => ({ kind: 'alarm', act: 'set', at, inMin: null, music: has(s, /\b(music|spotify|song|songs|playlist)\b/), tomorrow: has(s, /\btomorrow\b/) });
+          return out(uniq.length === 1 ? one(uniq[0]) : { kind: 'multi', parts: uniq.map(one), score: 5 });
+        }
+      }
+      // "change my alarm to 8", "move my alarm to 7 30": the alarm you have, at a new time (it used to add a second one)
+      const change = has(s, /^(?:can you |could you |please )?(change|move|switch|update|reschedule|push|make) (my|the) (\w+ )?alarm\b/);
+      if (c || mins != null) return out(Object.assign({ kind: 'alarm', act: 'set', at: c, inMin: c ? null : mins, music: has(s, /\b(music|spotify|song|songs|playlist)\b/), tomorrow: has(s, /\btomorrow\b/) }, change ? { change: true } : {}));
       if (has(s, /\b(set|turn on|make|put|add|new|create|start|need|want|wake|get me up)\b/) || /^alarms?$/.test(s)) return out({ kind: 'alarm', act: 'set', need: 'time', music: has(s, /\b(music|spotify|song|songs|playlist)\b/), tomorrow: has(s, /\btomorrow\b/) });   // asks "What time?"
       return out({ kind: 'ask', what: 'alarms' });
     }
@@ -562,7 +579,15 @@
         if (cm) t = t.replace(cm.src, ' ');
         t = t.replace(DAY_WORDS, ' ').replace(/\s+/g, ' ').trim().replace(/^(to|that|about)\s+/, '').replace(/\s+(at|for|by|on)$/, '').trim();
         if (t) return out({ kind: 'remind', t, at: c, inMin: c ? null : mins, tomorrow: has(rm[1], /\btomorrow\b/) });
-      } else if (!/^remind me to /.test(s)) return out({ kind: 'remind', need: 'time', t: rm[1].replace(/^(to|that|about)\s+/, '') });   // asks "When?"
+      } else if (!/^remind me to /.test(s) || has(rm[1], LATER_DAY)) {   // asks "When?"
+        // "remind me tomorrow morning to take out the trash": the day is kept for the answer and stays out of the words
+        // (the reminder used to be called "tomorrow morning to take out the trash"; "remind me to call mom tomorrow"
+        // used to be a to-do for today called "call mom tomorrow")
+        const day = (rm[1].match(LATER_DAY) || [])[0];
+        const t = (day ? rm[1].replace(LATER_DAY, ' ') : rm[1]).replace(/\s+/g, ' ').trim().replace(/^(to|that|about)\s+/, '').replace(/\s+(at|for|by|on)$/, '').trim();
+        if (!t) return out({ kind: 'remind', need: 'what' });
+        return out(Object.assign({ kind: 'remind', need: 'time', t }, day ? { day } : {}));
+      }
       // "remind me to wash the car", with no time: a to-do, whatever it is about (it used to open the Car page)
       else return out(withPrio({ kind: 'todo', t: rm[1].replace(/\s+(today|to my list|to the list|to my to ?do list)$/, ''), list: 'today', listName: 'Today' }));
     }
@@ -584,12 +609,18 @@
       if (has(s, /^(cancel|never ?mind|forget)\b/)) return out({ kind: 'cancel' });
       // a question ("is the car on", "is the car locked", "how much gas") shows the Car page; it doesn't ask to start
       if (has(s, /^(is|are|did|does|do|was|whats|what|how|where|wheres|when|why|which)\b/)) return out({ kind: 'page', page: 'car' });
+      // the horn, the lights, the trunk and the windows are not something Home it can reach
+      // ("flash the lights on the car" used to ask to start it, because of the "on")
+      if (has(s, /\b(flash|honk|horn|beep|trunk|windows?|sunroof|hood)\b/)) return out({ kind: 'cant', what: 'car' });
       if (has(s, /\b(unlock)\b/)) return out({ kind: 'car', act: 'unlock' });
       if (has(s, /\block\b/)) return out({ kind: 'car', act: 'lock' });
       if (has(s, /\b(stop|off|turn off|shut)\b/)) return out({ kind: 'car', act: 'stop' });
-      if (has(s, /\b(start|warm|heat|turn on|on|cool)\b/)) return out({ kind: 'car', act: 'start' });
+      if (has(s, /\b(start|warm|heat|pre ?heat|defrost|defog|turn on|on|cool)\b/)) return out({ kind: 'car', act: 'start' });
       return out({ kind: 'page', page: 'car' });
     }
+
+    // the car asked about without the word: "how much gas do I have", "what's my range", "what's the odometer"
+    if (has(s, /^(how much (gas|fuel)( do i have| is left| left| have i got)?|(whats|what is) (my|the) (range|odometer|mileage|gas level|fuel level)|how far can i (drive|go))$/)) return out({ kind: 'page', page: 'car' });
 
     // leaving and coming home
     if (has(s, /\b(im|i am) (leaving|heading out|going out|off to work|out)\b|\baway mode\b|\bleaving (now|home)\b|^bye\b/)) return out({ kind: 'away', on: !has(s, /\baway mode off\b/) });
@@ -640,7 +671,7 @@
 
     // lights: anything that names lights, a room, a colour or a scene
     const t = target(s, ctx);
-    const lightWord = has(s, /\b(lights?|lamps?|bulbs?|lighting|brightness|bright|dim|dimmer|darker|brighter)\b|\btoo dark\b|\bcant see\b/);
+    const lightWord = has(s, /\b(lights?|lamps?|bulbs?|lighting|brightness|bright|dim|dimmer|dimming|dimmed|darker|brighter)\b|\btoo dark\b|\bcant see\b/);
     const colourish = COLORS.some(k => words(s).includes(' ' + k + ' ')) && has(s, /\b(make|turn|set|change|go|switch)\b/);
     const sceneish = has(s, /\b(mode|scene|vibe)\b/) || Object.keys(SCENE_WORDS).some(k => s === k || s === k + ' mode' || s === k + ' time');
     const whiteish = has(s, /^(make it |make them |set it to |go )?(warm|warmer|cool|cooler|soft|neutral|daylight|candle|candlelight)( white)?( lights?)?$/);
@@ -713,6 +744,7 @@
       const cmds = [];
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i].replace(/^also /, '');
+        if (i && /^\d+(?: \d+)?(?: ?(?:am|pm))?$/.test(p)) return null;   // "set an alarm for 7 and 8": a bare number is not a new command (it became "set 8", the lights at 10 percent)
         const c = INTENTS.match(p, ctx, K)[0] || (i && verb ? INTENTS.match(verb + ' ' + p, ctx, K)[0] : null);
         if (!c || c.cmd.kind === 'clarify' || c.cmd.kind === 'vague') return null;
         cmds.push(Object.defineProperty(Object.assign({}, c.cmd), 'said', { value: p }));   // hidden: what this half said, for nowOnly
