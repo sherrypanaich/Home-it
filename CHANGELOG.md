@@ -2,7 +2,7 @@
 
 ## v2.15.1 · December 6, 2026
 
-**"Start the car at 7" no longer starts it now.** Things said for later are not done right away, alarms and questions that name a day mean that day, and a day that isn't on the calendar can't be saved.
+**"Start the car at 7" no longer starts it now.** Things said for later are not done right away, alarms and questions that name a day mean that day, times like "twenty past seven" are heard right, and a day that isn't on the calendar can't be saved.
 
 ### Fixed
 - **Said for later, not done now.** "Start the car at 7", "turn the TV on in 5 minutes", "I'm leaving in ten minutes" and "I'm going to bed at 11" were all done the moment they were heard. "Turn on the lights at 6 pm" set the lights to 10%, because the 6 was read as a brightness. Home it can't do these later yet, so it now says so ("I can't do that for later yet") instead of doing the wrong thing. "Lights off at 11" and "TV off in 5 minutes" get the same answer instead of "Sorry, I didn't catch that". "Lights off in 10 minutes", alarms, reminders and timers work as before, and "lights at 50" is still a brightness.
@@ -10,6 +10,11 @@
 - **An alarm for other days is a morning alarm.** "Wake me up at 6:30 every weekday", said in the afternoon, rang at 6:30 PM on weekdays, because 6:30 PM was the next 6:30 after you spoke. An alarm that repeats or is for another day is now a morning one unless you say PM, and 12 is noon. A reminder for another day is in the daytime: "remind me at 5 tomorrow" is 5 PM, not 5 in the morning. For today nothing changed: it is still whichever comes first.
 - **"On Monday" is this Monday, once.** "Set an alarm for 7 on Monday" repeated every Monday, and "wake me at 7 next Monday" lost the day and rang the same evening. One day said once is now that day only. "On Mondays" and "every Monday" still repeat.
 - **"Do I work on Monday?" is about Monday.** Questions with a weekday ("am I working Saturday", "what's on this Friday") were answered about today. They now give that day's shift and events. "What's the weather on Friday" gives Friday's forecast instead of the weather right now.
+- **"Twenty past seven" is 7:20.** Minutes said before or after the hour were read as the hour: "set an alarm for twenty past seven" rang at 8 PM, "ten to eight" at 10:00 and "five to nine" at 5:00. They are now 7:20, 7:50 and 8:55, "seven oh five" is 7:05, and "a quarter to one" is 12:45.
+- **A reminder keeps its own numbers.** "Remind me to take 2 pills at 8" was saved as "take pills", and "check gate 7 at noon" as "check gate at". Only the time is taken out now. A time said in words ("at half past four") no longer leaves "at" behind.
+- **Taking something off a list ticks it off.** "Remove milk from the shopping list" and "take eggs off my list" read the whole list out. They now tick the item off, and so do "cross off milk" and "I bought milk". "Clear the shopping list" and "move milk to groceries" can't be done by voice yet, and Home it says so. "Add tent to the camping list" with no such list says there is no list called that, instead of adding "tent to the camping list" to Today.
+- **"We're out of milk" goes on the shopping list**, like "we need more coffee" and "running low on dish soap". "Don't forget to call mom" is a to-do.
+- **Timers.** "A quarter of an hour" was a whole hour. "Add 5 minutes to the timer" threw the running timer away for a new 5-minute one, and "pause the timer" asked "For how long?". Home it can't add time or pause yet, so it says so and leaves the timer running.
 - **February 30 is not a day.** An event, a shift or a bill's due day on a day that doesn't exist (February 30, April 31) was saved and listed as "Tuesday, Feb 30". It is now refused, from the screen and from your assistant. Snoozing an Inbox item until such a day is refused too, instead of quietly meaning two days later.
 - **Copy last week doesn't double a day.** Copying last week's shifts skipped a day only when a one-off shift was already there. A repeating shift at the same time now counts too.
 

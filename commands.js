@@ -27,7 +27,8 @@
   // lower case, no punctuation, number words as digits ("twenty five" -> "25", "half an hour" -> "30 minutes")
   function norm(t) {
     let s = String(t || '').toLowerCase().replace(/[’']/g, '').replace(/%/g, ' percent').replace(/[^a-z0-9 :]+/g, ' ').replace(/\s+/g, ' ').trim();
-    s = s.replace(/\bhalf an? hour\b/g, '30 minutes').replace(/\ban hour\b/g, '1 hour').replace(/\ba (minute|min)\b/g, '1 minute')
+    s = s.replace(/\b(three|3) quarters of an hour\b/g, '45 minutes').replace(/\b(a |one )?quarter of an hour\b/g, '15 minutes')   // (it used to be a whole hour)
+      .replace(/\bhalf an? hour\b/g, '30 minutes').replace(/\ban hour\b/g, '1 hour').replace(/\ba (minute|min)\b/g, '1 minute')
       .replace(/\b(a )?couple( of)? minutes\b/g, '2 minutes').replace(/\bhundred percent\b/g, '100 percent').replace(/\bfull brightness\b/g, '100 percent')
       .replace(/\bper cent\b/g, 'percent');
     const w = s.split(' '), out = [];
@@ -97,17 +98,30 @@
 
 
   // "6 30 pm", "7 am", "7 oclock", "half past 6", "quarter to 8", "noon" -> { h, m, ampm } (ampm '' when not said)
-  function clockIn(s) {
-    if (/\bnoon\b|\bmidday\b/.test(s)) return { h: 12, m: 0, ampm: 'pm' };
-    if (/\bmidnight\b/.test(s)) return { h: 0, m: 0, ampm: 'am' };
-    let m = /\b(half|quarter) (past|after|to) (\d{1,2})\b/.exec(s);
-    if (m) { let h = +m[3], mi = m[1] === 'half' ? 30 : 15; if (m[2] === 'to') { h = h - 1; mi = 60 - mi; } return { h: (h + 24) % 24, m: mi, ampm: ampmIn(s) }; }
-    m = /\b(?:at|for|to|by|until|till)? ?(\d{1,2})(?::| )(\d{2})\b/.exec(s) || /\b(?:at|for|to|by|until|till) (\d{1,2})\b(?! ?(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|percent))/.exec(s) || /\b(\d{1,2}) ?(?:oclock|o clock|am|pm|a m|p m)\b/.exec(s);
+  // "10 past 6", "20 to 7", "5 minutes to 9" too: minutes after or before the hour. ("Twenty past seven" used to be
+  // read as 20:00, "ten to eight" as 10:00 and "five to nine" as 5:00.) "7 oh 5" is 7:05.
+  // clockMatch also gives the words the time was read from (src), so a reminder can drop them and nothing else.
+  const AT = '(?:(?:at|for|by) )?', SAID = '(?: ?(?:oclock|o clock|am|pm|a m|p m)\\b)?';
+  const RE_NOON = new RegExp('\\b' + AT + '(noon|midday|midnight)\\b'), RE_PART = new RegExp('\\b' + AT + '(?:a )?(half|quarter) (past|after|to|before|til|till) (\\d{1,2})\\b' + SAID);
+  const RE_MINS = new RegExp('\\b' + AT + '(\\d{1,2})(?: minutes?)? (past|after|to|before|til|till) (\\d{1,2})\\b(?! ?(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|percent|times|people|or))' + SAID);
+  const RE_OH = new RegExp('\\b' + AT + '(\\d{1,2}) (?:oh|o) (\\d)\\b' + SAID);
+  function clockMatch(s) {
+    let m = RE_NOON.exec(s);
+    if (m) return { c: m[1] === 'midnight' ? { h: 0, m: 0, ampm: 'am' } : { h: 12, m: 0, ampm: 'pm' }, src: m[0] };
+    const around = (H, mi, back) => { let h = +H; if (back) { h = h - 1 || (+H === 1 ? 12 : 0); mi = 60 - mi; } return { h: (h + 24) % 24, m: mi, ampm: ampmIn(s) }; };
+    m = RE_PART.exec(s);
+    if (m) return { c: around(m[3], m[1] === 'half' ? 30 : 15, !/past|after/.test(m[2])), src: m[0] };
+    m = RE_MINS.exec(s);
+    if (m && +m[1] >= 1 && +m[1] <= 30 && +m[3] >= 1 && +m[3] <= 12) return { c: around(m[3], +m[1], !/past|after/.test(m[2])), src: m[0] };
+    m = RE_OH.exec(s);
+    if (m && +m[1] <= 23) return { c: { h: +m[1], m: +m[2], ampm: +m[1] > 12 ? '' : ampmIn(s) }, src: m[0] };
+    m = new RegExp('\\b(?:at|for|to|by|until|till)? ?(\\d{1,2})(?::| )(\\d{2})\\b' + SAID).exec(s) || new RegExp('\\b(?:at|for|to|by|until|till) (\\d{1,2})\\b(?! ?(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|percent))' + SAID).exec(s) || /\b(\d{1,2}) ?(?:oclock|o clock|am|pm|a m|p m)\b/.exec(s);
     if (!m) return null;
     const h = +m[1], mi = m[2] != null ? +m[2] : 0;
     if (h > 23 || mi > 59) return null;
-    return { h, m: mi, ampm: h > 12 ? '' : ampmIn(s) };
+    return { c: { h, m: mi, ampm: h > 12 ? '' : ampmIn(s) }, src: m[0] };
   }
+  const clockIn = s => { const x = clockMatch(s); return x ? x.c : null; };
   function compactClock(s) {
     const m = /\b(\d{1,2})(\d{2})\b(?! ?(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|percent))/.exec(s);
     return m && +m[1] <= 23 && +m[2] <= 59 ? { h: +m[1], m: +m[2], ampm: +m[1] > 12 ? '' : ampmIn(s) } : null;
@@ -117,7 +131,8 @@
     if (/\b(pm|p m|in the afternoon|in the evening|this evening|tonight|at night)\b/.test(s)) return 'pm';
     return '';
   }
-  const CLOCK_WORDS = /\b(at|for|to|by)? ?(\d{1,2}(?::| )\d{2}|\d{1,2}) ?(oclock|o clock|am|pm|a m|p m)?\b|\b(half|quarter) (past|after|to) \d{1,2}\b|\b(in the morning|this morning|tomorrow morning|in the afternoon|in the evening|this evening|tonight|at night|tomorrow|today|noon|midnight)\b/g;
+  // The words for the part of the day, which a reminder's own text leaves out ("call mom", not "call mom tonight")
+  const DAY_WORDS = /\b(in the morning|this morning|tomorrow morning|in the afternoon|in the evening|this evening|tonight|at night|tomorrow|today)\b/g;
 
   // Music (Spotify): "play taylor swift", "play my chill playlist", "play bad guy by billie eilish on the tv"
   const WHERE = { tv: 'tv', television: 'tv', telly: 'tv', laptop: 'computer', computer: 'computer', phone: 'phone', speaker: 'speaker', speakers: 'speaker' };
@@ -213,6 +228,39 @@
     return { kind: 'prio', t: m[1].replace(/ (to ?do|task)$/, ''), p: PRIO_WORD[m[2] || m[3]] };
   }
 
+  // A list by the name someone said: its own name, part of it, or "shopping" / "groceries" / "to-do" for the two built-in ones
+  function listNamed(ln, ctx) {
+    const lists = ctx.lists || [];
+    return lists.find(l => norm(l.name) === ln) || lists.find(l => ln && (ln.includes(norm(l.name)) || norm(l.name).includes(ln))) ||
+      (/(shop|grocer|store)/.test(ln) && lists.find(l => l.key === 'shop')) || (/(to ?do|today)/.test(ln) && lists.find(l => l.key === 'today')) || null;
+  }
+  // "remove milk from the shopping list", "cross off milk", "take eggs off my list", "I bought milk": tick it off.
+  // (The first ones used to read the whole list out, because any sentence ending in "list" was a question about it.)
+  // "clear the shopping list", "move milk to the groceries list", "delete the camping list": not by voice yet, and it says so.
+  function listOff(s, ctx) {
+    if (/^(?:clear|empty|wipe|erase|reset|delete|remove) (?:out )?(?:the |my )?(?:whole |entire )?\w+(?: \w+)? list$/.test(s) || /^move .+ (?:to|onto|into|on) (?:the |my )?.+ list$/.test(s)) return { kind: 'cant', what: 'list' };
+    let m = /^(?:remove|delete|take|cross|scratch|strike|check|tick) (?:off |out )?(?:the |my )?(.+?) (?:from|off of|off|on|in) (?:the |my )?(.+?)$/.exec(s);
+    if (m && !/\b(alarms?|timers?|reminders?|lights?|tv|word)\b/.test(m[1])) {
+      const ln = m[2].replace(/ list$/, '').trim(), hit = /^(list|to ?do|to ?dos|to do list)$/.test(ln) ? null : listNamed(ln, ctx);
+      if (hit) return { kind: 'chore', t: m[1], list: hit.key, listName: hit.name };
+      if (/ list$/.test(m[2]) || /^(list|to ?do|to ?dos)$/.test(ln)) return { kind: 'chore', t: m[1], lists: true };
+    }
+    m = /^(?:cross|check|tick|scratch|strike) (?:off|out) (?:the |my )?(.+)$/.exec(s) || /^(?:cross|check|tick|scratch|strike) (?:the |my )?(.+?) (?:off|out)$/.exec(s);
+    if (m && !/\b(alarms?|timers?|reminders?|lights?|tv)\b/.test(m[1])) return { kind: 'chore', t: m[1].replace(/ (?:from|off|on) (?:the |my )?list$/, ''), lists: true };
+    m = /^(?:i|we) (?:just |already )?(?:bought|picked up|have bought|ve bought) (?:the |some |more |a |an )?(.+)$/.exec(s);
+    const shop = (ctx.lists || []).find(l => l.key === 'shop');
+    if (m && shop && m[1].split(' ').length <= 4) return { kind: 'chore', t: m[1], lists: true };   // the shopping list first, then the others
+    return null;
+  }
+  // "we're out of toilet paper", "we need more coffee", "running low on milk": onto the shopping list
+  function shopAdd(s, ctx) {
+    const shop = (ctx.lists || []).find(l => l.key === 'shop'); if (!shop) return null;
+    const m = /^(?:we are|were|we re|im|i am|i m) (?:all |almost |nearly |completely )?out of (.+)$/.exec(s) || /^(?:(?:we are|were|im|i am) )?running (?:low on|out of) (.+)$/.exec(s) || /^(?:we|i) (?:ran|have run|ve run) out of (.+)$/.exec(s)
+      || /^(?:we|i) (?:need|should get|should buy|have to get|have to buy|need to get|need to buy) (?:some more|more|some) (.+)$/.exec(s);
+    if (!m || m[1].split(' ').length > 4 || /^(time|money|space|room|ideas|luck|patience|gas|sleep|help|light|lights)$/.test(m[1])) return null;
+    return { kind: 'todo', t: m[1], list: shop.key, listName: shop.name };
+  }
+
   // "add milk to groceries", "put eggs on the shopping list" -> the to-do and its list, or null
   function listAdd(s, ctx) {
     // a priority said after the list ("add milk to the shopping list high priority") is set aside first
@@ -225,6 +273,8 @@
       (/(shop|grocer|store)/.test(ln) && lists.find(l => l.key === 'shop')) || (/(to ?do|today)/.test(ln) && lists.find(l => l.key === 'today'));
     if (hit) return withPrio({ kind: 'todo', t: m[2], list: hit.key, listName: hit.name });
     if (/^(list|to ?do|to ?dos|to do list)$/.test(ln)) return withPrio({ kind: 'todo', t: m[2], list: 'today', listName: 'Today' });
+    // "add tent to the camping list" with no such list: say so (it used to add "tent to the camping list" to Today)
+    if (/ list$/.test(s) && /^(add|put|write|note)\b/.test(s) && ln.split(' ').length <= 3) return { kind: 'todo', t: m[2], nolist: ln };
     return null;
   }
 
@@ -421,7 +471,7 @@
     if (ps) return out(Object.assign(ps, { score: 5 }));
     // money and chores in the other apps: "split 40 for groceries", "I spent 12 cash on lunch", "I did the dishes",
     // "when do I get paid" (Split it and Budget it do the work; Home it asks first and says what happened)
-    const money = moneyCmd(s) || choreCmd(s) || payAsk(s);
+    const money = moneyCmd(s) || choreCmd(s) || listOff(s, ctx) || shopAdd(s, ctx) || payAsk(s);
     if (money) return out(Object.assign(money, { score: 5 }));
 
     // Home it's sentence templates first (intents.js): the most specific sentence wins, and a tie asks which one
@@ -450,9 +500,13 @@
     let rm = /^(?:remind me|(?:set |make |add |create )?(?:a |an )?reminder|dont let me forget|do not let me forget|help me remember)(?: (?:for|to|that|about)\b)?\s*(.*)$/.exec(s);
     if (rm && !rm[1]) return out({ kind: 'remind', need: 'what' });   // "set a reminder": asks what and when
     if (rm) {
-      const c = clockIn(rm[1]), mins = minutesIn(rm[1]);
+      const cm = clockMatch(rm[1]), c = cm ? cm.c : null, mins = minutesIn(rm[1]);
       if (c || mins != null) {
-        const t = rm[1].replace(new RegExp('\\b(in|after) \\d+(?:\\.\\d+)? ?' + UNIT + '(?: (?:and )?\\d+ ?' + UNIT + ')*(?: and a half)?\\b'), '').replace(CLOCK_WORDS, ' ').replace(/^\s*(to|that)\s+/, '').replace(/\s+/g, ' ').trim();
+        // What to remind about: the sentence without its time. Only the words the time was read from go, so the
+        // other numbers stay ("take 2 pills at 8" used to become "take pills", and "check gate 7 at noon" "check gate at").
+        let t = rm[1].replace(new RegExp('\\b(in|after) \\d+(?:\\.\\d+)? ?' + UNIT + '(?: (?:and )?\\d+ ?' + UNIT + ')*(?: and a half)?\\b'), '');
+        if (cm) t = t.replace(cm.src, ' ');
+        t = t.replace(DAY_WORDS, ' ').replace(/\s+/g, ' ').trim().replace(/^(to|that|about)\s+/, '').replace(/\s+(at|for|by|on)$/, '').trim();
         if (t) return out({ kind: 'remind', t, at: c, inMin: c ? null : mins, tomorrow: has(rm[1], /\btomorrow\b/) });
       } else if (!/^remind me to /.test(s)) return out({ kind: 'remind', need: 'time', t: rm[1].replace(/^(to|that|about)\s+/, '') });   // asks "When?"
       // "remind me to wash the car", with no time: a to-do, whatever it is about (it used to open the Car page)
@@ -512,6 +566,10 @@
     if (has(s, /\btimer\b|\bcount ?down\b/) || has(s, /^(set|start) (a )?\d+ ?(minute|min|hour|second)/)) {
       if (has(s, /\b(cancel|stop|off|clear|delete|remove|end)\b/)) return out({ kind: 'timer', min: 0 });
       if (has(s, /\b(how (long|much)|left|remaining)\b/)) return out({ kind: 'ask', what: 'timer' });
+      // Adding time to the one that is running, or pausing it, can't be done yet. Saying so beats what it used to do:
+      // "add 5 minutes to the timer" threw the running timer away for a new 5-minute one, and "pause the timer" asked "For how long?"
+      if (has(s, /^(add|put) .*\b(to|on) (the|my|that) timer\b|\bextend (the|my) timer\b|\b\d+ (more|extra) (minutes?|mins?|seconds?|hours?)\b|\b(more|extra) time\b/)) return out({ kind: 'timer', cant: 'add' });
+      if (has(s, /\b(pause|unpause|resume|hold)\b/)) return out({ kind: 'timer', cant: 'pause' });
       const m = minutesIn(s) ?? (/\b(\d+)\b/.exec(s) ? +/\b(\d+)\b/.exec(s)[1] : null);
       if (m) return out({ kind: 'timer', min: Math.max(1, Math.min(180, Math.round(m))) });
       return out({ kind: 'timer', need: 'time' });   // asks "For how long?"
@@ -557,7 +615,7 @@
       && !has(s, /\b(weather|rain|snow|cold|hot|warm|temperature|jacket|umbrella|coat|list)\b/)) return out({ kind: 'ask', what: 'day', on: DAY_NAMES.indexOf(m[2]), next: !!m[1] });
     if (has(s, /\bwhats next\b|\bwhat is next\b|\bwhats coming up\b|\bwhat do i have next\b/)) return out({ kind: 'ask', what: 'next' });
     m = /^(?:whats|what is|read|read me|tell me|check|show me)?\s*(?:on )?(?:the |my )?(.+?) list$|^whats on (?:the |my )?(.+?)(?: list)?$/.exec(s);
-    if (m) {
+    if (m && !/^(remove|delete|take|clear|empty|move|add|put|cross|tick|mark|make|create|new|rename|share|send|print|sort|wipe|erase|scratch|strike|start|open|close|buy|get|find|update|change|edit|save|copy)\b/.test((m[1] || m[2] || '').trim())) {
       const ln = (m[1] || m[2] || '').trim(), lists = ctx.lists || [];
       const hit = lists.find(l => norm(l.name) === ln) || lists.find(l => ln && (ln.includes(norm(l.name)) || norm(l.name).includes(ln))) ||
         (/(shop|grocer|store)/.test(ln) && lists.find(l => l.key === 'shop')) || (/^(my|the|to ?do|to ?dos|today)?$/.test(ln) && lists.find(l => l.key === 'today')) || (/(to ?do|today)/.test(ln) && lists.find(l => l.key === 'today'));
@@ -577,6 +635,11 @@
     if (has(s, /^(thank you|thanks|thanks a lot|thank you so much|cheers)$/)) return out({ kind: 'fun', what: 'thanks' });
     if (has(s, /^(hi|hello|hey|hey there|how are you|how are you doing|whats up|you there|are you there)$/)) return out({ kind: 'fun', what: 'hello' });
     if (has(s, /^(i love you|love you)$/)) return out({ kind: 'fun', what: 'love' });
+
+    // "don't forget to call mom", "note to self call the vet": a to-do, once nothing above took the sentence
+    // ("don't forget to lock the car" locks the car)
+    m = /^(?:dont|do not) forget (?:to |that |about )?(.+)$/.exec(s) || /^(?:note to self|make a note|take a note)(?: to| that| about)? (.+)$/.exec(s);
+    if (m && m[1].split(' ').length <= 12) return out(withPrio({ kind: 'todo', t: m[1], list: 'today', listName: 'Today' }));
 
     return out({ kind: 'unknown' });
   }

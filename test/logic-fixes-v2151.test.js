@@ -104,3 +104,80 @@ test('an alarm for other days is a morning one, and "on monday" is that Monday, 
   assert.equal(setAt(SUN_2PM, 'wake me at 7'), '2026-12-06 19:00'); assert.equal(setAt(SUN_2PM, 'wake me at 7 tomorrow'), '2026-12-07 07:00');
   assert.equal(setAt(SUN_2PM, 'remind me to call mom at 5'), '2026-12-06 17:00');
 });
+
+test('"twenty past seven" and "ten to eight" are the times they sound like', () => {
+  const at = said => { const c = C.parse(said, vctx); return c.at ? `${c.at.h}:${String(c.at.m).padStart(2, '0')}${c.at.ampm ? ' ' + c.at.ampm : ''}` : c.kind; };
+  // minutes after or before the hour: these used to be 20:00, 5:00, 10:00, 10:00 and 20:00
+  assert.equal(at('set an alarm for twenty past seven'), '7:20');
+  assert.equal(at('set an alarm for five to nine'), '8:55');
+  assert.equal(at('set an alarm for 10 to 8'), '7:50');
+  assert.equal(at('wake me up at ten past six'), '6:10');
+  assert.equal(at('wake me at twenty to seven'), '6:40');
+  assert.equal(at('alarm at ten to eight pm'), '7:50 pm');
+  assert.equal(at('alarm at five minutes to nine'), '8:55');
+  assert.equal(at('alarm at quarter to one'), '12:45', 'not a quarter to midnight');
+  assert.equal(at('set an alarm for seven oh five'), '7:05', 'it used to be 7:00');
+  // the ones that already worked still do
+  assert.equal(at('alarm at quarter to eight'), '7:45'); assert.equal(at('set an alarm for half past six'), '6:30');
+  assert.equal(at('set an alarm for 7 30'), '7:30'); assert.equal(at('set an alarm for 7 pm'), '7:00 pm'); assert.equal(at('alarm for 7'), '7:00');
+  assert.equal(at('set an alarm for noon'), '12:00 pm'); assert.equal(at('set an alarm for midnight'), '0:00 am');
+  assert.equal(at('remind me at twenty to nine to leave'), '8:40');
+  assert.equal(at('remind me at 5 to call mom'), '5:00', '"5 to call" is not minutes before an hour');
+});
+
+test('a reminder keeps its own numbers and loses only its time', () => {
+  const t = said => C.parse(said, vctx).t;
+  // "take 2 pills at 8" used to be saved as "take pills", and "check gate 7 at noon" as "check gate at"
+  assert.equal(t('remind me to take 2 pills at 8 pm'), 'take 2 pills');
+  assert.equal(t('remind me to buy 2 tickets at 5'), 'buy 2 tickets');
+  assert.equal(t('remind me at 5 to buy 2 tickets'), 'buy 2 tickets');
+  assert.equal(t('remind me at 6 30 to pick up 12 eggs'), 'pick up 12 eggs');
+  assert.equal(t('remind me to watch channel 4 at 9'), 'watch channel 4');
+  assert.equal(t('remind me to check gate 7 at noon'), 'check gate 7');
+  assert.equal(t('remind me in 10 minutes to flip the 2 steaks'), 'flip the 2 steaks');
+  // a time said in words leaves no "at" behind ("at to call mom", "call mom at")
+  assert.equal(t('remind me at half past four to call mom'), 'call mom');
+  assert.equal(t('remind me to call mom at quarter past 5'), 'call mom');
+  assert.equal(t('remind me at noon to eat'), 'eat');
+  // as before
+  assert.equal(t('remind me to call the dentist at 3'), 'call the dentist');
+  assert.equal(t('remind me to call mom tomorrow at 9 am'), 'call mom');
+  assert.equal(t('set a reminder for 5 pm to call mom'), 'call mom');
+  assert.equal(t('remind me to take out the trash every thursday at 7 pm'), 'take out the trash');
+});
+
+test('a timer: a quarter of an hour is 15 minutes, and adding time or pausing says it can’t', () => {
+  const p = said => C.parse(said, vctx);
+  assert.equal(p('timer for a quarter of an hour').min, 15, 'it used to be 60');
+  assert.equal(p('set a timer for three quarters of an hour').min, 45);
+  assert.equal(p('set a timer for half an hour').min, 30); assert.equal(p('set a timer for an hour and a half').min, 90);
+  // "add 5 minutes to the timer" used to throw the running timer away for a new 5-minute one
+  for (const s of ['add 5 minutes to the timer', 'put 2 more minutes on the timer', 'extend the timer by 10 minutes']) assert.deepEqual([p(s).kind, p(s).cant, p(s).min], ['timer', 'add', undefined], s);
+  // "pause the timer" used to ask "For how long?"
+  assert.deepEqual([p('pause the timer').kind, p('pause the timer').cant], ['timer', 'pause']);
+  // setting and cancelling are as before
+  assert.equal(p('set a timer for 10 minutes').min, 10); assert.equal(p('add a timer for 5 minutes').min, 5); assert.equal(p('cancel the timer').min, 0);
+});
+
+test('lists by voice: taking something off ticks it, and what can’t be done says so', () => {
+  const lctx = { ...vctx, lists: [{ key: 'today', name: 'To-do' }, { key: 'shop', name: 'Shopping' }, { key: 'lg', name: 'Groceries' }] };
+  const p = said => { const { heard, score, ...c } = C.parse(said, lctx); return c; };
+  // these used to read the whole list out, because any sentence that ended in "list" was a question about it
+  assert.deepEqual(p('remove milk from the shopping list'), { kind: 'chore', t: 'milk', list: 'shop', listName: 'Shopping' });
+  assert.deepEqual(p('take eggs off the shopping list'), { kind: 'chore', t: 'eggs', list: 'shop', listName: 'Shopping' });
+  assert.deepEqual(p('delete milk from groceries'), { kind: 'chore', t: 'milk', list: 'lg', listName: 'Groceries' });
+  for (const s of ['cross off milk', 'cross milk off', 'check off milk', 'i bought milk']) assert.deepEqual(p(s), { kind: 'chore', t: 'milk', lists: true }, s);
+  for (const s of ['clear the shopping list', 'empty the shopping list', 'delete the camping list', 'move milk to the groceries list']) assert.equal(p(s).kind, 'cant', s);
+  // a list that isn't there (it used to add "tent to the camping list" to Today)
+  assert.deepEqual(p('add tent to the camping list'), { kind: 'todo', t: 'tent', nolist: 'camping' });
+  // out of something: onto the shopping list
+  for (const [s, t] of [['we are out of toilet paper', 'toilet paper'], ['we’re out of milk', 'milk'], ['we need more coffee', 'coffee'], ['running low on dish soap', 'dish soap']]) assert.deepEqual(p(s), { kind: 'todo', t, list: 'shop', listName: 'Shopping' }, s);
+  assert.equal(p('we need to talk').kind, 'unknown');
+  // "don't forget to ..." with nothing to switch is a to-do; with a device it still does it
+  assert.deepEqual(p('don’t forget to call mom'), { kind: 'todo', t: 'call mom', list: 'today', listName: 'Today' });
+  assert.equal(p('don’t forget to lock the car').kind, 'car'); assert.equal(p('don’t forget to turn off the lights').kind, 'lights');
+  // questions and adding are as before
+  for (const s of ['what is on my shopping list', 'read my shopping list', 'shopping list', 'check my shopping list']) assert.deepEqual(p(s), { kind: 'ask', what: 'list', list: 'shop', listName: 'Shopping' }, s);
+  assert.deepEqual(p('add milk to the shopping list'), { kind: 'todo', t: 'milk', list: 'shop', listName: 'Shopping' });
+  assert.equal(p('remove the alarm').kind, 'alarm'); assert.equal(p('i did the laundry').kind, 'chore'); assert.equal(p('i did the laundry').lists, undefined);
+});

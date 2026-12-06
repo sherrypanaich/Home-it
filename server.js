@@ -660,6 +660,17 @@ async function choreSay(uid, t) {
   }
   return { say: link ? 'I couldn’t find a chore called ' + t + ' in Split it, or on your lists.' : t + ' isn’t on your lists, and Split it isn’t linked for chores.' };
 }
+// "Cross off milk", "remove eggs from the shopping list": the first open item like it, on that list or on any
+function tickSay(uid, t, key, listName) {
+  const q = CMD.norm(t), stem = w => w.replace(/(ing|es|s)$/, ''), words = q.split(' ').filter(w => !['the', 'my', 'a', 'an', 'some'].includes(w)).map(stem);
+  const like = name => { const n = CMD.norm(name); if (n === q || n.includes(q) || (n.length > 2 && q.includes(n))) return true; const nw = n.split(' ').map(stem); return words.length > 0 && words.every(w => nw.includes(w)); };
+  const s = stateOf(uid), keys = key ? [key] : Object.keys(s.lists || {}).sort((a, b) => (b === 'shop') - (a === 'shop'));
+  for (const k of keys) {
+    const open = (s.lists[k] || []).filter(x => !x.d), item = open.find(x => CMD.norm(x.t) === q) || open.find(x => like(x.t));
+    if (item) { applyOp(uid, 'todo.toggle', { list: k, id: item.id }); changed(uid); return { say: 'Ticked off ' + item.t }; }
+  }
+  return { say: t + (key ? ' isn’t on your ' + (listName || 'list') + ' list' : ' isn’t on your lists') };
+}
 // "When do I get paid": the payday from Budget it, and your shifts since the last one times your rate
 async function paySay(uid) {
   const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return 'Money is hidden in company mode.';
@@ -744,7 +755,8 @@ async function runVoice(uid, words, free, o = {}) {
     case 'nightcheck': { const chk = await plans.nightCheck(uid); return { say: chk.say, do: { check: chk } }; }
     case 'sound': return { say: await tryIt(() => c.act === 'stop' ? sounds.stop() : sounds.start(c.sound, c.minutes || 30)) };
     case 'scene': return { say: await tryIt(() => lights.runScene(uid, c.id)) };
-    case 'todo': { const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list, p: c.p }); changed(uid); return 'Added ' + c.t + ' to ' + c.listName + (c.p && c.p !== 'med' ? ', ' + H.PRIO_NAMES[c.p].toLowerCase() + ' priority' : ''); }); return { say: msg }; }
+    case 'todo': { if (c.nolist) return { say: 'There’s no list called ' + c.nolist + '. Your lists are ' + (s => H.listKeys(s).map(k => H.listName(s, k)).join(', '))(stateOf(uid)) };
+      const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list, p: c.p }); changed(uid); return 'Added ' + c.t + ' to ' + c.listName + (c.p && c.p !== 'med' ? ', ' + H.PRIO_NAMES[c.p].toLowerCase() + ' priority' : ''); }); return { say: msg }; }
     // "make call the bank high priority": a to-do on any list first, then something in the Inbox
     case 'prio': {
       const said = H.PRIO_NAMES[c.p].toLowerCase() + ' priority';
@@ -757,6 +769,7 @@ async function runVoice(uid, words, free, o = {}) {
     case 'company': { applyOp(uid, 'company.set', { on: c.on }); changed(uid); return { say: c.on ? 'Company mode on. Money is hidden' : 'Company mode off' }; }
     case 'timer':
       if (c.need === 'time') return { say: 'For how long?', follow: { k: 'timer' } };
+      if (c.cant) return { say: c.cant === 'add' ? 'I can’t add time to a timer yet. Set a new timer and it takes over' : 'I can’t pause a timer yet. You can cancel it or set a new one' };
       if (!screensOf(uid)) {   // no screen to count down on: the laptop keeps it and says when it's done
         if (!c.min) { const n = alarms.remove(uid, a => a.kind === 'timer'); return { say: n ? 'Timer off' : 'There’s no timer' }; }
         alarms.add(uid, 'timer', { inMin: c.min });
@@ -780,7 +793,10 @@ async function runVoice(uid, words, free, o = {}) {
       if (!c.app && has.split && has.budget) return { say: `${capFirst(sayDollars(c.amount))} for ${c.what}: shared in Split it, or cash in Budget it? Say split or cash.`, follow: { k: 'spend-where', c } };
       return spendAsk(uid, Object.assign({}, c, { app: c.app || (has.split ? 'split' : 'budget') }));
     }
+    case 'cant': return { say: 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
     case 'chore':   // "I did the dishes": your chore in Split it (asks first), or a to-do with that name
+      // "remove milk from the shopping list", "cross off milk": a list item, ticked off (never a Split it chore)
+      if (c.list || c.lists) return tickSay(uid, c.t, c.list, c.listName);
       if (!o.laptop) return { say: 'Chores are marked done by voice on the laptop only. Use Split it’s chore_done.' };
       return choreSay(uid, c.t);
     case 'page': return { say: '', do: { page: c.page } };

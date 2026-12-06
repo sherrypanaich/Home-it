@@ -285,6 +285,18 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     // v2.15.1: said for later is not done now, a question about a weekday is about that day, and "on <day>" is that day once
     r = await post('/api/voice', { text: 'start the car at 7' }); assert.match(r.say, /can’t do that for later yet/); assert.ok(!r.do || !r.do.car, JSON.stringify(r.do));
     r = await post('/api/voice', { text: 'start the car tomorrow morning' }); assert.match(r.say, /can’t do that for later yet/);
+    // adding time to a timer or pausing it isn't there yet: it says so and leaves the running timer alone
+    r = await post('/api/voice', { text: 'add five minutes to the timer' }); assert.match(r.say, /can’t add time to a timer yet/); assert.ok(!r.do || r.do.timer == null, JSON.stringify(r.do));
+    // taking something off a list ticks it off (it used to read the list out); a list that isn't there says so
+    r = await post('/api/voice', { text: 'add bread to the shopping list' }); assert.equal(r.say, 'Added bread to Shopping');
+    r = await post('/api/voice', { text: 'remove bread from the shopping list' }); assert.equal(r.say, 'Ticked off bread');
+    assert.ok((await get('/api/state')).state.lists.shop.find(x => x.t === 'bread').d, 'bread is ticked');
+    r = await post('/api/voice', { text: 'cross off bananas' }); assert.equal(r.say, 'bananas isn’t on your lists');
+    r = await post('/api/voice', { text: 'clear the shopping list' }); assert.match(r.say, /can’t clear a list/);
+    r = await post('/api/voice', { text: 'add tent to the camping list' }); assert.match(r.say, /^There’s no list called camping\. Your lists are /);
+    assert.ok(!(await get('/api/state')).state.lists.today.some(x => /camping/.test(x.t)), 'nothing was added to Today');
+    r = await post('/api/voice', { text: 'pause the timer' }); assert.match(r.say, /can’t pause a timer yet/); assert.ok(!r.do || r.do.timer == null);
+    r = await post('/api/voice', { text: 'remind me to take 2 pills at 8 pm' }); assert.match(r.say, /to take 2 pills$|to take 2 pills\b/);
     { const H2 = require('../home'), td = H2.ymd(new Date()), d3 = H2.addDays(td, 3), d4 = H2.addDays(td, 4), name = d => new Date(d + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long' });
       r = await post('/api/op', { op: 'shift.add', args: { date: d3, start: '09:00', end: '17:00' } });
       r = await post('/api/voice', { text: 'do i work on ' + name(d3).toLowerCase() }); assert.match(r.say, new RegExp('^Work on ' + name(d3) + ' 9(:00)? AM to 5(:00)? PM'), r.say);
