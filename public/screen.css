@@ -177,7 +177,10 @@ html.is-offline [data-light], html.is-offline [data-tv], html.is-offline [data-p
 .hi-page__head .hi-page__title, .hi-page__head .hi-page__sub { overflow: hidden; text-overflow: ellipsis; }
 .hi-page__cols { grid-template-rows: minmax(0, 1fr); }
 .hi-page__cols > *, .hi-page__col > * { min-height: 0; }
-.hi-page .hi-card--list { overflow-y: auto; overscroll-behavior: contain; }
+.hi-page .hi-card--list { overflow-y: auto; }
+/* a card inside a column that scrolls is part of that column: it must not be a scroller of its own.
+   (A card that could scroll, even with nothing to scroll, caught the finger and the column never moved.) */
+.set__col .hi-card--list, .pg__scroll .hi-card--list, .pg__form .hi-card--list, .pg__general .hi-card--list { overflow: visible; }
 .hi-page .hi-card__foot { position: sticky; bottom: calc(var(--space-3) * -1); background: var(--surface-100); padding-bottom: var(--space-1); }
 .pg__quiet { margin: var(--space-2) 0; font: 500 14px/20px var(--font-sans); color: var(--ink-muted); }
 .pg__quiet .hi-ico { vertical-align: -4px; }
@@ -264,7 +267,15 @@ html[data-mode="display"] .pg__pick .hi-pick { flex: none; min-height: 46px; pad
 .dayclock__hint { align-self: end; color: var(--ink-muted); }
 
 /* ---- the on-screen keyboard ---- */
-#osk { position: fixed; z-index: 80; left: 0; right: 0; bottom: 0; box-shadow: var(--shadow-lift); }
+/* a small keyboard: a floating panel at the bottom middle, so the page stays in view around it */
+#osk { position: fixed; z-index: 80; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(600px, calc(100vw - 24px)); border-radius: var(--radius-lg); box-shadow: var(--shadow-lift); }
+#osk .hi-kbd { gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-lg); }
+#osk .hi-kbd__row { gap: 6px; }
+#osk .hi-key { height: 46px; max-width: 54px; border-radius: 10px; font: 600 18px/22px var(--font-sans); }
+#osk .hi-key--wide { max-width: 84px; font: 600 13px/18px var(--font-sans); }
+#osk .hi-key--space { max-width: none; }
+#osk .hi-key--go { max-width: 96px; font: 600 15px/20px var(--font-sans); }
+#osk .hi-key:active { background: var(--glow-soft); color: var(--glow-ink); }
 #osk[hidden] { display: none; }
 .hi-key[aria-pressed="true"] { background: var(--glow-soft); color: var(--glow-ink); }
 
@@ -477,3 +488,38 @@ html[data-mode="phone"] body { overflow-x: clip; max-width: 100%; }
 .door__day .hi-check[data-inbox] .hi-check__text, .door__day .hi-check--go .hi-check__text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 21px; }
 .more__note { white-space: normal; overflow: visible; }
 .hi-page .hi-money__name { -webkit-line-clamp: 3; }
+
+/* ---- lists that scroll on the bedside screen: swipe them, no grey bar ----
+   The browser's own bar (grey, with arrows) is gone. In its place a thin rounded line in the page's own
+   colours shows where you are in the list; it sits in the margin and is drawn only where a list scrolls. */
+html[data-mode="display"] *::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+html[data-mode="display"] *::-webkit-scrollbar-track { background: transparent; }
+html[data-mode="display"] *::-webkit-scrollbar-thumb { border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink-muted) 35%, transparent); }
+html[data-mode="display"] *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+html[data-mode="display"] *::-webkit-scrollbar-corner { background: transparent; }
+html[data-mode="display"] #stage, html[data-mode="display"] #sheet { -webkit-user-select: none; user-select: none; }
+html[data-mode="display"] input, html[data-mode="display"] .as__text, html[data-mode="display"] .mu__code { -webkit-user-select: text; user-select: text; }
+html.is-dragging, html.is-dragging * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
+
+/* ---- budgets as bars: the month on top, then each budget with what's left at a glance ---- */
+.money__budgets { display: flex; flex-direction: column; }
+.bud { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.bud:last-child, .bud:has(+ .money__more) { border-bottom: 0; }
+.bud .hi-meter { gap: 6px; }
+.bud .hi-meter__head { font: 600 16px/20px var(--font-sans); }
+.bud__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bud__left { flex: none; font: 600 15px/20px var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bud--over .bud__left { color: var(--alert-ink); }
+.bud__note { margin: 0; font: 500 13px/18px var(--font-sans); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.bud .hi-disc--sm { width: 36px; height: 36px; }
+.bud .hi-disc--sm .hi-ico { width: 20px; height: 20px; }
+.bud--big { grid-template-columns: minmax(0, 1fr); padding: var(--space-1) 0 var(--space-3); }
+.bud--big .hi-meter__head { font: 600 20px/26px var(--font-display); }
+.bud--big .bud__left { font: 600 20px/26px var(--font-display); }
+.bud--big .hi-meter__bar { height: 10px; }
+.bud--text .bud__name { margin: 0; font: 600 16px/20px var(--font-sans); }
+.money__more { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; min-height: 44px; margin-top: auto; padding: 0; border: 0; background: none; color: var(--ink-muted); font: 600 14px/20px var(--font-sans); cursor: pointer; }
+.money__more .hi-ico { width: 16px; height: 16px; }
+.pg__meters .bud { padding: var(--space-1) 0; }
+/* a bill due today or tomorrow stands out a little */
+.hi-money--soon .hi-money__note { color: var(--glow-ink); font-weight: 600; }
