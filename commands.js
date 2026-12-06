@@ -466,13 +466,38 @@
     const r = parseOne(c.heard.slice(0, m.index).trim(), ctx);
     return ['music', 'sound', 'tv', 'ps5', 'lights', 'alloff'].includes(r.kind) ? { kind: 'later', heard: c.heard } : c;
   }
+  // "turn off the lights and lock the car", "lock the car and turn off the TV", "dim the lights and play jazz": two or
+  // three things in one breath. The sentence used to go to whichever thing had the strongest word in it: only the car
+  // was locked, and "turn off the lights and lock the car and set an alarm for 7" cancelled an alarm. When every part
+  // is a thing Home it does by itself, each part is done. A part with no doing word of its own takes the first part's
+  // ("turn off the alarm and the lights"). Free text is left whole: "play rock and roll", "remind me to call mom and dad".
+  const THINGS = ['lights', 'tv', 'ps5', 'car', 'alarm', 'timer', 'music', 'sound', 'goodnight', 'away', 'alloff', 'scene', 'sleep'];
+  const DOING = /^(?:turn|switch|shut|set|start|stop|lock|unlock|play|pause|resume|skip|dim|brighten|wake|open|close|mute|unmute|cancel|good ?night|lights?|tv|im|i am|make|put|snooze|run|preheat|warm|volume|next|previous)\b/;
+  function andToo(c, ctx) {
+    const h = c.heard || '';
+    if (!THINGS.includes(c.kind) || !/ (?:and|then) /.test(h)) return c;
+    const parts = h.split(/ (?:and then|and also|and|then) /).map(x => x.replace(/^(?:also|please) /, '').trim());
+    if (parts.length < 2 || parts.length > 4 || parts.some(x => x.split(' ').length < 2)) return c;
+    // ("play" is not carried over: "play Florence and the Machine" is one thing to play)
+    const verb = (/^(turn on|turn off|switch on|switch off|shut off|turn|switch|start|stop|pause|open|cancel)\b/.exec(parts[0]) || [''])[0];
+    const cs = [];
+    for (let i = 0; i < parts.length; i++) {
+      const said = i && verb && !DOING.test(parts[i]) ? verb + ' ' + parts[i] : parts[i];
+      const x = nowOnly(parseOne(said, ctx));
+      if (!THINGS.includes(x.kind) || x.need) return c;
+      const { heard, ...part } = x;
+      cs.push(Object.defineProperty(part, 'said', { value: said }));
+    }
+    return Object.defineProperty({ kind: 'multi', parts: cs, heard: h }, 'score', { value: parts.length + 1 });
+  }
   function parse(text, ctx) {
     ctx = ctx || {};
     const mine = MW && ctx.mine && ctx.mine.length ? ctx.mine : null, s = norm(text);
-    if (!mine || teachIn(s)) return laterToo(nowOnly(parseOne(s, ctx)), ctx);   // teaching a word is read as said
+    const one = t => andToo(laterToo(nowOnly(parseOne(t, ctx)), ctx), ctx);
+    if (!mine || teachIn(s)) return one(s);   // teaching a word is read as said
     const swapped = MW.apply(s, mine);
-    if (swapped === s) return laterToo(nowOnly(parseOne(s, ctx)), ctx);
-    const plain = nowOnly(parseOne(s, ctx)), own = nowOnly(parseOne(swapped, ctx)), sc = c => c.score != null ? c.score : 1;
+    if (swapped === s) return one(s);
+    const plain = one(s), own = one(swapped), sc = c => c.score != null ? c.score : 1;
     if (own.kind === 'unknown' || (plain.kind !== 'unknown' && sc(plain) > sc(own))) return plain;
     return own;
   }

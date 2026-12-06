@@ -309,6 +309,15 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     await post('/api/voice', { text: 'cancel all alarms' });
     r = await post('/api/voice', { text: 'flash the lights on the car' }); assert.match(r.say, /^I can only start, stop and lock the car/); assert.ok(!r.do || !r.do.car, JSON.stringify(r.do));
     r = await post('/api/voice', { text: 'stop turning off the lights' }); assert.equal(r.say, 'Okay, I won’t');
+    // two things in one breath are both done, and what a part leaves to the screen (the timer, the car's question) is passed on
+    r = await post('/api/voice', { text: 'set a timer for 10 minutes and turn off the lights' });
+    assert.equal(r.say, 'Timer for 10 minutes. All lights off'); assert.deepEqual(r.do, { timer: 10 }, 'the screen is told to start the timer (this used to be dropped)');
+    r = await post('/api/voice', { text: 'turn off the lights and start the car' });
+    assert.equal(r.say, 'All lights off. Start the car? Say yes or tap Start'); assert.deepEqual(r.do, { car: 'confirm' });
+    // this one used to cancel an alarm and do nothing else
+    r = await post('/api/voice', { text: 'turn off the lights and lock the car and set an alarm for 7 am' });
+    assert.match(r.say, /^All lights off\. .+\. Alarm set for 7 AM/);
+    await post('/api/voice', { text: 'cancel all alarms' });
     r = await post('/api/voice', { text: 'add a meeting tomorrow at 10' }); assert.match(r.say, /can’t add or change events by voice yet/);
     assert.ok(!(await get('/api/state')).state.lists.today.some(x => /meeting/.test(x.t)), 'no to-do called "a meeting tomorrow at 10"');
     r = await post('/api/voice', { text: 'volume 20' }); assert.match(r.say, /can’t set the TV’s volume to a number/);

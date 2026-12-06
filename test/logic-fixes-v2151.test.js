@@ -316,3 +316,25 @@ test('events, the sun, the volume and music for later', () => {
   assert.equal(p('stop the music').kind, 'music'); assert.deepEqual(p('stop the rain'), { kind: 'sound', act: 'stop' }); assert.equal(p('play rain sounds for 30 minutes').minutes, 30);
   assert.equal(p('call mom in 30 minutes').kind, 'unknown');
 });
+
+test('two or three things in one sentence are each done', () => {
+  const p = said => { const { heard, score, ...c } = C.parse(said, vctx); return c; };
+  const kinds = said => (p(said).parts || [p(said)]).map(x => x.kind + (x.act ? ':' + x.act : '')).join(' + ');
+  // only the car used to be locked; the second one cancelled an alarm and did nothing else
+  assert.deepEqual(p('turn off the lights and lock the car'), { kind: 'multi', parts: [{ kind: 'lights', target: 'all', want: { on: false } }, { kind: 'car', act: 'lock' }] });
+  assert.equal(kinds('turn off the lights and lock the car and set an alarm for 7'), 'lights + car:lock + alarm:set');
+  assert.equal(kinds('lock the car and turn off the tv'), 'car:lock + tv:off');
+  assert.equal(kinds('turn on the lights and start the car'), 'lights + car:start');
+  assert.equal(kinds('dim the lights and play jazz'), 'lights + music:play'); assert.equal(kinds('pause the music and lock the car'), 'music:pause + car:lock');
+  assert.equal(kinds('goodnight and set an alarm for 7'), 'goodnight + alarm:set');
+  // a part with no doing word takes the first part's
+  assert.deepEqual(p('turn off the alarm and the lights').parts[1], { kind: 'lights', target: 'all', want: { on: false } });
+  assert.equal(kinds('cancel the timer and the alarm'), 'timer + alarm:off');
+  // free text stays whole
+  for (const s of ['play rock and roll', 'play Florence and the Machine', 'play Tom Petty and the Heartbreakers', 'play Earth Wind and Fire']) assert.equal(kinds(s), 'music:play', s);
+  assert.equal(p('play Florence and the Machine').q, 'florence and the machine');
+  assert.equal(p('remind me at 5 to call mom and dad').t, 'call mom and dad'); assert.equal(p('add salt and pepper to the shopping list').t, 'salt and pepper');
+  assert.equal(p('wake me up in 2 hours and 30 minutes').inMin, 150);
+  // a "don't" anywhere, or a part for later, still stops all of it
+  assert.equal(p('turn off the lights and don’t lock the car').kind, 'no'); assert.equal(p('turn off the lights and start the car at 7').kind, 'later');
+});

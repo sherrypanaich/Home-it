@@ -727,9 +727,15 @@ async function runVoice(uid, words, free, o = {}) {
   if (lv === 'open' && o.laptop && devices.who(uid).partner) o = Object.assign({}, o, { noMoney: true });   // your partner is home: spoken answers leave money out
   switch (c.kind) {
     case 'multi': {   // "turn off the TV and the PS5"
-      const said = [];
-      for (const p of c.parts) { const r = await runVoice(uid, '', '', Object.assign({}, o, { parsed: Object.assign({ heard: c.heard }, p) })); if (r.say) said.push(r.say.replace(/\.$/, '')); }
-      return { say: said.join('. ') };
+      // What a part leaves for the screen to do (start the timer, go dark for the night, ask before starting the car)
+      // and a question it asks are passed on: they used to be dropped, so "set a timer for 10 minutes and turn on the
+      // kitchen lights" said "Timer for 10 minutes" and no timer ran.
+      const said = [], todo = {}; let follow;
+      for (const p of c.parts) {
+        const r = await runVoice(uid, '', '', Object.assign({}, o, { parsed: Object.assign({ heard: p.said || c.heard }, p) }));
+        if (r.say) said.push(r.say.replace(/\.$/, '')); if (r.do) Object.assign(todo, r.do); if (r.follow) follow = r.follow;
+      }
+      return { say: said.join('. '), ...(Object.keys(todo).length ? { do: todo } : {}), ...(follow ? { follow } : {}) };
     }
     case 'clarify': {   // two different things matched equally well: ask which one
       const [a, b] = c.options;
