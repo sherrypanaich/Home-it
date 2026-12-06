@@ -480,3 +480,24 @@ test('the weather and the calendar, asked the way people ask', () => {
   // "what needs me"
   for (const t of ['what needs me', 'anything urgent']) assert.deepEqual(p(t), { kind: 'ask', what: 'inbox' }, t);
 });
+
+test('music, said the way people say it', () => {
+  const p = t => { const { heard, score, ...c } = C.parse(t, { rooms: ['Kitchen', 'Bedroom'], lights: [], lists: [{ key: 'today', name: 'To-do' }] }); return c; };
+  // "play something else" used to search Spotify for a song called "something else"
+  for (const t of ['play something else', 'play a different song', 'change the song']) assert.deepEqual(p(t), { kind: 'music', act: 'next' }, t);
+  for (const t of ['play it again', 'play this song again']) assert.deepEqual(p(t), { kind: 'music', act: 'restart' }, t);
+  assert.deepEqual(p('what album is this'), { kind: 'music', act: 'what' });
+  // "add this to my playlist" became a to-do called "this to my playlist"
+  for (const t of ['add this to my playlist', 'add this song to my liked songs', 'save this song']) assert.deepEqual(p(t), { kind: 'music', act: 'like' }, t);
+  assert.equal(p('add milk to my list').kind, 'todo');
+  // the room is not part of what to play, and Spotify on the laptop is music, not the TV's app
+  assert.deepEqual(p('play music in the kitchen'), { kind: 'music', act: 'resume', where: '' });
+  assert.deepEqual(p('play jazz in the bedroom'), { kind: 'music', act: 'play', where: '', type: '', q: 'jazz' });
+  assert.deepEqual(p('play spotify on the laptop'), { kind: 'music', act: 'resume', where: 'computer' });
+  assert.deepEqual(p('play in my room by the beach boys'), { kind: 'music', act: 'play', where: '', type: 'track', q: 'in my room', by: 'the beach boys' });
+  assert.deepEqual(p('play a little bit of jazz'), { kind: 'music', act: 'play', where: '', type: '', q: 'jazz' });
+  // "a bit" on the end was not understood
+  for (const t of ['turn it down a bit', 'turn it down a little']) assert.deepEqual(p(t), { kind: 'tv', act: 'voldown', arg: 3 }, t);
+  assert.deepEqual(p('turn it up a little'), { kind: 'tv', act: 'volup', arg: 3 });
+  assert.deepEqual(p('turn the music down a bit'), { kind: 'music', act: 'volume', step: -10 });
+});

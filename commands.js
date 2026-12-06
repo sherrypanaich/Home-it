@@ -152,22 +152,23 @@
   // Music (Spotify): "play taylor swift", "play my chill playlist", "play bad guy by billie eilish on the tv"
   const WHERE = { tv: 'tv', television: 'tv', telly: 'tv', laptop: 'computer', computer: 'computer', phone: 'phone', speaker: 'speaker', speakers: 'speaker' };
   function musicCmd(s) {
+    s = s.replace(/ (?:a (?:little )?bit|a little|a touch|a tad|slightly|just a bit|please)$/, '').replace(/^(?:a (?:little|bit|touch|tad)|slightly) (?=louder|quieter|softer)/, '');
     const M = o => Object.assign({ kind: 'music' }, o);
     if (/\bplay ?station\b/.test(s)) return null;   // the PS5, not a song
     if (/^(pause|pause (the )?(music|song|spotify|it)|stop (the )?(music|song|spotify|playing)|turn (off|down) the music completely|music off)$/.test(s)) return M({ act: 'pause' });
     if (/^(resume|continue|unpause|keep playing|play again|resume (the )?(music|song|spotify)|continue (the )?(music|song|playing)|music on|play music again)$/.test(s)) return M({ act: 'resume' });
-    if (/^(next|skip|skip (it|this|this one|this song|the song|song|track)|next (song|track|one)|play (the )?next (song|track))$/.test(s)) return M({ act: 'next' });
+    if (/^(next|skip|skip (it|this|this one|this song|the song|song|track)|next (song|track|one)|play (the )?next (song|track)|play (something|anything|some(thing)? ?one) else|(play|put on) (a |another |a different )(different )?(song|one|track)|change the song)$/.test(s)) return M({ act: 'next' });   // "play something else" used to search for a song called that
     if (/^(previous|go back|back|last song|previous (song|track)|play (the )?(previous|last) (song|track)|play that (song )?again)$/.test(s)) return M({ act: 'prev' });
-    if (/^(restart|start over|restart (the |this )?song|play (this|the) song from the (start|beginning))$/.test(s)) return M({ act: 'restart' });
+    if (/^(restart|start over|restart (the |this )?song|play (this|the) song from the (start|beginning)|play (it|this|this song|this one) (again|one more time|once more))$/.test(s)) return M({ act: 'restart' });
     if (/\bshuffle\b/.test(s)) return M({ act: 'shuffle', on: !/\b(off|stop|no)\b/.test(s) });
     if (/\b(repeat|on repeat|loop)\b/.test(s) && /\b(song|music|this|it|playlist|off|on)\b/.test(s)) return M({ act: 'repeat', on: !/\b(off|stop|no)\b/.test(s), one: /\b(song|this|track)\b/.test(s) });
-    if (/^(what|whats|what is|who|whos|who is)\b.*\b(playing|song|singing|sings|this song|artist|track)\b/.test(s) || /^(name this song|what song is (this|that|it))$/.test(s) || /^is (the |any |my )?(music|anything|something|spotify|a song) (still )?(playing|on)( right now| now)?$/.test(s)) return M({ act: 'what' });
+    if (/^(what|whats|what is|who|whos|who is)\b.*\b(playing|song|singing|sings|this song|artist|track)\b/.test(s) || /^(name this song|what song is (this|that|it)|what (album|band|artist|music|playlist) is (this|that|it|playing))$/.test(s) || /^is (the |any |my )?(music|anything|something|spotify|a song) (still )?(playing|on)( right now| now)?$/.test(s)) return M({ act: 'what' });
     if (/\b(music|song|spotify|songs)\b/.test(s) && /\b(volume|louder|quieter|softer|turn (it |the music |the song )?(up|down)|up|down)\b/.test(s)) {
       const n = /\b(\d{1,3}) ?(percent)?\b/.exec(s);
       if (n && /\b(to|at|volume)\b/.test(s)) return M({ act: 'volume', to: Math.max(0, Math.min(100, +n[1])) });
       return M({ act: 'volume', step: /\b(louder|up)\b/.test(s) ? 10 : -10 });
     }
-    if (/^(like|i like|love|i love|save) (this|this song|the song|it|that song)$/.test(s)) return M({ act: 'like' });
+    if (/^(like|i like|love|i love|save) (this|this song|the song|it|that song)$/.test(s) || /^(add|save|put) (this|this song|the song|it|that song) (to|in|on) (my |the )?(liked songs|likes|favou?rites|library|playlist|saved songs|music)$/.test(s)) return M({ act: 'like' });   // "add this to my playlist" became a to-do
     let m = /^(?:add|put|queue( up)?|play)\s+(.+?)\s+(?:to the queue|in the queue|on the queue|next)$/.exec(s) || /^queue( up)?\s+(.+)$/.exec(s);
     if (m) return Object.assign(M({ act: 'queue' }), what(m[2]));
     m = /^(?:play|put on|start playing|listen to|i want to (?:hear|listen to)|lets (?:hear|listen to))\b\s*(.*)$/.exec(s);
@@ -175,13 +176,15 @@
     let q = m[1], where = '';
     const w = /\s*\b(?:on|in|through) (?:the |my )?(tv|television|telly|laptop|computer|phone|speakers?)$/.exec(q);
     if (w) { where = WHERE[w[1]]; q = q.slice(0, w.index); }
+    q = q.replace(/\s*\b(?:in|for) (?:the |my )?(?:kitchen|bedroom|living room|bathroom|office|house|home|room|background)$/, '');   // one speaker: the room is not part of the song
+    if (where && where !== 'tv' && /^(spotify|music|some music)$/.test(q)) return M({ act: 'resume', where });
     if (TV_APPS[q] || /^(station|ps ?5|ps five|the ps ?5|playstation|the playstation|a movie|a show|tv|the tv)$/.test(q)) return null;   // "play netflix" opens the TV app
     if (/^(music|some music|something|songs|some songs|spotify|my music|anything|a song|some tunes|tunes|)$/.test(q)) return M({ act: 'resume', where });
     return Object.assign(M({ act: 'play', where }), what(q));
   }
   // what to play: { q, type: 'playlist' | 'album' | 'artist' | 'track' | 'liked' | '', by }
   function what(q) {
-    q = q.replace(/^(some|a little|a bit of|the song|the track|song|track) /, '').trim();
+    q = q.replace(/^(some|a little bit of|a bit of|a little|the song|the track|song|track) /, '').trim();
     if (/^(my )?(liked|favou?rite|saved) (songs|music|tracks)$/.test(q)) return { type: 'liked', q: '' };
     let m = /^(?:my |the )?(.+?) playlist$/.exec(q) || /^(?:the |my )?playlist (?:called )?(.+)$/.exec(q);
     if (m) return { type: 'playlist', q: m[1] };
@@ -803,7 +806,7 @@
     // the TV
     const app = Object.keys(TV_APPS).find(k => words(s).includes(' ' + k + ' '));
     if (app && has(s, /\b(open|put on|play|start|launch|watch|go to)\b|^\w+$/)) return out({ kind: 'tv', act: 'app', arg: TV_APPS[app] });
-    if (!has(s, /^(tv|movie) (time|mode|scene|lights?)$/) && has(s, /\b(tv|television|telly)\b|\bvolume\b|\b(mute|unmute)\b|\b(louder|quieter|softer)\b|\bhdmi ?\d\b|^(turn|crank) (it|that) (up|down)$/)) {
+    if (!has(s, /^(tv|movie) (time|mode|scene|lights?)$/) && has(s, /\b(tv|television|telly)\b|\bvolume\b|\b(mute|unmute)\b|\b(louder|quieter|softer)\b|\bhdmi ?\d\b|^(turn|crank) (it|that) (up|down)( a (little )?bit| a little| a touch| a tad| slightly| some| more| a lot)?$/)) {
       if (has(s, /\b(mute|unmute)\b/)) return out({ kind: 'tv', act: 'mute' });
       const n = /\b(\d{1,2})\b/.exec(s.replace(/\bhdmi ?\d\b/, ''));
       if (has(s, /\b(louder|volume up|turn (it )?up|up)\b/)) return out({ kind: 'tv', act: 'volup', arg: n ? +n[1] : 3 });
