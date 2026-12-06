@@ -282,6 +282,15 @@ test('the server: voice commands, the Lights page answers, and the assistant too
     assert.equal((await get('/api/state')).state.lists.shop[0].t, 'milk');
     r = await post('/api/voice', { text: 'add milk to the shopping list' }); assert.equal(r.say, 'milk is already on Shopping');   // said twice: on the list once
     assert.equal((await get('/api/state')).state.lists.shop.length, 1);
+    // lists by voice: yes or no, the to-do list by its name, a new list
+    r = await post('/api/voice', { text: 'is milk on the list' }); assert.equal(r.say, 'Yes, milk is on Shopping');
+    r = await post('/api/voice', { text: 'is bread on the shopping list' }); assert.equal(r.say, 'No, bread isn’t on Shopping');
+    r = await post('/api/voice', { text: 'remember to call the dentist' }); assert.equal(r.say, 'Added call the dentist to your to-do list');
+    r = await post('/api/voice', { text: 'is call the dentist on my to do list' }); assert.equal(r.say, 'Yes, call the dentist is on your to-do list');
+    r = await post('/api/voice', { text: 'make a new list called cottage' }); assert.equal(r.say, 'Added a list called Cottage');
+    r = await post('/api/voice', { text: 'make a new list called cottage' }); assert.equal(r.say, 'You already have a list called that.');
+    r = await post('/api/voice', { text: 'add towels to the cottage list' }); assert.equal(r.say, 'Added towels to Cottage');
+    r = await post('/api/voice', { text: 'what do we need' }); assert.equal(r.say, 'Shopping: milk');
     r = await post('/api/voice', { text: 'start the car' }); assert.deepEqual(r.do, { car: 'confirm' });
     // A timer set by voice is kept by the server and rings like an alarm. (It used to be left to the open screen,
     // which never counted it down: the timer was said and nothing rang.)

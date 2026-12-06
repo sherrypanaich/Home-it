@@ -799,11 +799,17 @@ async function runVoice(uid, words, free, o = {}) {
     case 'nightcheck': { const chk = await plans.nightCheck(uid); return { say: chk.say, do: { check: chk } }; }
     case 'sound': return { say: await tryIt(() => c.act === 'stop' ? sounds.stop() : sounds.start(c.sound, c.minutes || 30)) };
     case 'scene': return { say: await tryIt(() => lights.runScene(uid, c.id)) };
+    case 'newlist': {   // "make a new list called costco"
+      const name = c.name.replace(/^./, x => x.toUpperCase());
+      try { applyOp(uid, 'list.add', { name }); } catch (e) { return { say: e.message }; }
+      changed(uid); return { say: 'Added a list called ' + name };
+    }
     case 'todo': { if (c.nolist) return { say: 'There’s no list called ' + c.nolist + '. Your lists are ' + (s => H.listKeys(s).map(k => H.listName(s, k)).join(', '))(stateOf(uid)) };
       // Said twice (or heard twice), it is on the list once: "add eggs to shopping" three times used to leave three eggs.
       const have = (stateOf(uid).lists[c.list] || []).find(x => !x.d && CMD.norm(x.t) === CMD.norm(c.t));
-      if (have) return { say: have.t + ' is already on ' + c.listName };
-      const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list, p: c.p }); changed(uid); return 'Added ' + c.t + ' to ' + c.listName + (c.p && c.p !== 'med' ? ', ' + H.PRIO_NAMES[c.p].toLowerCase() + ' priority' : ''); }); return { say: msg }; }
+      const on = c.list === 'today' ? 'your to-do list' : c.listName;   // the list has been called To-do since v2.7.0; the answer still said "Today"
+      if (have) return { say: have.t + ' is already on ' + on };
+      const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list, p: c.p }); changed(uid); return 'Added ' + c.t + ' to ' + on + (c.p && c.p !== 'med' ? ', ' + H.PRIO_NAMES[c.p].toLowerCase() + ' priority' : ''); }); return { say: msg }; }
     // "make call the bank high priority": a to-do on any list first, then something in the Inbox
     case 'prio': {
       const said = H.PRIO_NAMES[c.p].toLowerCase() + ' priority';
@@ -1112,6 +1118,14 @@ async function runVoice(uid, words, free, o = {}) {
         const al = alarms.list(uid, 'alarm').find(a => H.ymd(new Date(a.at)) === t); if (al) bits.push('Your alarm is at ' + whenWords(al.at).replace(' tomorrow', ''));
         if (w && w.ok) bits.push(`${skyWords(w.tomorrow.code)}, high ${w.tomorrow.hi}`);
         return { say: bits.join('. ') + '.' };
+      }
+      if (c.what === 'onlist') {   // "is milk on the list": yes with the list's name, or no
+        const q = CMD.norm(c.t), stem = w => w.replace(/(es|s)$/, ''), keys = c.list ? [c.list] : Object.keys(s.lists || {}).sort((x, y) => (y === 'shop') - (x === 'shop'));
+        for (const k of keys) {
+          const it = (s.lists[k] || []).filter(x => !x.d).find(x => { const n = CMD.norm(x.t); return n === q || n.includes(q) || stem(n) === stem(q); });
+          if (it) return { say: 'Yes, ' + it.t + ' is on ' + (k === 'today' ? 'your to-do list' : H.listName(s, k)) };
+        }
+        return { say: 'No, ' + c.t + (c.list ? ' isn’t on ' + (c.list === 'today' ? 'your to-do list' : c.listName) : ' isn’t on your lists') };
       }
       if (c.what === 'list') {
         const items = (s.lists[c.list] || []).filter(x => !x.d);

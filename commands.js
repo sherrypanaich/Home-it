@@ -294,8 +294,30 @@
     const shop = (ctx.lists || []).find(l => l.key === 'shop'); if (!shop) return null;
     const m = /^(?:we are|were|we re|im|i am|i m) (?:all |almost |nearly |completely )?out of (.+)$/.exec(s) || /^(?:(?:we are|were|im|i am) )?running (?:low on|out of) (.+)$/.exec(s) || /^(?:we|i) (?:ran|have run|ve run) out of (.+)$/.exec(s)
       || /^(?:we|i) (?:need|should get|should buy|have to get|have to buy|need to get|need to buy) (?:some more|more|some) (.+)$/.exec(s);
-    if (!m || m[1].split(' ').length > 4 || /^(time|money|space|room|ideas|luck|patience|gas|sleep|help|light|lights)$/.test(m[1])) return null;
-    return { kind: 'todo', t: m[1], list: shop.key, listName: shop.name };
+    const ABSTRACT = /^(time|money|space|room|ideas|luck|patience|gas|sleep|help|light|lights|rest|air|quiet|peace|answers|directions|more|it|that|this|you|them|him|her|one|something|anything|nothing|everything)$/;
+    if (m) return m[1].split(' ').length > 4 || ABSTRACT.test(m[1]) ? null : { kind: 'todo', t: m[1], list: shop.key, listName: shop.name };
+    // "we need milk", "I need eggs and bread": the same, when it is a thing and not something to do ("I need to call mom" is a to-do)
+    const n = /^(?:we|i) need (?!to\b|a\b|an\b|the\b|my\b|your\b|you\b|it\b|that\b|this\b|some\b|more\b)(.+)$/.exec(s);
+    if (!n || n[1].split(' ').length > 3 || /\d/.test(n[1]) || ABSTRACT.test(n[1].split(' ')[0])) return null;
+    return { kind: 'todo', t: n[1], list: shop.key, listName: shop.name };
+  }
+  // "make a new list called costco", "add a list named camping", "create a costco list": a new list
+  function listNew(s) {
+    const m = /^(?:add|make|create|start|new)(?: me)?(?: a| an)?(?: new)? list (?:called|named|for) (.+)$/.exec(s) || /^(?:make|create|start)(?: me)? (?:a |an )(?:new )?(.+?) list$/.exec(s);
+    if (!m || m[1].split(' ').length > 3 || /^(to ?do|shopping|new|of|for)\b/.test(m[1])) return null;
+    return { kind: 'newlist', name: m[1] };
+  }
+  // "is milk on the list", "do we have eggs on the shopping list", "did I put bread on the list": yes or no
+  function listHas(s, ctx) {
+    const m = /^(?:is|are) (?:there )?(?:any |the |some )?(.+?) (?:on|in) (?:the |my |our )?(.+)$/.exec(s) || /^(?:do (?:we|i) have|did (?:i|we) (?:add|put|write)) (?:any |the |some )?(.+?) (?:on|in|to) (?:the |my |our )?(.+)$/.exec(s);
+    if (!m || !/(^| )list$|^to ?dos?$/.test(m[2]) || m[1].split(' ').length > 5) return null;
+    const ln = m[2].replace(/ ?list$/, '').trim(), hit = ln ? listNamed(ln, ctx) : null;
+    if (ln && !hit) return null;
+    if (/^(anything|something|stuff|much|a lot|things|anything left|anything else)$/.test(m[1])) {   // "is there anything on my list": the list, read out
+      const l = hit || (ctx.lists || []).find(x => x.key === 'today'); return l ? { kind: 'ask', what: 'list', list: l.key, listName: l.name } : null;
+    }
+    if (/^(anyone|anybody|someone|it|that|this|he|she|they)$/.test(m[1])) return null;
+    return Object.assign({ kind: 'ask', what: 'onlist', t: m[1] }, hit ? { list: hit.key, listName: hit.name } : {});
   }
 
   // "add milk to groceries", "put eggs on the shopping list" -> the to-do and its list, or null
@@ -566,7 +588,7 @@
     if (ps) return out(Object.assign(ps, { score: 5 }));
     // money and chores in the other apps: "split 40 for groceries", "I spent 12 cash on lunch", "I did the dishes",
     // "when do I get paid" (Split it and Budget it do the work; Home it asks first and says what happened)
-    const money = moneyCmd(s) || choreCmd(s) || listOff(s, ctx) || shopAdd(s, ctx) || payAsk(s);
+    const money = moneyCmd(s) || choreCmd(s) || listOff(s, ctx) || listNew(s) || listHas(s, ctx) || shopAdd(s, ctx) || payAsk(s);
     if (money) return out(Object.assign(money, { score: 5 }));
     // "is the TV on?" is a question: it gets an answer (it used to switch the TV on)
     const q = /^(?:is|are|was|did i leave|have i left) (?:the |my )?(tv|television|telly|ps5|playstation)(?: still| turned| switched| left)? (?:on|off|running|playing)(?: right now| now| still)?$/.exec(s);
@@ -817,6 +839,10 @@
         (/(shop|grocer|store)/.test(ln) && lists.find(l => l.key === 'shop')) || (/^(my|the|to ?do|to ?dos|today)?$/.test(ln) && lists.find(l => l.key === 'today')) || (/(to ?do|today)/.test(ln) && lists.find(l => l.key === 'today'));
       if (hit) return out({ kind: 'ask', what: 'list', list: hit.key, listName: hit.name });
     }
+    if (/^what (?:do|did|should) (?:i|we) (?:need|have) (?:to (?:buy|get|pick up)|(?:to (?:buy|get|pick up) )?(?:from|at) (?:the )?(?:store|shop|shops|grocery store|supermarket|market))$|^what (?:do|did) we need$|^what(?:s| is) (?:there )?to (?:buy|get|pick up)$/.test(s)) {
+      const shop = (ctx.lists || []).find(l => l.key === 'shop');
+      if (shop) return out({ kind: 'ask', what: 'list', list: shop.key, listName: shop.name });
+    }
     if (has(s, /^(whats|what is|hows|how is|what does) (my|this|the) week( like| look like| looking)?$/)) return out({ kind: 'page', page: 'week' });
     if (has(s, /\b(weather|temperature|cold|hot|warm|rain|raining|snow|snowing|umbrella|jacket|coat)\b|^what (should|do) i wear\b/)) { const wd = new RegExp('\\b(' + DAY_NAMES.join('|') + ')\\b').exec(s);   // "what's the weather on Friday": that day, not right now
       return out(Object.assign({ kind: 'ask', what: 'weather', when: has(s, /\btomorrow\b/) ? 'tomorrow' : has(s, /\b(this week|week|weekend)\b/) ? 'week' : wd ? 'day' : '' }, wd && !has(s, /\btomorrow\b|\b(this week|week|weekend)\b/) ? { on: DAY_NAMES.indexOf(wd[1]) } : {})); }
@@ -834,7 +860,7 @@
 
     // "don't forget to call mom", "note to self call the vet": a to-do, once nothing above took the sentence
     // ("don't forget to lock the car" locks the car)
-    m = /^(?:dont|do not) forget (?:to |that |about )?(.+)$/.exec(s) || /^(?:note to self|make a note|take a note)(?: to| that| about)? (.+)$/.exec(s);
+    m = /^(?:dont|do not) forget (?:to |that |about )?(.+)$/.exec(s) || /^(?:note to self|make a note|take a note)(?: to| that| about)? (.+)$/.exec(s) || /^(?:please )?(?:i (?:have|need) to )?remember to (.+)$/.exec(s);
     if (m && m[1].split(' ').length <= 12) return out(withPrio({ kind: 'todo', t: m[1], list: 'today', listName: 'Today' }));
 
     return out({ kind: 'unknown' });

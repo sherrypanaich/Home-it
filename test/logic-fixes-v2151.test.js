@@ -386,3 +386,30 @@ test('money questions are read for what they ask', () => {
   for (const s of ['how much money do I have', 'whats my balance', 'how much can I spend']) assert.deepEqual(p(s), { kind: 'ask', what: 'money' }, s);
   assert.equal(p('did the dishes').kind, 'chore'); assert.equal(p('how much is left on the timer').what, 'timer'); assert.equal(p('when do I get paid').what, 'pay'); assert.equal(p('when do I get paid').did, undefined);
 });
+
+test('things said about lists: we need milk, is it on the list, what do we need, a new list', () => {
+  const cx = { lists: [{ key: 'today', name: 'To-do' }, { key: 'shop', name: 'Shopping' }, { key: 'l1', name: 'Costco' }], rooms: ['Kitchen'], lights: [] };
+  const p = t => { const { heard, score, ...c } = C.parse(t, cx); return c; }, k = t => { const c = p(t); return c.kind + (c.what ? ' ' + c.what : '') + (c.list ? ' ' + c.list : ''); };
+  // a thing you need goes on the shopping list; something to do, or nothing you can buy, does not
+  for (const t of ['we need milk', 'i need eggs', 'we need toilet paper']) assert.equal(k(t), 'todo shop', t);
+  assert.equal(p('we need toilet paper').t, 'toilet paper');
+  for (const t of ['we need to talk', 'i need a break', 'i need help', 'i need you', 'i need 5 minutes']) assert.equal(k(t), 'unknown', t);
+  assert.equal(k('i need to call mom'), 'todo today');
+  // the shopping list, asked for the way people ask
+  for (const t of ['what do i need to buy', 'what do we need from the store', 'what do we need', 'whats on the shopping list']) assert.equal(k(t), 'ask list shop', t);
+  // yes or no
+  assert.deepEqual(p('is milk on the list'), { kind: 'ask', what: 'onlist', t: 'milk' });
+  assert.equal(k('do we have milk on the shopping list'), 'ask onlist shop');
+  assert.equal(k('is rent on my to do list'), 'ask onlist today');
+  assert.equal(k('did i put towels on the costco list'), 'ask onlist l1');
+  assert.equal(k('is there anything on my list'), 'ask list today');
+  assert.equal(k('is the tv on'), 'ask tv');                       // still about the TV
+  assert.equal(k('is anyone on the list'), 'unknown');
+  // a new list (it used to add "a list called costco" to the to-do list)
+  assert.deepEqual(p('add a list called camping'), { kind: 'newlist', name: 'camping' });
+  assert.deepEqual(p('make a new list called road trip'), { kind: 'newlist', name: 'road trip' });
+  assert.deepEqual(p('create a camping list'), { kind: 'newlist', name: 'camping' });
+  assert.notEqual(k('make a shopping list'), 'newlist');
+  // "remember to" is a to-do, like "don't forget to"
+  assert.deepEqual(p('remember to call the dentist'), { kind: 'todo', t: 'call the dentist', list: 'today', listName: 'Today' });
+});
