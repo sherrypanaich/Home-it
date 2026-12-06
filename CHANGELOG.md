@@ -63,6 +63,8 @@
 - **"False" means no.** When an assistant sent a yes or no as the word "false", it counted as yes: asked to mark you home, Home it switched Away on and turned everything off. The words "true" and "false" are now read as meant, and anything else is refused.
 - **"Go home" opens the home screen.** "Show home" was answered with nothing, and "go to the home screen" was not understood. "Open settings", "show my pay" and "show the calendar" open those pages, and "show the timer" says how long is left.
 - **"Honk the horn", "open the trunk".** Car things said without the word car got "I didn't catch that". They now get the same answer as with it: Home it can only start, stop and lock the car.
+- **Two shifts at once.** When an assistant added a shift that ran into one already there (the Thursday shift moved from 9 to 12, added instead of changed), both stayed, and the week's hours and pay counted the overlap twice. An overlapping shift is now refused, with what to do instead, also when it runs into a night shift from the day before.
+- **Times as they are written on a schedule.** An assistant can send 2pm, 2:30 PM, noon or midnight for a shift, an event or a to-do, not only 14:00.
 
 ## v2.15.0 · December 6, 2026
 

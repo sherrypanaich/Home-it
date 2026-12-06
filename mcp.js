@@ -295,8 +295,19 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
   const dayArg = (v, dflt) => { const x = String(v || '').toLowerCase().trim(), t = h.today();
     if (!x) return dflt === undefined ? t : dflt; if (x === 'today') return t; if (x === 'tomorrow') return H.addDays(t, 1);
     if (!H.okDate(x)) throw new Error('Give the day as YYYY-MM-DD, like ' + t + '.'); return x; };
-  const timeArg = (v, what) => { const m = /^(\d{1,2}):(\d\d)$/.exec(String(v || '').trim()), x = m && m[1].padStart(2, '0') + ':' + m[2];
-    if (!x || !H.okTime(x)) throw new Error(`Give the ${what} in 24-hour time, like 14:00.`); return x; };
+  // 14:00, and the ways a time is written on a schedule: 2pm, 2:30 PM, noon, midnight
+  const timeArg = (v, what) => { const t = String(v || '').trim().toLowerCase().replace(/\./g, ''), m = /^(\d{1,2}):(\d\d)$/.exec(t), p = /^(\d{1,2})(?::(\d\d))?\s*(am|pm)$/.exec(t);
+    const x = m ? m[1].padStart(2, '0') + ':' + m[2] : p && +p[1] >= 1 && +p[1] <= 12 ? String(+p[1] % 12 + (p[3] === 'pm' ? 12 : 0)).padStart(2, '0') + ':' + (p[2] || '00') : t === 'noon' ? '12:00' : t === 'midnight' ? '00:00' : null;
+    if (!x || !H.okTime(x)) throw new Error(`Give the ${what} as a time, like 14:00 or 2pm.`); return x; };
+  // A shift that runs into another one that day (or into the night shift before or after it): one person can't work
+  // both, so it is the same shift with new hours, added instead of changed. The week's hours and pay counted both.
+  const clash = (s, date, start, end) => {
+    const mins = t => +t.slice(0, 2) * 60 + +t.slice(3), span = (x, off) => { const a = mins(x.start) + off, b = mins(x.end) + off; return [a, b <= a ? b + 1440 : b]; };
+    const [a, b] = span({ start, end }, 0);
+    for (const [d, off] of [[date, 0], [H.addDays(date, -1), -1440], [H.addDays(date, 1), 1440]])
+      for (const x of H.shiftsOn(s, d)) { const [c, e] = span(x, off); if (a < e && c < b) return x; }
+    return null;
+  };
   const findOne = (items, q, what) => {
     const x = String(q || '').toLowerCase().trim(); if (!x) throw new Error('Say which ' + what + '.');
     const hits = items.filter(i => i.id === q || i.t.toLowerCase() === x); const loose = hits.length ? hits : items.filter(i => i.t.toLowerCase().includes(x));
@@ -404,12 +415,14 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
           + `\nTotal ${H.fmtHours(wk.mins)}${wk.pay != null ? ', about ' + H.money(wk.pay) + ' before tax' : ''}.` + (v.next ? `\nNext shift: ${H.fmtDate(v.next.date, true)}, ${shiftText(v.next)}.` : '\nNo shifts coming up.');
       } },
     { name: 'add_shift', title: 'Add a work shift', annotations: { destructiveHint: false },
-      description: 'Adds a work shift. Times are 24-hour (14:00); an end at or before the start means it ends the next day. Set every_week=true for a shift that repeats on that weekday. Confirm the day and times with the user first.',
+      description: 'Adds a work shift. Times are 24-hour (14:00) or like 2pm; an end at or before the start means it ends the next day. A shift that overlaps one already there is refused: change that one instead. Set every_week=true for a shift that repeats on that weekday. Confirm the day and times with the user first.',
       inputSchema: { type: 'object', properties: { date: { type: 'string', description: 'YYYY-MM-DD, or "today" / "tomorrow"' }, start: { type: 'string', description: 'Like 14:00' }, end: { type: 'string', description: 'Like 22:00' }, place: { type: 'string', description: 'Default "Work"' }, every_week: { type: 'boolean', default: false } }, required: ['date', 'start', 'end'] },
       run(uid, a) {
         const date = dayArg(a.date, null); if (!date) throw new Error('Say which day.');
         const start = timeArg(a.start, 'start'), end = timeArg(a.end, 'end');
         if (H.shiftsOn(h.stateOf(uid), date).some(x => x.start === start)) throw new Error(`There is already a shift starting at ${tm(start)} on ${date}.`);
+        const over = clash(h.stateOf(uid), date, start, end);
+        if (over) throw new Error(`That overlaps the shift from ${tm(over.start)} to ${tm(over.end)} on ${H.fmtDate(over.date, true)}. If its hours changed, use change_shift on that one. If it isn’t worked that day, take it off first with remove_shift${over.rule ? ' (for a weekly shift that skips just that day)' : ''}.`);
         const msg = h.applyOp(uid, 'shift.add', { date, start, end, place: a.place, repeat: !!a.every_week });
         return `${msg}: ${H.fmtDate(date, true)}, ${tm(start)} to ${tm(end)}.`;
       } },

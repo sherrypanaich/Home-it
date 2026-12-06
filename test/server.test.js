@@ -396,6 +396,16 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match(r.content[0].text, /9:00 AM to 5:00 PM/);
   r = await tool('add_shift', { date: 'tomorrow', start: '09:00', end: '17:00' });
   assert.equal(r.isError, true);                                         // no doubles
+  // a shift that runs into one already there is the same shift with new hours: refused, with what to do instead
+  r = await tool('add_shift', { date: 'tomorrow', start: '12:00', end: '20:00' });
+  assert.equal(r.isError, true); assert.match(r.content[0].text, /That overlaps the shift from 9:00 AM to 5:00 PM on .*use change_shift.*weekly shift that skips just that day/);
+  r = await tool('add_shift', { date: 'tomorrow', start: '5pm', end: '10 PM' });   // right after it is fine, and so is a time written as on a schedule
+  assert.ok(!r.isError, r.content[0].text); assert.match(r.content[0].text, /5:00 PM to 10:00 PM/);
+  r = await tool('add_shift', { date: 'tomorrow', start: '21:30', end: '02:00' });
+  assert.equal(r.isError, true); assert.match(r.content[0].text, /overlaps the shift from 5:00 PM to 10:00 PM/);
+  assert.match((await tool('remove_shift', { date: 'tomorrow', start: '17:00' })).content[0].text, /Shift removed/);
+  r = await tool('add_shift', { date: 'tomorrow', start: 'midnight', end: 'noon' }); assert.equal(r.isError, true); assert.match(r.content[0].text, /overlaps the shift from 9:00 AM/);
+  r = await tool('add_shift', { date: 'tomorrow', start: '13 o’clock', end: '17:00' }); assert.equal(r.isError, true); assert.match(r.content[0].text, /Give the start as a time, like 14:00 or 2pm/);
   assert.match((await tool('list_shifts')).content[0].text, /Total/);
   r = await tool('remove_shift', { date: 'tomorrow' });
   assert.match(r.content[0].text, /removed for that day/);
