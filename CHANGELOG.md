@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.16.0 · December 6, 2026
+## v2.16.0 · December 8, 2026
 
 **Your shift at a glance, and the time on every page.** While you are at work the bedside screen shows how far through the shift you are, and you no longer go back to Today to see the clock.
 
