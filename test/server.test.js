@@ -186,7 +186,7 @@ test('the always-on listener talks to the app only with the laptop secret, and o
   assert.equal((await heard('set a timer for five minutes')).json.ignored, true);   // no wake word: nothing happens
   const wake = await heard('jar'); assert.equal(wake.json.listening, true);
   const r = await heard('set a timer for five minutes');   // said within a few seconds of the wake word
-  assert.equal(r.status, 200); assert.ok(!r.json.ignored); assert.ok(r.json.do.timer, JSON.stringify(r.json));
+  assert.equal(r.status, 200); assert.ok(!r.json.ignored); assert.equal(r.json.say, 'Timer for 5 minutes', JSON.stringify(r.json));
   assert.equal((await heard('set a timer for five minutes')).json.ignored, true);   // the window closes after one sentence
   assert.equal((await call('/api/voice/words')).json.listener, true);
 });
@@ -264,6 +264,9 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'Jar set a reminder', woke: true }); assert.equal(r.say, 'What should I remind you about?');
   r = await heard({ text: 'call mom' }); assert.equal(r.say, 'When should I remind you?');
   r = await heard({ text: 'in 20 minutes' }); assert.equal(r.say, 'Okay, I’ll remind you in 20 minutes to call mom');
+  // a day but no time: the day is kept for the answer, and stays out of what the reminder says
+  r = await heard({ text: 'Jar remind me tomorrow morning to take out the trash', woke: true }); assert.equal(r.say, 'What time tomorrow morning?');
+  r = await heard({ text: '9' }); assert.equal(r.say, 'Okay, I’ll remind you at 9 AM tomorrow to take out the trash');
   r = await heard({ text: 'Jar set alarm', woke: true }); r = await heard({ text: 'never mind' }); assert.equal(r.say, 'Okay');
   // not understood: says what it heard and the closest command; "yes" runs it
   r = await heard({ text: 'Jar the bill stuff', woke: true }); assert.match(r.say, /^I heard “the bill stuff”\. Did you mean “What bills are due”\?/);
@@ -382,6 +385,9 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match(r.content[0].text, /Shift today|At work now|shift is finished/); assert.match(r.content[0].text, /Laundry/); assert.match(r.content[0].text, /Weather in/);
   r = await tool('add_todo', { text: 'Oat milk', list: 'shopping' });
   assert.match(r.content[0].text, /Added “Oat milk” to Shopping/);
+  // the same to-do sent again (an assistant retries a slow call) is on the list once; ticked off, it can be added again
+  r = await tool('add_todo', { text: ' oat  milk ', list: 'shopping' }); assert.match(r.content[0].text, /“Oat milk” is already on Shopping\. Nothing was added/);
+  assert.equal((await tool('list_todos', { list: 'shopping' })).content[0].text.match(/Oat milk/g).length, 1);
   r = await tool('complete_todo', { text: 'laund' });
   assert.match(r.content[0].text, /“Laundry” is done/);
   r = await tool('complete_todo', { text: 'nothing like this' });
@@ -390,12 +396,28 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match(r.content[0].text, /9:00 AM to 5:00 PM/);
   r = await tool('add_shift', { date: 'tomorrow', start: '09:00', end: '17:00' });
   assert.equal(r.isError, true);                                         // no doubles
+  // a shift that runs into one already there is the same shift with new hours: refused, with what to do instead
+  r = await tool('add_shift', { date: 'tomorrow', start: '12:00', end: '20:00' });
+  assert.equal(r.isError, true); assert.match(r.content[0].text, /That overlaps the shift from 9:00 AM to 5:00 PM on .*use change_shift.*weekly shift that skips just that day/);
+  r = await tool('add_shift', { date: 'tomorrow', start: '5pm', end: '10 PM' });   // right after it is fine, and so is a time written as on a schedule
+  assert.ok(!r.isError, r.content[0].text); assert.match(r.content[0].text, /5:00 PM to 10:00 PM/);
+  r = await tool('add_shift', { date: 'tomorrow', start: '21:30', end: '02:00' });
+  assert.equal(r.isError, true); assert.match(r.content[0].text, /overlaps the shift from 5:00 PM to 10:00 PM/);
+  assert.match((await tool('remove_shift', { date: 'tomorrow', start: '17:00' })).content[0].text, /Shift removed/);
+  r = await tool('add_shift', { date: 'tomorrow', start: 'midnight', end: 'noon' }); assert.equal(r.isError, true); assert.match(r.content[0].text, /overlaps the shift from 9:00 AM/);
+  r = await tool('add_shift', { date: 'tomorrow', start: '13 o’clock', end: '17:00' }); assert.equal(r.isError, true); assert.match(r.content[0].text, /Give the start as a time, like 14:00 or 2pm/);
   assert.match((await tool('list_shifts')).content[0].text, /Total/);
   r = await tool('remove_shift', { date: 'tomorrow' });
   assert.match(r.content[0].text, /removed for that day/);
   r = await tool('add_event', { what: 'Dentist', date: 'tomorrow', time: '15:30' });
   assert.match(r.content[0].text, /at 3:30 PM/);
-  assert.match((await tool('list_events')).content[0].text, /Dentist/);
+  r = await tool('add_event', { what: 'dentist', date: 'tomorrow', time: '15:30' }); assert.match(r.content[0].text, /“Dentist” is already on .* at 3:30 PM\. Nothing was added/);
+  // a year that can't be meant is refused, and a day in another year is said with its year
+  r = await tool('add_event', { what: 'Far', date: '2062-12-06' }); assert.ok(r.isError); assert.match(r.content[0].text, /The year 2062 doesn’t look right/);
+  const ny = String(new Date().getFullYear() + 1);
+  r = await tool('add_event', { what: 'Passport runs out', date: ny + '-03-01' }); assert.ok(!r.isError, r.content[0].text); assert.match(r.content[0].text, new RegExp('Mar(ch)? 1, ' + ny + '\\.$'));
+  r = await tool('remove_event', { what: 'Passport runs out', date: ny + '-03-01' }); assert.ok(!r.isError, r.content[0].text);
+  assert.equal((await tool('list_events')).content[0].text.match(/Dentist/g).length, 1, 'the same event sent twice is one event');
   r = await tool('change_todo', { text: 'oat', list: 'shopping', new_text: 'Oat milk x2', move_to: 'later' });
   assert.match(r.content[0].text, /“Oat milk” is now “Oat milk x2” in To-do/);
   r = await tool('change_todo', { text: 'x2', list: 'later', move_to: 'shopping' });

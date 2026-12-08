@@ -26,12 +26,14 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
   const roomsOf = me => [...new Set(me.bulbs.map(b => b.room).filter(Boolean))];
   function pick(me, target = 'all') {
     if (target === 'all') return me.bulbs;
+    if (target.startsWith('all-but:')) { const keep = new Set(pick(me, target.slice(8)).map(b => b.mac)); return me.bulbs.filter(b => !keep.has(b.mac)); }   // "all the lights except the bedroom"
     if (target.startsWith('room:')) { const r = target.slice(5).toLowerCase(); return me.bulbs.filter(b => (b.room || '').toLowerCase() === r); }
     if (target.startsWith('mac:')) return me.bulbs.filter(b => b.mac === target.slice(4));
     return [];
   }
   function label(me, target) {
     if (target === 'all') return me.bulbs.length === 1 ? me.bulbs[0].name : 'All lights';
+    if (target.startsWith('all-but:')) return 'All lights except ' + label(me, target.slice(8)).replace(/ lights$/, '');
     if (target.startsWith('room:')) { const r = roomsOf(me).find(x => x.toLowerCase() === target.slice(5).toLowerCase()) || target.slice(5); return r + ' lights'; }
     const b = pick(me, target)[0]; return b ? b.name : 'That light';
   }

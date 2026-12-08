@@ -51,7 +51,8 @@
   // ---------- dates and times ----------
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-  const okDate = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v + 'T12:00:00Z'));
+  // A real day on the calendar: February 30 is not one (Date.parse quietly rolls it into March).
+  const okDate = v => { if (typeof v !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(v)) return false; const t = Date.parse(v + 'T12:00:00Z'); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; };
   const okTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
   const utc = date => new Date(date + 'T12:00:00Z');
   const addDays = (date, n) => new Date(utc(date).getTime() + n * 864e5).toISOString().slice(0, 10);
@@ -64,6 +65,9 @@
     return ((h % 12) || 12) + (short && !mm ? '' : ':' + pad(mm)) + ' ' + (h >= 12 ? 'PM' : 'AM'); };
   const fmtDur = m => { m = Math.max(0, Math.round(m)); const h = Math.floor(m / 60), r = m % 60; return h ? (r ? h + ' h ' + r + ' min' : h + ' h') : r + ' min'; };
   const fmtHours = m => { const h = Math.round(m / 6) / 10; return (h % 1 ? h.toFixed(1) : String(h)) + ' h'; };
+  // A year that can be meant: 2062 or 0206 for 2026 is a slip (or an assistant's), and the event was saved where nobody
+  // would ever see it while the answer said only "Wednesday, Dec 6".
+  const oddYear = (date, today) => +date.slice(0, 4) < 2000 || +date.slice(0, 4) > (+String(today || '').slice(0, 4) || new Date().getFullYear()) + 5 ? 'The year ' + date.slice(0, 4) + ' doesn’t look right. Check the day.' : '';
   const fmtDate = (date, long) => (long ? DAYS_LONG : DAYS)[dow(date)] + (long ? ', ' : ' ') + MONTHS[+date.slice(5, 7) - 1] + ' ' + +date.slice(8);
   const money = n => '$' + Math.round(n).toLocaleString('en-CA');
   // $16.49, or $1,200 when there are no cents
@@ -592,6 +596,7 @@
     },
     'shift.add'(s, a) {
       need(okDate(a.date), 'Pick a day.');
+      need(!oddYear(a.date, this.today), oddYear(a.date, this.today));
       const f = shiftArgs(a);
       need(!shiftsOn(s, a.date).some(x => x.start === f.start), 'There’s already a shift at that time on that day.');
       if (a.repeat) { need(s.rules.length < 60, 'Too many repeating shifts.'); s.rules.push({ id: this.rid('r'), dow: dow(a.date), ...f, from: a.date, skip: [] }); return 'Shift added, every ' + DAYS_LONG[dow(a.date)]; }
@@ -634,13 +639,14 @@
       const to = weekStart(a.week), from = addDays(to, -7); let n = 0;
       for (const x of s.shifts.filter(y => y.date >= from && y.date < to)) {
         const date = addDays(x.date, 7);
-        if (s.shifts.some(y => y.date === date && y.start === x.start)) continue;
+        if (shiftsOn(s, date).some(y => y.start === x.start)) continue;   // a repeating shift already there counts too
         s.shifts.push({ id: this.rid('s'), date, start: x.start, end: x.end, place: x.place }); n++;
       }
       return n ? 'Copied ' + n + ' shift' + (n === 1 ? '' : 's') : 'Nothing to copy from last week';
     },
     'event.add'(s, a) {
       const t = text(a.t); need(t, 'Give it a name.'); need(okDate(a.date), 'Pick a day.'); need(s.events.length < 2000, 'Too many events.');
+      need(!oddYear(a.date, this.today), oddYear(a.date, this.today));
       const e = { id: this.rid('e'), date: a.date, t };
       if (a.time) { need(okTime(a.time), 'Pick a time.'); e.time = a.time; }
       if (a.rep) { need(REPS.includes(a.rep), 'Repeat weekly, monthly or yearly.'); e.rep = a.rep; }
@@ -649,6 +655,7 @@
     'event.edit'(s, a) {
       const e = s.events.find(y => y.id === a.id) || bad('That one is gone.');
       const t = text(a.t); need(t, 'Give it a name.'); need(okDate(a.date), 'Pick a day.');
+      need(a.date === e.date || !oddYear(a.date, this.today), oddYear(a.date, this.today));
       need(!a.time || okTime(a.time), 'Pick a time.'); need(!a.rep || REPS.includes(a.rep), 'Repeat weekly, monthly or yearly.');
       e.t = t; e.date = a.date;
       if (a.time) e.time = a.time; else delete e.time;
