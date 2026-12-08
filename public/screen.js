@@ -31,6 +31,7 @@
     return long + ' · ' + ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()] + ' ' + d.getDate();
   }
   function hello(){ var h = now().getHours(), n = ME.name ? ', ' + ME.name : ''; return (h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + n; }
+  function minsShort(m){ m = Math.max(0, Math.round(m)); var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + (r < 10 ? '0' : '') + r : '') : r + ' min'; }
   function minsWords(m){ m = Math.max(0, Math.round(m)); var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; }
   function deg(n){ return n == null ? '–' : (n < 0 ? '−' + Math.abs(Math.round(n)) : Math.round(n)) + '°'; }
   function money(s){ return '<span class="hi-amount">' + esc(s) + '</span>'; }
@@ -140,7 +141,9 @@
       var cur = x[0] === curTab();
       return '<a class="hi-nav__item' + (cur ? ' is-current' : '') + '" href="#' + x[0] + '" data-go="' + x[0] + '"' + (cur ? ' aria-current="page"' : '') + '>' + ico(x[1], cur ? 'fill' : '') + x[2] + tabBadge(x[0]) + '</a>';
     }).join('');
-    if (rail) a += '<span class="hi-nav__spacer"></span>' + (S && S.settings.voice !== 'off' && (DEMO || (ME && ME.laptop)) ? '<button class="hi-nav__ear" data-mic type="button">' + ico('microphone') + '<span data-voicestate-short>Voice</span></button>' : '') + '<a class="hi-nav__item" href="#more" data-sheet="more">' + ico('sliders-horizontal') + 'More</a>';
+    // the time stays in sight on every page but Today, which has the big clock
+    var clk = rail && MODE === 'display' && (ui.page || ui.screen !== 'today') ? (function(){ var c = hm(H.hhmm(nowM())); return '<span class="hi-nav__clock" role="img" aria-label="' + esc(c[0] + ' ' + c[1]) + '"><b>' + c[0] + '</b><small>' + c[1] + '</small></span><span class="hi-nav__spacer"></span>'; })() : '';
+    if (rail) a += '<span class="hi-nav__spacer"></span>' + clk + (S && S.settings.voice !== 'off' && (DEMO || (ME && ME.laptop)) ? '<button class="hi-nav__ear" data-mic type="button">' + ico('microphone') + '<span data-voicestate-short>Voice</span></button>' : '') + '<a class="hi-nav__item" href="#more" data-sheet="more">' + ico('sliders-horizontal') + 'More</a>';
     return '<nav class="hi-nav' + (rail ? ' hi-nav--rail' : '') + '" aria-label="Screens">' + a + '</nav>';
   }
   function pill(kind, icon, text){ return '<span class="hi-pill' + (kind ? ' hi-pill--' + kind : '') + '">' + (icon ? ico(icon, '', 'hi-ico--sm') : '') + esc(text) + '</span>'; }
@@ -173,13 +176,15 @@
     H.shiftsOn(S, date).forEach(function(x){ rows.push({ time: x.start, title: x.place === 'Work' ? 'Work shift' : x.place, where: 'Until ' + H.fmtTime(H.hhmm(H.mins(x.start) + x.mins)), end: H.mins(x.start) + x.mins, shift: true }); });
     (V.events || []).forEach(function(e){ rows.push({ time: e.time || '', title: e.t, where: e.cal ? (e.from || 'Calendar') : e.d ? 'Done' : e.time ? '' : 'Any time today', end: e.time ? H.mins(e.time) + 60 : 1440, done: e.d, id: e.id, color: e.cal ? e.color || '' : '', hol: !!e.hol }); });
     rows.sort(function(a, b){ return (a.time || '99').localeCompare(b.time || '99'); });
-    var next = rows.filter(function(r){ return !r.done && r.time && H.mins(r.time) >= m; })[0] || rows.filter(function(r){ return !r.done && r.end > m; })[0];
+    // a shift you are in the middle of says Now; Next is the first thing still ahead
+    rows.forEach(function(r){ if (r.shift && r.time && H.mins(r.time) <= m && r.end > m) r.now = true; });
+    var next = rows.filter(function(r){ return !r.done && r.time && H.mins(r.time) >= m; })[0] || rows.filter(function(r){ return !r.done && !r.now && r.end > m; })[0];
     if (next) next.next = true;
     return rows;
   }
   function agendaRow(r){
-    return '<div class="hi-agenda' + (r.next ? ' is-next' : '') + (r.done ? ' is-done' : '') + '"><span class="hi-agenda__time">' + (r.time ? timeHtml(r.time) : 'All<small>day</small>') + '</span><div><p class="hi-agenda__title">' + esc(r.title) + '</p>'
-      + (r.where ? '<p class="hi-agenda__where">' + (r.color ? '<span class="cal__dot cal__dot--' + esc(r.color) + '"></span>' : '') + esc(r.where) + '</p>' : '') + '</div>' + (r.next ? pill('glow', '', 'Next') : '') + '</div>';
+    return '<div class="hi-agenda' + (r.next || r.now ? ' is-next' : '') + (r.done ? ' is-done' : '') + '"><span class="hi-agenda__time">' + (r.time ? timeHtml(r.time) : 'All<small>day</small>') + '</span><div><p class="hi-agenda__title">' + esc(r.title) + '</p>'
+      + (r.where ? '<p class="hi-agenda__where">' + (r.color ? '<span class="cal__dot cal__dot--' + esc(r.color) + '"></span>' : '') + esc(r.where) + '</p>' : '') + '</div>' + (r.now ? pill('glow', '', 'Now') : r.next ? pill('glow', '', 'Next') : '') + '</div>';
   }
   // Priority: High and Low show a small tag on the row; Medium shows nothing
   function prioTag(x){ var p = H.prio(x); return p === 'med' ? '' : '<span class="pri pri--' + p + '">' + H.PRIO_NAMES[p] + '</span>'; }
@@ -229,10 +234,16 @@
       // snow or freezing rain around the time you leave: the extra minutes are already in "Leave"; frost means scraping
       if (V.extra || V.scrape) out += '<div class="wx__road">' + (V.extra ? pill('alert', 'cloud-snow', (V.risk && V.risk.why ? V.risk.why : 'Snow') + ': ' + V.extra + ' min extra') : '') + (V.scrape ? pill('', 'thermometer-simple', 'Frost: scrape the windshield') : '') + '</div>';
     } else if (sh && ph === 'working'){
-      out += reading('At work', minsWords(V.endM - V.nowM + (V.endM < V.nowM ? 1440 : 0)) + '', 'Until ' + H.fmtTime(H.hhmm(V.endM)), true);
+      // how far through the shift, and when you are home again (the end plus your travel time)
+      var leftM = V.endM - V.nowM + (V.endM < V.nowM ? 1440 : 0), totM = Math.max(1, +sh.mins || leftM), doneM = Math.min(totM, Math.max(0, totM - leftM)), trav = +S.settings.travel || 0;
+      out += reading('At work', minsWords(leftM) + '', 'Until ' + H.fmtTime(H.hhmm(V.endM)), true);
+      out += '<div class="work__bar" role="img" aria-label="' + esc(minsWords(doneM) + ' of ' + minsWords(totM) + ' done') + '"><span style="width:' + Math.round(doneM / totM * 100) + '%"></span></div>';
+      out += '<dl class="' + cls + '__plan"><div><dt>Started</dt><dd>' + hm(sh.start)[0] + '</dd></div><div><dt>Worked</dt><dd>' + esc(minsShort(doneM)) + '</dd></div><div><dt>' + (trav ? 'Home' : 'Ends') + '</dt><dd>' + hm(H.hhmm((V.endM + trav) % 1440))[0] + '</dd></div></dl>';
     } else {
       var n = V.next;
       out += reading(n ? 'Next shift' : 'No shifts', n ? (n.date === H.addDays(V.date, 1) ? 'Tomorrow' : H.DAYS_LONG[H.dow(n.date)]) : 'Day off', n ? H.fmtTime(n.start) + ' to ' + H.fmtTime(H.hhmm(H.mins(n.start) + n.mins)) + (n.place && n.place !== 'Work' ? ' · ' + n.place : '') : 'Nothing booked yet');
+      // nothing booked at all: the way to add a shift is right here, not three taps away on Week
+      if (!n && !company()) out += '<div class="' + cls + '__shift">' + btn('secondary hi-btn--block', 'Add a shift', 'data-act="addshift" data-d="' + V.date + '"', 'plus') + '</div>';
     }
     return out + carBlock(cls);
   }
@@ -408,6 +419,8 @@
     var m = Math.round((Date.now() - at) / 60e3); return m < 1 ? 'Updated just now' : 'Updated ' + m + ' min ago';
   }
   function bigOf(card){ return card && card.ok ? card.big : null; }
+  // A long amount (ten thousand and up) steps its size down so it stays inside its card instead of running off the edge.
+  function fitBig(t){ var n = String(t || '').length; return n <= 7 ? '' : ' style="font-size:' + (n === 8 ? 50 : n === 9 ? 44 : n === 10 ? 40 : 36) + 'px"'; }
 
   // ---------- the display's screens ----------
   function dToday(){
@@ -418,6 +431,7 @@
     if (onCount()) pills.push(pill('glow', 'lightbulb', onCount() + ' on'));
     if (away()) pills.push(pill('cool', 'person-simple-walk', 'Away'));
     if (company()) pills.push(pill('', 'eye-slash', 'Company'));
+    if (vTimer()) pills.unshift(vtPill());
     if (TM) pills.unshift(tmPill());
     if (alertPill()) pills.unshift(alertPill());
     if (housePill()) pills.push(housePill());
@@ -464,11 +478,11 @@
     var gone = bulbs().filter(function(x){ return x.gone; });
     var auto = DEV && DEV.away;
     return '<div class="room">' + nav(true)
-      + '<section class="room__side"><p class="hi-caption">' + esc(dayCaption(true)) + '</p><h1 class="room__title">Room</h1><p class="room__sub">' + esc(sub) + '</p>'
+      + '<section class="room__side"><h1 class="room__title">Room</h1><p class="room__sub">' + esc(sub) + '</p>'
       + '<p class="hi-caption">Scenes</p>' + scene('goodnight', 'moon-stars', 'Goodnight', hasHome() ? 'Everything off, screen dims' : 'The screen dims to the clock')
       + (hasHome() ? (b.length ? scene('bright', 'sun', 'Lights on', 'Every light at full') + scene('relax', 'lamp', 'Relax', 'Warm and low, 30%') : '')
         + (away() ? scene('home', 'house-line', 'I’m home', 'Away since ' + (auto.since ? H.fmtTime(H.hhmm(new Date(auto.since).getHours() * 60 + new Date(auto.since).getMinutes())) : 'earlier'), true) : scene('out', 'person-simple-walk', 'Heading out', 'Lights and TV off'))
-        + (auto && auto.hasPhone ? '<div class="hi-setting room__away"><span>Off when I leave<span class="hi-setting__note">Everything turns off once ' + esc(auto.phone || 'your phone') + ' is out of the house</span></span><button class="hi-switch" role="switch" aria-checked="' + !!auto.auto + '" aria-label="Turn everything off when I leave" data-awayauto></button></div>' : '') : '')
+        + (auto && auto.hasPhone ? '<div class="hi-setting room__away"><span>Off when I leave<span class="hi-setting__note">All off once ' + esc(auto.phone || 'your phone') + ' leaves the house</span></span><button class="hi-switch" role="switch" aria-checked="' + !!auto.auto + '" aria-label="Turn everything off when I leave" data-awayauto></button></div>' : '') : '')
       + '<div class="room__voice">' + voiceHint(b.length ? 'lights off' : 'goodnight') + '</div></section>'
       + (hasHome() ? '<section class="room__mid"><div class="room__tiles' + (b.length > 4 ? ' room__tiles--many' : '') + '">' + tiles + '</div>' + musicCard()
         + (gone.length ? notice('wifi-slash', 'alert', gone.length > 1 ? gone.length + ' lights aren’t answering' : gone[0].name + ' is offline', 'Check the switch on the wall', '<button class="hi-btn hi-btn--secondary" data-find>Retry</button>') : '') + '</section>'
@@ -481,12 +495,12 @@
 
   function dMoney(){
     var priv = ui.priv ? ' is-private' : '';
-    if (company()) return '<div class="money' + priv + '">' + nav(true) + '<section class="money__side"><p class="hi-caption"></p><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + empty('eye-slash', '', 'Hidden while you have company', 'Money comes back tomorrow, or turn Company off under More.') + '</section></div>';
-    if (!moneyLinked()) return '<div class="money' + priv + '">' + nav(true) + '<section class="money__side"><p class="hi-caption"></p><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + empty('wallet', '', 'Split it and Budget it aren’t linked yet', 'Once they are, what you can spend, who owes what and the bills coming up show here.') + '</section></div>';
+    if (company()) return '<div class="money' + priv + '">' + nav(true) + '<section class="money__side"><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + empty('eye-slash', '', 'Hidden while you have company', 'Money comes back tomorrow, or turn Company off under More.') + '</section></div>';
+    if (!moneyLinked()) return '<div class="money' + priv + '">' + nav(true) + '<section class="money__side"><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + empty('wallet', '', 'Split it and Budget it aren’t linked yet', 'Once they are, what you can spend, who owes what and the bills coming up show here.') + '</section></div>';
     var bu = MONEY.budget, sp = MONEY.split, bl = bills(), sr = splitRows(), br = budgetRows();
     return '<div class="money' + priv + '">' + nav(true)
-      + '<section class="money__side"><p class="hi-caption">' + esc(updatedAgo()) + '</p><h1 class="money__title">Money</h1>'
-      + (bu ? '<div class="money__safe' + (!bu.ok ? ' money__safe--quiet' : bu.owe ? ' money__safe--over' : '') + '">' + reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left">' + esc(bu.big) + '</span>' : '–', bu.ok ? String(bu.sub || '').replace(/^safe to spend · /, '').replace(/^./, function(c){ return c.toUpperCase(); }) : 'Budget it isn’t answering') + (bu.ok ? safeTiles(bl) : '') + '</div>' : '')
+      + '<section class="money__side"><h1 class="money__title">Money</h1><p class="money__sub">' + esc(updatedAgo()) + '</p>'
+      + (bu ? '<div class="money__safe' + (!bu.ok ? ' money__safe--quiet' : bu.owe ? ' money__safe--over' : '') + '">' + reading('Safe to spend', bigOf(bu) ? '<span class="hi-amount hi-amount--left"' + fitBig(bu.big) + '>' + esc(bu.big) + '</span>' : '–', bu.ok ? dots(String(bu.sub || '').replace(/^safe to spend · /, '').replace(/^./, function(c){ return c.toUpperCase(); })) : 'Budget it isn’t answering') + (bu.ok ? safeTiles(bl) : '') + '</div>' : '')
       + (sp ? '<div class="money__owed">' + reading(sp.owe ? 'You owe' : 'Owed to you', bigOf(sp) ? '<span class="hi-amount hi-amount--left">' + esc(sp.big) + '</span>' : '–', sp.ok ? (sp.big === 'All square' ? 'Nobody owes anything' : 'In Split it') : 'Split it isn’t answering') + '</div>' : '')
       + '<div class="hi-setting money__hide"><span>Hide amounts<span class="hi-setting__note">Dots until you turn it off</span></span><button class="hi-switch" role="switch" aria-checked="' + ui.priv + '" aria-label="Hide amounts" data-private></button></div>'
       + '<div class="money__keys">' + btn('quiet', 'Details', 'data-page="money2"', 'chart-bar') + btn('quiet', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four') + '</div></section>'
@@ -506,6 +520,7 @@
     var pills = [];
     if (!onCount()) pills.push(pill('', 'check', 'Everything is off')); else pills.push(pill('', 'lightbulb', onCount() + ' still on'));
     if (CAR && CAR.status && CAR.status.locked === false) pills.push(pill('alert', 'lock-key', 'Car is unlocked'));
+    if (vTimer()) pills.unshift(vtPill());
     if (TM) pills.unshift(tmPill());
     if (alertPill()) pills.push(alertPill());
     var al = nextAlarm(); if (al) line = 'Alarm ' + at12(al.at) + ' · ' + line.replace(/^Tomorrow: s/, 's').replace(/^Shift/, 'shift').replace(/^Nothing booked tomorrow$/, 'nothing booked tomorrow');
@@ -637,8 +652,8 @@
   function iconBtn(icon, label, attrs, small){ return '<button class="hi-btn hi-btn--quiet hi-btn--icon' + (small ? ' hi-btn--sm' : '') + '" type="button" aria-label="' + esc(label) + '" ' + (attrs || '') + '>' + ico(icon) + '</button>'; }
   function swHtml(on, label, attrs){ return '<button class="hi-switch" type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(label) + '" ' + (attrs || '') + '></button>'; }
   function setting(name, note, ctl){ return '<div class="hi-setting"><span>' + esc(name) + (note ? '<span class="hi-setting__note">' + esc(note) + '</span>' : '') + '</span>' + ctl + '</div>'; }
-  function chipsHtml(key, opts, cur, label){
-    return '<div class="hi-chips" data-one role="group" aria-label="' + esc(label) + '">' + opts.map(function(o){ return '<button class="hi-chip" type="button" data-act="f" data-k="' + key + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
+  function chipsHtml(key, opts, cur, label, cls){
+    return '<div class="hi-chips' + (cls ? ' ' + cls : '') + '" data-one role="group" aria-label="' + esc(label) + '">' + opts.map(function(o){ return '<button class="hi-chip" type="button" data-act="f" data-k="' + key + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
   }
   function segHtml(key, opts, cur, label){
     return '<div class="hi-seg hi-seg--block" role="group" aria-label="' + esc(label) + '">' + opts.map(function(o){ return '<button class="hi-seg__item" type="button" data-act="f" data-k="' + key + '" data-v="' + esc(o[0]) + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>';
@@ -701,7 +716,7 @@
     }).join('');
     var from = w.days[0].date, to = w.days[6].date, same = from.slice(5, 7) === to.slice(5, 7);
     var sub = H.MONTHS[+from.slice(5, 7) - 1] + ' ' + +from.slice(8) + ' – ' + (same ? '' : H.MONTHS[+to.slice(5, 7) - 1] + ' ') + +to.slice(8);
-    var hours = H.fmtHours(w.mins).replace(' h', ''), pay = w.pay != null && !company() ? 'About ' + H.money(w.pay) + ' before tax · ' : '';
+    var hours = H.fmtHours(w.mins).replace(' h', ''), pay = w.pay != null && !company() && !ui.priv ? 'About ' + H.money(w.pay) + ' before tax · ' : '';
     var keys = iconBtn('caret-left', 'Last week', 'data-act="wk" data-d="-1"') + (ui.week ? btn('quiet', 'This week', 'data-act="wk" data-d="0"') : '') + iconBtn('caret-right', 'Next week', 'data-act="wk" data-d="1"')
       + btn('secondary', 'Copy last week', 'data-act="copyweek"', 'copy') + btn('primary', 'Add shift', 'data-act="addshift" data-d="' + (from <= V.date && V.date <= to ? V.date : from) + '"', 'plus');
     var foot = notice('briefcase', '', (w.mins ? hours + ' hours ' : 'No shifts ') + (ui.week ? (ui.week < 0 ? 'that week' : 'that week') : 'this week'), w.mins ? pay + shifts + ' shift' + (shifts === 1 ? '' : 's') : 'Copy last week fills it in one tap', btn('secondary', 'Hours and pay', 'data-page="pay"', 'chart-bar') + btn('quiet', 'Add an event', 'data-page="event"', 'calendar-blank'));
@@ -710,7 +725,7 @@
 
   // Hours and pay: this year, this week, week by week, month by month
   function pPay(){
-    var rate = S.settings.rate, hide = company(), months = H.months(S, V.date, 12), year = V.date.slice(0, 4);
+    var rate = S.settings.rate, hide = company() || ui.priv, months = H.months(S, V.date, 12), year = V.date.slice(0, 4);
     var yr = months.filter(function(m){ return m.ym.slice(0, 4) === year; }).reduce(function(a, m){ return a + m.mins; }, 0);
     var tw = H.week(S, V.date), weeks = [];
     for (var i = 0; i < 6; i++){ var w = H.week(S, H.addDays(V.date, -7 * i)); weeks.push(w); }
@@ -718,17 +733,17 @@
     var left = '<section class="hi-card pg__stack">' + reading('This year', rate && !hide ? H.money(yr / 60 * rate) : H.fmtHours(yr), (rate && !hide ? H.fmtHours(yr) + ' since January' : 'Since January'), true)
       + reading('This week', rate && !hide ? H.money(tw.pay) : H.fmtHours(tw.mins), H.fmtHours(tw.mins) + ' · ' + tw.days.reduce(function(a, d){ return a + d.shifts.length; }, 0) + ' shifts')
       + (rate ? '' : '<p class="pg__quiet">Add your pay rate in Settings to see pay as well as hours.</p>' + btn('secondary', 'Pay rate', 'data-act="set" data-v="general"', 'sliders-horizontal'))
-      + (hide ? '<p class="pg__quiet">Pay is hidden while you have company.</p>' : '') + '</section>';
+      + (hide ? '<p class="pg__quiet">' + (company() ? 'Pay is hidden while you have company.' : 'Pay is hidden. Turn off Hide amounts under Money to see it.') + '</p>' : '') + '</section>';
     var wk = weeks.map(function(w, i){
       var f = w.days[0].date, t = w.days[6].date;
-      return moneyRow('calendar-blank', i === 0 ? 'glow' : '', H.MONTHS[+f.slice(5, 7) - 1] + ' ' + +f.slice(8) + ' – ' + (f.slice(5, 7) === t.slice(5, 7) ? '' : H.MONTHS[+t.slice(5, 7) - 1] + ' ') + +t.slice(8), (i === 0 ? 'This week · ' : '') + H.fmtHours(w.mins), rate && !hide ? H.money(w.pay) : '');
+      return moneyRow('calendar-blank', i === 0 ? 'glow' : '', H.MONTHS[+f.slice(5, 7) - 1] + ' ' + +f.slice(8) + ' – ' + (f.slice(5, 7) === t.slice(5, 7) ? '' : H.MONTHS[+t.slice(5, 7) - 1] + ' ') + +t.slice(8), (i === 0 ? 'This week · ' : '') + (w.mins ? H.fmtHours(w.mins) : 'No shifts'), rate && !hide && w.mins ? H.money(w.pay) : '');   // a week off says so, without a row of zeros
     }).join('');
     var top = months.reduce(function(a, m){ return Math.max(a, m.mins); }, 1);
     var mo = months.slice(0, 7).map(function(m, i){
       var name = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+m.ym.slice(5) - 1] + (i === 0 && m.ym === V.date.slice(0, 7) ? ' so far' : m.ym.slice(0, 4) !== year ? ' ' + m.ym.slice(0, 4) : '');
       return meter(name, H.fmtHours(m.mins) + (rate && !hide ? ' · ' + money(H.money(m.pay)) : ''), m.mins / top * 100, i === 0 ? 'glow' : '');
     }).join('') || '<p class="pg__quiet">No shifts in the last year.</p>';
-    return pageFrame('Hours and pay', rate ? 'At ' + H.cents(rate) + ' an hour, before tax' : 'Hours from your shifts', btn('secondary', 'Week', 'data-back', 'calendar-blank'),
+    return pageFrame('Hours and pay', rate && !hide ? 'At ' + H.cents(rate) + ' an hour, before tax' : 'Hours from your shifts', btn('secondary', 'Week', 'data-back', 'calendar-blank'),
       cols('300px 1fr 1fr', '<div class="hi-page__col">' + left + '</div>' + card('Week by week', '', wk, '', 'pw') + card('Month by month', cap('Hours'), '<div class="pg__meters">' + mo + '</div>', '', 'pm')));
   }
 
@@ -739,9 +754,9 @@
     for (var i = 2; i < 5; i++){ var d = H.addDays(V.date, i); opts.push([d, H.DAYS[H.dow(d)] + ' ' + +d.slice(8)]); }
     var picked = opts.some(function(o){ return o[0] === day; });
     var form = '<section class="hi-card pg__form">' + input('t', 'What', fv('t', e ? e.t : ''), 'maxlength="80" placeholder="Dentist, birthday, oil change"')
-      + '<div class="hi-field"><span class="hi-field__label">Day</span>' + chipsHtml('date', opts.concat([[picked ? 'pick' : day, picked ? 'Pick a day' : H.fmtDate(day)]]), picked ? day : day, 'Day')
+      + '<div class="hi-field"><span class="hi-field__label">Day</span>' + chipsHtml('date', opts.concat([[picked ? 'pick' : day, picked ? 'Pick a day' : H.fmtDate(day)]]), picked ? day : day, 'Day', 'hi-chips--even')
       + (ui.f.pickDay || !picked ? '<input class="hi-field__input pg__date" type="date" data-f="date" value="' + esc(day) + '" aria-label="Pick a day">' : '') + '</div>'
-      + '<div class="pg__two"><label class="hi-field"><span class="hi-field__label">Time</span><input class="hi-field__input hi-field__input--time" type="time" data-f="time" value="' + esc(fv('time', e ? e.time || '' : '')) + '"><span class="hi-field__hint">Leave it empty for any time that day</span></label></div>'
+      + '<div class="pg__two"><label class="hi-field"><span class="hi-field__label">Time</span><input class="hi-field__input hi-field__input--time" type="time" data-f="time" value="' + esc(fv('time', e ? e.time || '' : '')) + '"><span class="hi-field__hint">Empty means any time that day</span></label></div>'
       + '<div class="hi-field"><span class="hi-field__label">Repeats</span>' + segHtml('rep', [['', 'Once'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']], fv('rep', e ? e.rep || '' : ''), 'Repeats') + '</div>'
       + '<div class="pg__formkeys">' + (e ? btn(armed('edel') ? 'danger' : 'quiet', armed('edel') ? 'Tap again to remove' : 'Remove', 'data-act="edel"', 'trash') : '') + '<button class="hi-btn hi-btn--primary hi-btn--block" type="button" data-act="esave">' + ico(e ? 'check' : 'plus', 'bold') + (e ? 'Save' : 'Add event') + '</button></div></section>';
     var up = (H.eventsOn(S, V.date).filter(function(x){ return !x.d && (!x.time || H.mins(x.time) >= V.nowM); }).map(function(x){ return { date: V.date, label: 'Today', kind: 'event', time: x.time || '', t: x.t, id: x.cal ? '' : x.id, rep: x.rep }; }))
@@ -759,7 +774,7 @@
     var items = open.map(function(x){
       var due = x.due ? H.dueLabel(x.due, V.date) : '', late = due === 'late';
       // what it is about on its own line; under it the priority, when, how much and who sent it
-      var note = [due ? (late ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + (x.time ? ' at ' + H.fmtTime(x.time) : '') : '', x.amt != null ? H.cents(x.amt) : '', x.from ? 'From ' + x.from : ''].filter(Boolean).join(' · ');
+      var note = [due ? (late ? 'Late' : due.charAt(0).toUpperCase() + due.slice(1)) + (x.time ? ' at ' + H.fmtTime(x.time) : '') : '', x.amt != null ? dots(H.cents(x.amt)) : '', x.from ? 'From ' + x.from : ''].filter(Boolean).join(' · ');
       return '<div class="hi-notice"><span class="hi-disc' + (late || H.prio(x) === 'high' ? ' hi-disc--alert' : '') + '">' + ico({ bill: 'receipt', reply: 'arrow-clockwise', remind: 'bell-ringing', info: 'sparkle' }[x.kind] || 'check') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(x.t) + '</p>' + (x.note ? '<p class="hi-notice__note">' + esc(x.note) + '</p>' : '') + (note || prioTag(x) ? '<p class="hi-notice__note ib__meta' + (late ? ' is-late' : '') + '">' + prioTag(x) + esc(note) + '</p>' : '') + '</div>'
         + '<span class="pg__nkeys">' + (x.url ? '<a class="hi-btn hi-btn--quiet hi-btn--sm" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open</a>' : '') + iconBtn('pencil-simple', 'More for ' + x.t, 'data-act="sheet" data-v="ib" data-k="' + esc(x.id) + '"', true) + btn('quiet', 'Later', 'data-act="snooze" data-v="' + esc(x.id) + '"', '', true) + btn('secondary', x.kind === 'bill' ? 'Paid' : 'Done', 'data-inbox="' + esc(x.id) + '"', 'check', true) + '</span></div>';
     }).join('');
@@ -884,7 +899,7 @@
     var c2 = card('Who owes who', cap('From Split it'), (sr.length ? sr.map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Everyone is square.' : 'Split it isn’t linked yet.') + '</p>')
       + (sp ? '<div class="hi-card__foot">' + (sp.ok && sp.big ? '<p class="pg__quiet">' + esc(sp.big === 'All square' ? 'All square' : (sp.owe ? 'You owe ' : 'Owed to you ') + '') + (sp.big === 'All square' ? '' : money(sp.big)) + '</p>' : '') + btn('secondary hi-btn--block', 'Settle up in Split it', 'data-app="split"') + '</div>' : ''), '', 'mw');
     var lately = sp && sp.more && sp.more.lines || [];
-    var c3 = card('Recent in Split it', '', lately.length ? lately.map(function(l){ return moneyRow('receipt', '', plainLine(l), '', ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Nothing new lately.' : 'Split it isn’t linked yet.') + '</p>', '', 'ml');
+    var c3 = card('Recent in Split it', '', lately.length ? lately.map(function(l){ return moneyRow('receipt', '', dots(plainLine(l)), '', ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Nothing new lately.' : 'Split it isn’t linked yet.') + '</p>', '', 'ml');
     return pageFrame('Money details', esc(updatedAgo()), btn('quiet', ui.priv ? 'Show amounts' : 'Hide amounts', 'data-private', ui.priv ? 'eye' : 'eye-slash') + btn('secondary', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four'), '<div class="pg__wrap' + priv + '">' + cols('1fr 1fr 1fr', c1 + c2 + c3) + '</div>');
   }
 
@@ -905,7 +920,7 @@
     var DAYN = [[1, 'M', 'Monday'], [2, 'T', 'Tuesday'], [3, 'W', 'Wednesday'], [4, 'T', 'Thursday'], [5, 'F', 'Friday'], [6, 'S', 'Saturday'], [0, 'S', 'Sunday']];
     var dayWord = function(d){ return d.length === 7 ? 'Every day' : d.slice().sort().join() === '1,2,3,4,5' ? 'Weekdays' : d.slice().sort().join() === '0,6' ? 'Weekends' : DAYN.filter(function(x){ return d.indexOf(x[0]) >= 0; }).map(function(x){ return x[2].slice(0, 3); }).join(' '); };
     var targetWord = function(t){ return t === 'all' ? 'All lights' : t.indexOf('room:') === 0 ? t.slice(5) : ((b.filter(function(x){ return 'mac:' + x.mac === t; })[0] || {}).name || 'A light'); };
-    var have = sch.map(function(s){ return '<div class="hi-setting"><span>' + esc(H.fmtTime(s.at)) + ' · ' + esc(s.act === 'wake' ? 'Wake-up light, ' + (s.fade || 15) + ' min' : s.act === 'on' ? 'On' : 'Off') + '<span class="hi-setting__note">' + esc(targetWord(s.target) + ' · ' + dayWord(s.days) + (s.off ? ' · paused' : '')) + '</span></span><span class="pg__ctl">' + swHtml(!s.off, 'On or paused', 'data-act="stog" data-v="' + esc(s.id) + '"') + iconBtn('trash', 'Remove', 'data-act="sdel" data-v="' + esc(s.id) + '"', true) + '</span></div>'; }).join('');
+    var have = sch.map(function(s){ return '<div class="hi-setting"><span>' + esc(H.fmtTime(s.at)) + ' · ' + esc(s.act === 'wake' ? 'Wake-up light' : s.act === 'on' ? 'On' : 'Off') + '<span class="hi-setting__note">' + esc((s.act === 'wake' ? 'Over ' + (s.fade || 15) + ' min · ' : '') + targetWord(s.target) + ' · ' + dayWord(s.days) + (s.off ? ' · paused' : '')) + '</span></span><span class="pg__ctl">' + swHtml(!s.off, 'On or paused', 'data-act="stog" data-v="' + esc(s.id) + '"') + iconBtn('trash', 'Remove', 'data-act="sdel" data-v="' + esc(s.id) + '"', true) + '</span></div>'; }).join('');
     var days = fv('sdays', [1, 2, 3, 4, 5]), act = fv('sact', 'wake'), tgt = fv('starget', 'all');
     var form = '<div class="pg__sform"><p class="hi-caption">' + (sch.length ? 'Add another' : 'Set one up') + '</p>' + segHtml('sact', [['wake', 'Wake-up light'], ['on', 'On'], ['off', 'Off']], act, 'What it does')
       + setting(act === 'wake' ? 'Starts at' : 'At', act === 'wake' ? 'Fades up from dim and warm' : '', '<input class="hi-field__input hi-field__input--time pg__time" type="time" data-f="sat" value="' + esc(fv('sat', '06:30')) + '" aria-label="Time">')
@@ -966,13 +981,13 @@
     if (!CAR || !CAR.linked) return '<section class="hi-card">' + empty('car-profile', '', 'No car yet', 'Connect a Hyundai with Bluelink to start, lock and check it from here.', btn('primary', 'Connect the car', 'data-page="carlink"', 'car-profile')) + '</section>';
     var p = CAR.prefs || {}, c = CAR.car || {};
     var c1 = card('What your car has', '', setting('Heated seats', '', swHtml(p.seats, 'The car has heated seats', 'data-act="cpref" data-k="seats"')) + setting('Heated wheel', '', swHtml(p.wheel, 'The car has a heated wheel', 'data-act="cpref" data-k="wheel"')) + setting('Cooled seats', '', swHtml(p.vented, 'The car has cooled seats', 'data-act="cpref" data-k="vented"'))
-      + '<div class="hi-field"><span class="hi-field__label">Warmth, compared with what the weather picks</span>' + segHtml('cwarm', [['-2', 'Cooler'], ['0', 'Normal'], ['2', 'Warmer']], String(p.warmer || 0), 'Warmth') + '</div>'
-      + '<div class="hi-field"><span class="hi-field__label">Run time, compared with what the weather picks</span>' + segHtml('cextra', [['-1', 'Shorter'], ['0', 'Normal'], ['1', 'Longer']], String(p.extra || 0), 'Run time') + '</div>');
+      + '<div class="hi-field"><span class="hi-field__label">Warmth</span>' + segHtml('cwarm', [['-2', 'Cooler'], ['0', 'Normal'], ['2', 'Warmer']], String(p.warmer || 0), 'Warmth') + '</div>'
+      + '<div class="hi-field"><span class="hi-field__label">Run time</span>' + segHtml('cextra', [['-1', 'Shorter'], ['0', 'Normal'], ['1', 'Longer']], String(p.extra || 0), 'Run time') + '<span class="hi-field__hint">Both are compared with what the weather picks</span></div>');
     var ps = CAR.passenger;
     var c3 = card('Passenger seat', '', '<p class="pg__quiet">' + esc(ps ? 'When ' + ps.name + '’s phone is on the home Wi-Fi, their seat warms with yours. Otherwise only your seat does. The back seats stay off.' : 'Only your seat warms. Add someone’s phone and their seat warms too, but only when that phone is on the home Wi-Fi. The back seats stay off.') + '</p>'
-      + '<form class="set__form" data-act-form="cpass">' + input('cpname', 'Name', fv('cpname', ps ? ps.name : ''), 'maxlength="30"') + input('cpmac', 'Phone’s Wi-Fi address', fv('cpmac', ps ? ps.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
-      + (ps ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'Remove ' + ps.name, 'data-act="cpassoff"', 'trash') + '</div>' : ''));
-    var c2 = card('Account', '', ready(true, [c.year, c.name, c.model].filter(Boolean).join(' '), 'Signed in to Bluelink as ' + (CAR.email || 'you') + '. The sign-in stays on this laptop.')
+      + '<form class="set__form" data-act-form="cpass">' + input('cpname', 'Name', fv('cpname', ps ? ps.name : ''), 'maxlength="30"') + input('cpmac', 'Phone’s Wi-Fi address', fv('cpmac', ps ? ps.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"')
+      + (ps ? '<div class="set__pair">' + btn('quiet', 'Remove', 'data-act="cpassoff" aria-label="Remove ' + esc(ps.name) + '"', 'trash') + '<button class="hi-btn hi-btn--secondary">Save</button></div>' : '<button class="hi-btn hi-btn--secondary">Save</button>') + '</form>');
+    var c2 = card('Account', '', ready(true, [c.year, c.name, c.model && String(c.name || '').toLowerCase().indexOf(String(c.model).toLowerCase()) < 0 ? c.model : ''].filter(Boolean).join(' '), 'Signed in to Bluelink as ' + (CAR.email || 'you') + '. The sign-in stays on this laptop.')
       + '<div class="hi-card__foot">' + btn(armed('cforget') ? 'danger hi-btn--block' : 'quiet hi-btn--block', armed('cforget') ? 'Tap again to remove the car' : 'Remove the car', 'data-act="cforget"', 'trash') + '</div>');
     return cols('1fr 1fr', c1 + '<div class="set__col">' + c3 + c2 + '</div>');
   }
@@ -1183,7 +1198,7 @@
     var body = empty('lock-key', '', title + ' needs your PIN', 'Your phone isn’t home, so private things stay closed on this screen. Lights, the TV, music, timers and lists work as usual.', btn('primary', 'Enter PIN', 'data-act="pinask"', 'lock-key-open'));
     if (ui.page) return pageFrame(title, '', '', '<section class="hi-card">' + body + '</section>');
     if (MODE === 'phone') return '<div class="p">' + pTop('') + '<div><h1 class="p__title">Money</h1></div><div class="hi-card">' + body + '</div>' + nav() + '</div>';
-    return '<div class="money">' + nav(true) + '<section class="money__side"><p class="hi-caption"></p><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + body + '</section></div>';
+    return '<div class="money">' + nav(true) + '<section class="money__side"><h1 class="money__title">Money</h1></section><section class="hi-card money__none">' + body + '</section></div>';
   }
 
   // ---------- Settings: calendars ----------
@@ -1214,8 +1229,9 @@
     var c1 = card('Who’s home', '', ready(true, 'You', a.hasPhone ? word(w.me) + ' · ' + (a.phone || 'your phone') : 'No phone saved yet. Add yours under TV, PS5 and away', a.hasPhone && w.me ? '' : 'is-waiting')
       + ready(true, pt ? pt.name : 'Your partner', pt ? word(w.partner) + (pt.fromCar ? ' · the phone saved for the passenger seat' : '') : 'Add their phone, and the house stays usable when only they are home', pt && w.partner ? '' : 'is-waiting')
       + '<form class="set__form" data-act-form="partner">' + input('ptname', 'Their name', fv('ptname', pt ? pt.name : ''), 'maxlength="30"')
-      + input('ptmac', 'Their phone’s Wi-Fi address', fv('ptmac', pt ? pt.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"', 'iPhone: Settings, Wi-Fi, ⓘ, Wi-Fi Address, with Private Wi-Fi Address off for the home Wi-Fi. Android: About phone, Wi-Fi MAC address.') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
-      + (pt && !pt.fromCar ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'Forget ' + pt.name + '’s phone', 'data-act="ptoff"', 'trash') + '</div>' : '')
+      + input('ptmac', 'Their phone’s Wi-Fi address', fv('ptmac', pt ? pt.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"', 'iPhone: Settings, Wi-Fi, ⓘ, Wi-Fi Address, with Private Wi-Fi Address off for the home Wi-Fi. Android: About phone, Wi-Fi MAC address.')
+      // Forget sits beside Save, so neither hides the other and the card needs no scrolling.
+      + (pt && !pt.fromCar ? '<div class="set__pair">' + btn('quiet', 'Forget this phone', 'data-act="ptoff" aria-label="Forget ' + esc(pt.name) + '’s phone"', 'trash') + '<button class="hi-btn hi-btn--secondary">Save</button></div>' : '<button class="hi-btn hi-btn--secondary">Save</button>') + '</form>'
       + '<p class="pg__quiet">Home it only sees whether a phone is on the home Wi-Fi. Nothing switches on or off for your partner’s phone.</p>', '', 'sw');
     return cols('1fr 1fr', c1 + pinCard());
   }
@@ -1338,12 +1354,12 @@
   function tmText(s){ s = Math.max(0, s); var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + ('0' + m).slice(-2) : m) + ':' + ('0' + x).slice(-2); }
   function tmRinging(){ return TM && TM.paused == null && TM.end <= Date.now(); }
   function tmPill(){ if (!TM) return ''; return pill(tmRinging() ? 'alert' : 'glow', 'clock-countdown', (TM.name || 'Timer') + ' ' + (tmRinging() ? 'is done' : tmText(tmLeft()))).replace('<span class="hi-pill', '<span data-act="sheet" data-v="timer" role="button" tabindex="0" class="pg__tpill hi-pill'); }
-  function timerCard(){
+  function timerCard(inSheet){
     if (!TM) {
       var mins = fv('tmin', 10);
       return '<section class="hi-card hi-timer"><div class="hi-card__head"><p class="hi-caption">' + esc(fv('tname', '') || 'Kitchen timer') + '</p></div><p class="hi-timer__time">' + mins + ':00</p>'
-        + chipsHtml('tmin', [[3, '3 min'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [25, '25 min'], [45, '45 min']], mins, 'Minutes')
-        + input('tname', 'Name, if you like', fv('tname', ''), 'maxlength="20" placeholder="Pasta, laundry"') + '<div class="hi-timer__keys">' + btn('primary', 'Start', 'data-act="tstart"', 'play') + '</div></section>';
+        + chipsHtml('tmin', [[3, '3 min'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [25, '25 min'], [45, '45 min']], mins, 'Minutes', 'hi-chips--even')
+        + input('tname', 'Name, if you like', fv('tname', ''), 'maxlength="20" placeholder="Pasta, laundry"') + '<div class="hi-timer__keys">' + (inSheet ? btn('secondary', 'Close', 'data-close') : '') + btn('primary', 'Start', 'data-act="tstart"', 'play') + '</div></section>';
     }
     var left = tmLeft(), ring = tmRinging(), pct = TM.total ? 100 - left / TM.total * 100 : 0;
     return '<section class="hi-card hi-timer' + (ring ? ' is-ringing' : '') + '"><div class="hi-card__head"><p class="hi-caption">' + esc(TM.name || 'Kitchen timer') + '</p>' + (ring ? pill('alert', 'bell-ringing', 'Ringing') : TM.paused != null ? pill('', 'pause', 'Paused') : pill('glow', '', 'Counting down')) + '</div>'
@@ -1351,8 +1367,12 @@
       + '<div class="hi-timer__keys">' + (ring ? btn('danger', 'Stop', 'data-act="tstop"', 'bell-ringing') + btn('secondary', '1 more minute', 'data-act="tmore"')
         : (TM.paused != null ? btn('primary', 'Resume', 'data-act="tresume"', 'play') : btn('secondary', 'Pause', 'data-act="tpause"', 'pause')) + btn('quiet', 'Cancel', 'data-act="tstop"')) + '</div></section>';
   }
+  // A timer set by voice is kept by the laptop (an alarm of kind 'timer'), not by this page. It shows its countdown here too.
+  function vTimer(){ var now = Date.now(); return (ALARMS || []).filter(function(a){ return a.kind === 'timer' && +a.at > now; }).sort(function(a, b){ return a.at - b.at; })[0] || null; }
+  function vtPill(){ var v = vTimer(); if (!v) return ''; return pill('glow', 'clock-countdown', 'Timer ' + tmText(Math.ceil((v.at - Date.now()) / 1000))).replace('<span class="hi-pill', '<span data-vat="' + (+v.at) + '" class="pg__vpill hi-pill'); }
   var beepT = 0;
   function tmTick(){
+    document.querySelectorAll('.pg__vpill').forEach(function(p){ var left = Math.ceil((+p.getAttribute('data-vat') - Date.now()) / 1000); if (left <= 0) p.remove(); else p.lastChild.textContent = 'Timer ' + tmText(left); });
     if (!TM) return;
     var el = document.querySelector('[data-tleft]'); if (el && !tmRinging()) el.textContent = tmText(tmLeft());
     document.querySelectorAll('.pg__tpill').forEach(function(p){ p.lastChild.textContent = (TM.name || 'Timer') + ' ' + (tmRinging() ? 'is done' : tmText(tmLeft())); });
@@ -1510,7 +1530,7 @@
         + (steps ? '<div class="hi-field"><span class="hi-field__label">It does</span><div>' + steps + '</div></div>' : '') + addF,
         (ui.f.rid ? btn(armed('rdel') ? 'danger' : 'quiet', armed('rdel') ? 'Tap again' : 'Remove', 'data-act="rdel"', 'trash') + btn('secondary', 'Run now', 'data-act="rrun"', 'play') : btn('secondary', 'Cancel', 'data-close')) + btn('primary', 'Save', 'data-act="rsave"', 'check'), 'pg__wsheet rt');
     }
-    if (sh === 'timer') return '<div class="hi-scrim" data-close></div><div class="hi-sheet pg__tsheet" role="dialog" aria-modal="true" aria-label="Kitchen timer">' + timerCard() + '<button class="hi-btn hi-btn--quiet hi-btn--block" type="button" data-close>Close</button></div>';
+    if (sh === 'timer') return '<div class="hi-scrim" data-close></div><div class="hi-sheet pg__tsheet" role="dialog" aria-modal="true" aria-label="Kitchen timer">' + timerCard(true) + (TM ? '<button class="hi-btn hi-btn--quiet hi-btn--block" type="button" data-close>Close</button>' : '') + '</div>';
     if (sh === 'newlist') return sheetWrap('nl', 'New list', 'Up to 8 of your own, like Weekend trip or Hardware store', input('lname', 'Name', fv('lname', ''), 'maxlength="24" placeholder="Weekend trip"'),
       btn('secondary', 'Cancel', 'data-close') + btn('primary', 'Add list', 'data-act="lnew"', 'plus'));
     if (sh === 'tedit'){
@@ -1555,7 +1575,7 @@
       if (fv('allsc', false) && L.scenes) scenes = Object.keys(L.scenes).map(Number);
       return sheetWrap('lc', 'Colour and timer', 'Picks change the lights right away',
         '<div class="hi-field"><span class="hi-field__label">Which lights</span>' + chipsHtml('lt', targets, lt, 'Which lights') + '</div>'
-        + '<div class="hi-field"><span class="hi-field__label">White</span><div class="hi-chips">' + WHITES.map(function(w){ return '<button class="hi-chip" type="button" data-act="lset" data-k="temp" data-v="' + w[0] + '">' + w[1] + '</button>'; }).join('') + '</div></div>'
+        + '<div class="hi-field"><span class="hi-field__label">White</span><div class="hi-chips hi-chips--even">' + WHITES.map(function(w){ return '<button class="hi-chip" type="button" data-act="lset" data-k="temp" data-v="' + w[0] + '">' + w[1] + '</button>'; }).join('') + '</div></div>'
         + '<div class="hi-field"><span class="hi-field__label">Colour</span><div class="pg__swatches">' + Object.keys(SWATCH).map(function(c){ return '<button class="pg__swatch" type="button" style="background:' + SWATCH[c] + '" aria-label="' + c + '" data-act="lset" data-k="color" data-v="' + c + '"></button>'; }).join('') + '</div></div>'
         + (scenes.length ? '<div class="hi-field"><span class="hi-field__label">Scenes</span><div class="hi-chips">' + scenes.map(function(id){ return '<button class="hi-chip" type="button" data-act="lset" data-k="scene" data-v="' + id + '">' + esc(L.scenes[id]) + '</button>'; }).join('') + '<button class="hi-chip" type="button" data-act="f" data-k="allsc" data-v="' + !fv('allsc', false) + '">' + (fv('allsc', false) ? 'Fewer' : 'More') + '</button></div></div>' : '')
         + '<div class="hi-field"><span class="hi-field__label">Your scenes</span>' + ((L.saved || []).length ? '<div class="hi-chips">' + L.saved.map(function(x){ return fv('scrm', false) ? '<button class="hi-chip" type="button" data-act="scdel" data-v="' + esc(x.id) + '" aria-label="Remove ' + esc(x.name) + '">' + ico('trash', '', 'hi-ico--sm') + esc(x.name) + '</button>' : '<button class="hi-chip" type="button" data-act="scrun" data-v="' + esc(x.id) + '">' + esc(x.name) + '</button>'; }).join('') + '<button class="hi-chip" type="button" data-act="f" data-k="scrm" data-v="' + !fv('scrm', false) + '">' + (fv('scrm', false) ? 'Done removing' : 'Remove one') + '</button></div>' : '')

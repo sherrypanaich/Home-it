@@ -29,11 +29,13 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped =
     const hours = c.ampm === 'am' ? [c.h % 12] : c.ampm === 'pm' ? [(c.h % 12) + 12] : c.h > 12 || c.h === 0 ? [c.h] : [c.h % 12, (c.h % 12) + 12];
     for (const h of hours) for (let d = 0; d <= 2; d++) {
       const t = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, h, c.m || 0, 0, 0).getTime();
-      if (t > now() + 30e3) cands.push(t);
+      if (t > now() + 30e3) cands.push({ t, h });
     }
-    cands.sort((a, b) => a - b);
-    if (tomorrow) { const tm = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1).getTime(); return cands.find(t => t >= tm) || cands[0]; }
-    return cands[0];
+    cands.sort((a, b) => a.t - b.t);
+    const tm = tomorrow ? new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1).getTime() : 0;
+    const pick = (tomorrow && cands.find(x => x.t >= tm)) || cands[0];
+    nextAt.hm = pick ? [pick.h, c.m || 0] : null;   // the clock time that was asked for (on the night the clocks go forward, 2:30 comes out as 3:30)
+    return pick && pick.t;
   }
 
   // The next time this clock time falls on one of these weekdays (Sunday = 0), after `from`.
@@ -48,16 +50,21 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped =
   }
 
   // days: it repeats on those weekdays. when: an exact moment (ms), for the alarm Home it sets from a shift.
-  function add(uid, kind, { at, inMin, t, music, tomorrow, days, when: exact, auto, for: forDay, light }) {
-    const rep = okDays(days);
+  // on: one weekday (Sunday = 0), once: the next time this clock time falls on it ("wake me at 7 on monday").
+  function add(uid, kind, { at, inMin, t, music, tomorrow, days, on, when: exact, auto, for: forDay, light }) {
+    const rep = okDays(days), onDay = okDays([on])[0];
     let when = exact || (at ? nextAt(at, tomorrow) : inMin != null ? now() + Math.max(1, Math.round(inMin * 60)) * 1000 : null);
     if (!when) bad('When should it go off?');
-    if (rep.length) { const d = new Date(when); when = nextOn(d.getHours(), d.getMinutes(), rep, now() - 30e3); }
+    // The clock time it repeats at is the one that was asked for, kept with the alarm. It used to be read back from the
+    // first ring: set on the night the clocks go forward, a 2:30 alarm rang at 3:30 that night and at 3:30 ever after.
+    const d0 = new Date(when), hm = !exact && at && nextAt.hm ? nextAt.hm : [d0.getHours(), d0.getMinutes()];
+    if (rep.length) when = nextOn(hm[0], hm[1], rep, now() - 30e3);
+    else if (onDay != null && !exact && at) when = nextOn(hm[0], hm[1], [onDay], now() - 30e3);
     if (when - now() > 8 * 864e5) bad('I can only set those up to a week ahead.');
     const list = mine(uid);
     if (list.length >= 30) bad('That’s a lot of alarms. Cancel some first.');
     const a = { id: rid(), kind, at: when, t: String(t || '').slice(0, 120), music: !!music };
-    if (rep.length) a.days = rep;
+    if (rep.length) { a.days = rep; a.hm = hm; }
     if (auto) { a.auto = String(auto); a.for = String(forDay || ''); }
     if (light) a.light = true;
     list.push(a); list.sort((x, y) => x.at - y.at); save(); changed(uid);
@@ -91,7 +98,7 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped =
       if (due.length) {
         all[uid] = mine(uid).filter(a => a.at > t);
         // one that repeats comes back for its next day, whether or not this one could ring
-        for (const a of due) if (a.days && a.days.length) { const d = new Date(a.at), next = nextOn(d.getHours(), d.getMinutes(), a.days, t); if (next) all[uid].push(Object.assign({}, a, { id: rid(), at: next })); }
+        for (const a of due) if (a.days && a.days.length) { const d = new Date(a.at), hm = Array.isArray(a.hm) ? a.hm : [d.getHours(), d.getMinutes()], next = nextOn(hm[0], hm[1], a.days, t); if (next) all[uid].push(Object.assign({}, a, { id: rid(), at: next })); }
         // One rings at a time, so each can be stopped or snoozed: the earliest rings, and the others (two in the same
         // minute, or one that comes while another is ringing) wait a minute and ring after it.
         const live = due.filter(a => t - a.at <= 30 * 60e3);   // the laptop was off: don't ring for something long gone

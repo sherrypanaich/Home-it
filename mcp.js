@@ -18,6 +18,8 @@
 //   2025-11-25 and older   the initialize handshake, as before. Nothing about it changed.
 // It also offers ready-made routines (MCP "prompts"): wording that is known to work with these tools.
 'use strict';
+// Money in a line for an assistant, with the comma the screens use: "$1,650.00" (it was "$1650.00")
+const dollars = v => (v < 0 ? '-' : '') + '$' + Math.abs(+v || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -318,8 +320,19 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
   const dayArg = (v, dflt) => { const x = String(v || '').toLowerCase().trim(), t = h.today();
     if (!x) return dflt === undefined ? t : dflt; if (x === 'today') return t; if (x === 'tomorrow') return H.addDays(t, 1);
     if (!H.okDate(x)) throw new Error('Give the day as YYYY-MM-DD, like ' + t + '.'); return x; };
-  const timeArg = (v, what) => { const m = /^(\d{1,2}):(\d\d)$/.exec(String(v || '').trim()), x = m && m[1].padStart(2, '0') + ':' + m[2];
-    if (!x || !H.okTime(x)) throw new Error(`Give the ${what} in 24-hour time, like 14:00.`); return x; };
+  // 14:00, and the ways a time is written on a schedule: 2pm, 2:30 PM, noon, midnight
+  const timeArg = (v, what) => { const t = String(v || '').trim().toLowerCase().replace(/\./g, ''), m = /^(\d{1,2}):(\d\d)$/.exec(t), p = /^(\d{1,2})(?::(\d\d))?\s*(am|pm)$/.exec(t);
+    const x = m ? m[1].padStart(2, '0') + ':' + m[2] : p && +p[1] >= 1 && +p[1] <= 12 ? String(+p[1] % 12 + (p[3] === 'pm' ? 12 : 0)).padStart(2, '0') + ':' + (p[2] || '00') : t === 'noon' ? '12:00' : t === 'midnight' ? '00:00' : null;
+    if (!x || !H.okTime(x)) throw new Error(`Give the ${what} as a time, like 14:00 or 2pm.`); return x; };
+  // A shift that runs into another one that day (or into the night shift before or after it): one person can't work
+  // both, so it is the same shift with new hours, added instead of changed. The week's hours and pay counted both.
+  const clash = (s, date, start, end) => {
+    const mins = t => +t.slice(0, 2) * 60 + +t.slice(3), span = (x, off) => { const a = mins(x.start) + off, b = mins(x.end) + off; return [a, b <= a ? b + 1440 : b]; };
+    const [a, b] = span({ start, end }, 0);
+    for (const [d, off] of [[date, 0], [H.addDays(date, -1), -1440], [H.addDays(date, 1), 1440]])
+      for (const x of H.shiftsOn(s, d)) { const [c, e] = span(x, off); if (a < e && c < b) return x; }
+    return null;
+  };
   const findOne = (items, q, what) => {
     const x = String(q || '').toLowerCase().trim(); if (!x) throw new Error('Say which ' + what + '.');
     const hits = items.filter(i => i.id === q || i.t.toLowerCase() === x); const loose = hits.length ? hits : items.filter(i => i.t.toLowerCase().includes(x));
@@ -378,6 +391,10 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'What to do or buy, up to 80 characters' }, list: { type: 'string', description: LIST_HELP }, repeat: { type: 'string', enum: ['daily', 'weekly'], description: 'Leave out for a one-off' }, by: { type: 'string', description: 'A time today it should be done by, 24-hour, like 11:30' }, priority: PRIO }, required: ['text'] },
       run(uid, a) {
         const list = listArg(a.list, h.stateOf(uid)); if (!list) throw new Error('The lists are ' + LIST_HELP);
+        // The same to-do sent again (an assistant retries when an answer is slow) is not added twice.
+        const same = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const have = (h.stateOf(uid).lists[list] || []).find(x => !x.d && same(x.t) === same(H.text(a.text)));
+        if (have && same(a.text)) return `“${have.t}” is already on ${H.listName(h.stateOf(uid), list)}. Nothing was added. To change it, use change_todo.`;
         h.applyOp(uid, 'todo.add', { t: a.text, list, rep: a.repeat || undefined, due: a.by ? timeArg(a.by, 'time') : undefined, p: prioArg(a.priority) });
         const l = h.stateOf(uid).lists[list], x = l[l.length - 1];
         return `Added “${x.t}” to ${H.listName(h.stateOf(uid), list)}${H.prio(x) === 'med' ? '' : ', ' + H.prio(x) + ' priority'}.`;
@@ -423,12 +440,14 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
           + `\nTotal ${H.fmtHours(wk.mins)}${wk.pay != null ? ', about ' + H.money(wk.pay) + ' before tax' : ''}.` + (v.next ? `\nNext shift: ${H.fmtDate(v.next.date, true)}, ${shiftText(v.next)}.` : '\nNo shifts coming up.');
       } },
     { name: 'add_shift', title: 'Add a work shift', annotations: { destructiveHint: false },
-      description: 'Adds a work shift. Times are 24-hour (14:00); an end at or before the start means it ends the next day. Set every_week=true for a shift that repeats on that weekday. Confirm the day and times with the user first.',
+      description: 'Adds a work shift. Times are 24-hour (14:00) or like 2pm; an end at or before the start means it ends the next day. A shift that overlaps one already there is refused: change that one instead. Set every_week=true for a shift that repeats on that weekday. Confirm the day and times with the user first.',
       inputSchema: { type: 'object', properties: { date: { type: 'string', description: 'YYYY-MM-DD, or "today" / "tomorrow"' }, start: { type: 'string', description: 'Like 14:00' }, end: { type: 'string', description: 'Like 22:00' }, place: { type: 'string', description: 'Default "Work"' }, every_week: { type: 'boolean', default: false } }, required: ['date', 'start', 'end'] },
       run(uid, a) {
         const date = dayArg(a.date, null); if (!date) throw new Error('Say which day.');
         const start = timeArg(a.start, 'start'), end = timeArg(a.end, 'end');
         if (H.shiftsOn(h.stateOf(uid), date).some(x => x.start === start)) throw new Error(`There is already a shift starting at ${tm(start)} on ${date}.`);
+        const over = clash(h.stateOf(uid), date, start, end);
+        if (over) throw new Error(`That overlaps the shift from ${tm(over.start)} to ${tm(over.end)} on ${H.fmtDate(over.date, true)}. If its hours changed, use change_shift on that one. If it isn’t worked that day, take it off first with remove_shift${over.rule ? ' (for a weekly shift that skips just that day)' : ''}.`);
         const msg = h.applyOp(uid, 'shift.add', { date, start, end, place: a.place, repeat: !!a.every_week });
         return `${msg}: ${H.fmtDate(date, true)}, ${tm(start)} to ${tm(end)}.`;
       } },
@@ -478,8 +497,12 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       run(uid, a) {
         const date = dayArg(a.date, null); if (!date) throw new Error('Say which day.');
         const time = a.time ? timeArg(a.time, 'time') : undefined;
+        // The same event sent again is not added twice.
+        const same = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const have = same(a.what) && h.stateOf(uid).events.find(e => e.date === date && (e.time || '') === (time || '') && same(e.t) === same(H.text(a.what)) && (e.rep || '') === (a.repeat || ''));
+        if (have) return `“${have.t}” is already on ${H.fmtDate(date, true)}${time ? ' at ' + tm(time) : ''}. Nothing was added.`;
         h.applyOp(uid, 'event.add', { t: a.what, date, time, rep: a.repeat || undefined });
-        return `Added “${H.text(a.what)}” on ${H.fmtDate(date, true)}${time ? ' at ' + tm(time) : ''}${a.repeat ? ', repeating ' + a.repeat : ''}.`;
+        return `Added “${H.text(a.what)}” on ${H.fmtDate(date, true)}${date.slice(0, 4) !== h.today().slice(0, 4) ? ', ' + date.slice(0, 4) : ''}${time ? ' at ' + tm(time) : ''}${a.repeat ? ', repeating ' + a.repeat : ''}.`;
       } },
     { name: 'change_event', title: 'Change an event', annotations: { destructiveHint: false },
       description: 'Renames an upcoming event or changes its day, time or repeat. Leave out what stays the same. Events from a linked calendar can’t be changed here.',
@@ -572,8 +595,6 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       inputSchema: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] },
       async run(uid, a) {
         const r = await h.voice(uid, String(a.command || '').slice(0, 200));
-        if (r.do && r.do.car) return r.do.car === 'confirm' ? 'The car can only be started from the home screen or the phone.' : 'The car can only be locked or turned off from the home screen or the phone.';
-        if (r.do && r.do.timer != null) return 'Timers run on the home screen; say it there.';
         return r.say || (r.do && r.do.page ? 'That opens a page on the screen; nothing to do here.' : 'Done.');
       } },
     // ---------- the inbox: what needs the person (replies, to-dos, reminders, bills, heads-ups) ----------
@@ -603,7 +624,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       inputSchema: { type: 'object', properties: { show: { type: 'string', enum: ['open', 'all'], description: 'open (default): open and snoozed. all: also finished ones.' } } },
       run(uid, a) {
         const s = h.stateOf(uid), now = Date.now(), v = H.inboxView(s, now, h.today()), d = new Date();
-        const line = x => `- [${H.KIND_NAMES[x.kind]}] ${x.t}${x.who ? ' (' + x.who + ')' : ''}${x.amt != null ? ' $' + x.amt.toFixed(2) : ''}${x.due ? ' · due ' + x.due + (x.time ? ' ' + x.time : '') : ''}${prioNote(x)} · id ${x.id}${x.key ? ' · key ' + x.key : ''}`;
+        const line = x => `- [${H.KIND_NAMES[x.kind]}] ${x.t}${x.who ? ' (' + x.who + ')' : ''}${x.amt != null ? ' ' + dollars(x.amt) : ''}${x.due ? ' · due ' + x.due + (x.time ? ' ' + x.time : '') : ''}${prioNote(x)} · id ${x.id}${x.key ? ' · key ' + x.key : ''}`;
         const out = [v.open.length ? `Open (${v.open.length}):\n` + v.open.map(line).join('\n') : 'Nothing open on the Inbox.'];
         if (v.snoozed.length) out.push(`Snoozed (${v.snoozed.length}):\n` + v.snoozed.map(x => line(x) + ' · back ' + H.whenBack(x.snooze, d)).join('\n'));
         if (a.show === 'all' && v.done.length) out.push(`Finished this week (${v.done.length}):\n` + v.done.map(line).join('\n'));
@@ -647,7 +668,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         const m = await h.money(uid).catch(() => ({})), hidden = !!m.hidden, out = [];
         const bills = hidden ? [] : H.billList(s, m.budget && m.budget.bills, t, n).filter(b => !b.paid);
         const when = d => d < t ? 'late (' + d + ')' : d === t ? 'today' : d === H.addDays(t, 1) ? 'tomorrow' : H.fmtDate(d, true);
-        if (bills.length) out.push('Bills:\n' + bills.map(b => `- ${b.n}${b.a != null ? ' $' + b.a.toFixed(2) : ''} · ${when(b.due)}${b.sub ? ' (subscription)' : ''}${b.src === 'inbox' ? ' · on the Inbox' : ''}`).join('\n'));
+        if (bills.length) out.push('Bills:\n' + bills.map(b => `- ${b.n}${b.a != null ? ' ' + dollars(b.a) : ''} · ${when(b.due)}${b.sub ? ' (subscription)' : ''}${b.src === 'inbox' ? ' · on the Inbox' : ''}`).join('\n'));
         else if (hidden) out.push('Bills are hidden while company mode is on.');
         else if (!m.budget) out.push('Budget it isn’t linked, so only bills sent to the Inbox show.');
         const items = H.inboxView(s, Date.now(), t).open.filter(x => x.due && x.due <= last && x.kind !== 'bill');
@@ -673,7 +694,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         if (pay) out.push(`Next pay: ${H.fmtDate(pay.next, true)}${pay.amount ? `, usually about $${Math.round(pay.amount).toLocaleString('en-CA')}` : ''}${pay.every ? ' (' + pay.every + ')' : ''}.`
           + (ph.worked || ph.planned ? ` Shifts since the last pay: ${H.fmtHours(ph.worked)} worked, ${H.fmtHours(ph.planned)} still scheduled${ph.gross ? `, about $${Math.round(ph.gross).toLocaleString('en-CA')} before tax at $${ph.rate}/hour` : ''}.` : ''));
         const bills = H.billList(s, m.budget && m.budget.bills, t, 14).filter(b => !b.paid);
-        if (bills.length) out.push('Bills in the next two weeks:\n' + bills.map(b => `- ${b.n}${b.a != null ? ' $' + b.a.toFixed(2) : ''} · ${b.days < 0 ? 'late (' + b.due + ')' : b.days === 0 ? 'today' : H.fmtDate(b.due, true)}${b.sub ? ' (subscription)' : ''}`).join('\n'));
+        if (bills.length) out.push('Bills in the next two weeks:\n' + bills.map(b => `- ${b.n}${b.a != null ? ' ' + dollars(b.a) : ''} · ${b.days < 0 ? 'late (' + b.due + ')' : b.days === 0 ? 'today' : H.fmtDate(b.due, true)}${b.sub ? ' (subscription)' : ''}`).join('\n'));
         const needs = appNeeds(m);
         out.push(needs.length ? 'Waiting in Split it and Budget it:\n' + needs.map(needLine).join('\n') : (m.split || m.budget ? 'Nothing is waiting in Split it or Budget it.' : ''));
         return out.filter(Boolean).join('\n\n');
@@ -752,7 +773,13 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       for (const [k, def] of Object.entries(t.inputSchema?.properties || {})) {
         const v = args[k]; if (v == null) continue;
         const types = [].concat(def.type || []);
-        if (types.includes('string') && !types.includes('object') && typeof v === 'object') throw new Error(`${k} has to be text.`);
+        if (types.includes('string') && !types.includes('object') && (typeof v === 'object' || typeof v === 'boolean')) throw new Error(`${k} has to be text.`);
+        // yes or no has to be true or false. The words "true" and "false" are read as meant; anything else is refused.
+        // (away: "false" used to count as yes: Away went on and everything at home was switched off.)
+        if (types.length === 1 && types[0] === 'boolean' && typeof v !== 'boolean') {
+          const w = typeof v === 'string' ? v.trim().toLowerCase() : '';
+          if (w === 'true' || w === 'yes') args[k] = true; else if (w === 'false' || w === 'no') args[k] = false; else throw new Error(`${k} has to be true or false.`);
+        }
         if ((types.includes('number') || types.includes('integer')) && !types.includes('string') && typeof v !== 'number') {
           const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
           if (!Number.isFinite(n)) throw new Error(`${k} has to be a number.`);
