@@ -5,7 +5,7 @@
   'use strict';
   var H = window.H, I = window.HomeIT, MODE = window.HI_MODE === 'phone' ? 'phone' : 'display', DEMO = !!window.HOMEIT_DEMO;
   var root = document.documentElement, stage = document.getElementById('stage');
-  var S = null, ME = { name: '', kiosk: false }, VERSION = '', WX = null, MONEY = {}, LIGHTS = null, DEV = null, CAR = null, V = null, MUSIC = null, ALARMS = null, WORK = null, LK = null, CALS = [], SOUND = null, BATT = null, ROUT = null, ASSIST = null, CHECK = null;
+  var S = null, ME = { name: '', kiosk: false }, VERSION = '', WX = null, MONEY = {}, LIGHTS = null, DEV = null, CAR = null, V = null, MUSIC = null, ALARMS = null, WORK = null, LK = null, CALS = [], SOUND = null, BATT = null, ROUT = null, ASSIST = null, ALEXA = null, CHECK = null;
   var store = { get: function(k){ try { return localStorage.getItem('homeit2.' + k); } catch(e){ return null; } }, set: function(k, v){ try { localStorage.setItem('homeit2.' + k, v); } catch(e){} } };
   var ui = { screen: store.get('screen') || 'today', priv: store.get('private') === '1', sheet: null, carArm: 0, goodnight: +store.get('goodnight') || 0, peek: 0, added: '', dragging: false, offline: false, minute: -1, busy: {},
     page: null, stack: [], f: {}, arm: '', armAt: 0, week: 0, set: store.get('set') || 'lights', osk: store.get('osk') !== '0', idleAt: Date.now(), kbLift: 0, carAsk: false, wasOffline: 0 };
@@ -94,7 +94,7 @@
   function loadSound(){ return api('api/sound').then(function(x){ SOUND = x; render(); }, function(){}); }
   function loadBattery(){ return api('api/battery').then(function(x){ BATT = x; render(); }, function(){}); }
   function loadRoutines(){ return api('api/routines').then(function(x){ ROUT = x; render(); }, function(){}); }
-  function loadAssist(){ return api('api/assistant').then(function(x){ ASSIST = x; render(); }, function(){}); }
+  function loadAssist(){ api('api/alexa').then(function(x){ ALEXA = x; render(); }, function(){}); return api('api/assistant').then(function(x){ ASSIST = x; render(); }, function(){}); }
   function loadRest(){ loadWeather(); loadMoney(); loadLights(); loadDevices(); loadCar(); loadMusic(); loadAlarms(); loadSound(); }
   function loadAll(){ return loadState().then(loadRest); }
 
@@ -1297,7 +1297,29 @@
       return '<div class="hi-setting"><span>' + esc(p.title) + '<span class="hi-setting__note">' + esc(p.description) + '</span></span><span class="pg__ctl">' + btn('quiet', 'Read', 'data-act="sheet" data-v="prompt" data-k="' + esc(p.name) + '"', '', true) + btn('secondary', 'Copy', 'data-act="prcopy" data-v="' + esc(p.name) + '"', 'copy', true) + '</span></div>';
     }).join('') || '<p class="pg__quiet">No routines to copy yet.</p>';
     var c2 = card('Routines to copy', '', '<div>' + rows + '</div><p class="pg__quiet">Copy one, paste it into your assistant, and ask it to run it on a schedule if it can. Assistants that list a connector’s prompts show these by themselves.</p>', '', 'ap');
-    return cols('5fr 7fr', c1 + c2);
+    return cols('5fr 7fr', '<div class="set__col">' + c1 + alexaCard() + '</div>' + c2);
+  }
+  // Alexa (alexa.js): "Alexa, ask Home it to …". The skill ID, the Echo linked with the code Alexa says, and the voice code.
+  function alexaCard(){
+    var X = ALEXA; if (!X) return card('Alexa', '', '<p class="pg__quiet">Checking…</p>');
+    var linked = (X.echos || []).length;
+    var steps = !X.skillSet ? ready(false, 'Not set up yet', 'Make your free private Alexa skill (the steps are in Home it’s alexa folder), then paste its skill ID here', 'is-waiting')
+      : linked ? ready(true, linked === 1 ? 'Your Alexa is linked' : linked + ' Alexas are linked', 'Say: Alexa, ask Home it to turn off the lights')
+      : ready(false, 'Skill saved. Link your Alexa', 'Say “Alexa, open Home it”. It reads out a link code: type it below', 'is-waiting');
+    var skill = X.skillFromEnv ? '<p class="pg__quiet">The skill ID is set in home-it.env.</p>'
+      : '<form class="pg__inline" data-act-form="axskill">' + input('axskill', X.skillSet ? 'Skill ID (saved: ' + X.skill + ')' : 'Skill ID', fv('axskill', ''), 'maxlength="60" placeholder="amzn1.ask.skill.…"') + '<button class="hi-btn hi-btn--secondary">Save</button></form>';
+    var endpoint = '<div class="hi-field"><span class="hi-field__label">Endpoint for the skill</span><code class="mu__code">' + esc(X.endpoint) + '</code></div>';
+    var link = X.skillSet ? '<form class="pg__inline" data-act-form="axlink">' + input('axlink', 'Link code from Alexa', fv('axlink', ''), 'inputmode="numeric" maxlength="6" placeholder="6 numbers"') + '<button class="hi-btn hi-btn--secondary">Link</button></form>' : '';
+    var code = '<form class="pg__inline" data-act-form="axcode">' + input('axcode', X.hasCode ? 'New voice code' : 'Voice code', fv('axcode', ''), 'type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="4 numbers"', X.hasCode ? 'Saved. Asked for the car and money when your phone isn’t home' : 'Asked for the car and money when your phone isn’t home') + '<button class="hi-btn hi-btn--secondary">Save</button></form>';
+    var money = setting('Money needs the code', X.money === 'open' ? 'Off: anyone near the Echo can hear your balances' : 'When your phone isn’t home, balances and bills wait for your voice code', swHtml(X.money !== 'open', 'Money needs the code', 'data-act="axmoney"'));
+    var D = X.details, kv = function(k, v){ return '<div class="hi-field"><span class="hi-field__label">' + esc(k) + '</span><code class="mu__code">' + esc(v) + '</code></div>'; };
+    var devs = '<p class="hi-caption">Plain phrases</p><p class="pg__quiet">“Alexa, turn off the lights”, “Alexa, turn on the TV”, “Alexa, turn on the car”, with no “ask Home it”. Your lights, scenes, TV, PS5 and car show up in the Alexa app by themselves.</p>'
+      + (D ? notice('warning', 'alert', 'Copy these now', 'They show only once. Making new ones stops these.') + kv('Client ID', D.clientId) + kv('Client secret', D.clientSecret) + kv('Lambda key (HOME_IT_KEY)', D.lambdaKey) + kv('Authorization URI', D.authUrl) + kv('Access token URI', D.tokenUrl) + kv('Home it address (HOME_IT_URL)', D.homeUrl) + kv('Scope', D.scope)
+        : (X.devicesReady ? ready(true, 'Sign-in details made', 'Link the skill in the Alexa app, then say “Alexa, discover devices”') : ''))
+      + btn('secondary hi-btn--block', X.devicesReady ? 'Make new sign-in details' : 'Make sign-in details', 'data-act="axdevices"', 'lock-key')
+      + setting('Car in plain Alexa', X.car === 'code' ? 'Off: only “Alexa, ask Home it to start my car”, with your code' : '“Alexa, turn on the car” asks “Are you sure?” and works while your phone is home', swHtml(X.car !== 'code', 'Car in plain Alexa', 'data-act="axcar"'));
+    var unlink = linked ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', linked > 1 ? 'Unlink all Alexas' : 'Unlink Alexa', 'data-act="axforget"', 'trash') + '</div>' : '';
+    return card('Alexa', '', steps + endpoint + skill + link + code + money + devs + unlink, '', 'ax');
   }
   function copyText(t){
     var done = function(){ toast('Copied'); }, old = function(){ try { var a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); document.execCommand('copy'); document.body.removeChild(a); done(); } catch(e){ toast('Couldn’t copy. Tap Read and copy it by hand.'); } };
@@ -1745,6 +1767,10 @@
     rdel: function(){ if (!armed('rdel')) return arm('rdel'); ui.arm = ''; post('api/routines', { act: 'del', id: ui.f.rid }).then(function(j){ ROUT = j; ui.sheet = null; ui.f = {}; render(); }, oops); },
     rrun: function(){ post('api/routines', { act: 'run', id: ui.f.rid }).then(function(j){ ROUT = j; render(); loadLights(); loadDevices(); }, oops); },
     rtog: function(t, d){ post('api/routines', { act: 'toggle', id: d.v }).then(function(j){ ROUT = j; render(); }, oops); },
+    axmoney: function(){ post('api/alexa/money', { open: !ALEXA || ALEXA.money !== 'open' }).then(function(j){ ALEXA = j; render(); }, oops); },
+    axdevices: function(){ post('api/alexa/devices', {}).then(function(j){ ALEXA = j; render(); }, oops); },
+    axcar: function(){ post('api/alexa/car', { mode: ALEXA && ALEXA.car === 'code' ? 'phone' : 'code' }).then(function(j){ ALEXA = j; render(); }, oops); },
+    axforget: function(){ post('api/alexa/forget', {}).then(function(j){ ALEXA = j; render(); }, oops); },
     prcopy: function(t, d){ var pr = ((ASSIST && ASSIST.prompts) || []).filter(function(y){ return y.name === d.v; })[0]; if (pr) copyText(pr.text); },
     set: function(t, d){ if (ui.page !== 'settings') openPage('settings'); ui.set = d.v; ui.f = {}; ui.arm = ''; store.set('set', d.v); render(); loadSet(d.v); },
     // lists
@@ -2015,6 +2041,9 @@
     }
     if (f.dataset.actForm === 'caladd') return op('cal.add', { name: String(fv('calname', '')).trim(), url: String(fv('calurl', '')).trim(), color: fv('calcolor', '') }).then(function(j){ if (j){ ui.f = {}; render(); } });
     if (f.dataset.actForm === 'partner') return post('api/away/partner', { name: String(fv('ptname', (DEV && DEV.partner && DEV.partner.name) || '')).trim(), mac: String(fv('ptmac', (DEV && DEV.partner && DEV.partner.mac) || '')).trim() }).then(function(){ ui.f.ptname = undefined; ui.f.ptmac = undefined; loadDevices(); }, oops);
+    if (f.dataset.actForm === 'axskill') return post('api/alexa/skill', { id: String(fv('axskill', '')).trim() }).then(function(j){ ui.f.axskill = ''; ALEXA = j; render(); }, oops);
+    if (f.dataset.actForm === 'axlink') return post('api/alexa/link', { code: String(fv('axlink', '')).trim() }).then(function(j){ ui.f.axlink = ''; ALEXA = j; render(); }, oops);
+    if (f.dataset.actForm === 'axcode') return post('api/alexa/code', { code: String(fv('axcode', '')).trim() }).then(function(j){ ui.f.axcode = ''; ALEXA = j; render(); }, oops);
     if (f.dataset.actForm === 'pinset') return post('api/lock/set', { pin: String(fv('newpin', '')).trim() }).then(function(j){ ui.f.newpin = ''; take(j); }, oops);
     if (f.dataset.actForm === 'city'){ var c = String(fv('city', '')).trim(); if (!c) return; return post('api/city', { city: c }).then(function(j){ if (j && j.state) take(j); WX = null; loadWeather(); }, oops); }
     if (f.dataset.actForm === 'ibadd'){ var it = String(fv('ibt', '')).trim(); if (!it) return; ui.f.ibt = ''; return op('inbox.add', { t: it, kind: 'todo', from: '' }); }

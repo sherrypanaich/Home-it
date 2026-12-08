@@ -1,0 +1,550 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "home it",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.YesIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": []
+        },
+        {
+          "name": "BalanceIntent",
+          "samples": [
+            "how much I have",
+            "how much do I have",
+            "how much money do I have",
+            "how much money I have",
+            "how much is in my account",
+            "how much I have in my account",
+            "how much do I have in my account",
+            "how much money is in my account",
+            "how much money I have in my account",
+            "how much is in my bank",
+            "how much I have in the bank",
+            "what's my balance",
+            "what is my balance",
+            "what my balance is",
+            "my balance",
+            "my balances",
+            "for my balance",
+            "for my balances",
+            "what's in my account",
+            "what's in my bank account",
+            "my bank balance",
+            "my account balance"
+          ],
+          "slots": []
+        },
+        {
+          "name": "CarStartIntent",
+          "samples": [
+            "start my car",
+            "start the car",
+            "to start my car",
+            "to start the car",
+            "start car",
+            "warm up my car",
+            "to warm up my car",
+            "warm up the car",
+            "to warm up the car",
+            "turn on my car",
+            "to turn on my car",
+            "remote start my car",
+            "to remote start my car"
+          ],
+          "slots": []
+        },
+        {
+          "name": "CarLockIntent",
+          "samples": [
+            "lock my car",
+            "to lock my car",
+            "lock the car",
+            "to lock the car"
+          ],
+          "slots": []
+        },
+        {
+          "name": "CarStopIntent",
+          "samples": [
+            "turn off my car",
+            "to turn off my car",
+            "turn off the car",
+            "to turn off the car",
+            "stop my car",
+            "to stop my car",
+            "stop the car",
+            "to stop the car"
+          ],
+          "slots": []
+        },
+        {
+          "name": "LightsIntent",
+          "samples": [
+            "turn {state} the lights",
+            "turn the lights {state}",
+            "turn {state} lights",
+            "lights {state}",
+            "switch {state} the lights",
+            "to turn {state} the lights",
+            "to turn the lights {state}",
+            "to switch {state} the lights",
+            "turn {state} the {room} lights",
+            "turn {state} the {room} light",
+            "turn the {room} lights {state}",
+            "turn {state} the lights in the {room}",
+            "switch {state} the {room} lights",
+            "to turn {state} the {room} lights",
+            "to turn {state} the lights in the {room}",
+            "to turn the {room} lights {state}"
+          ],
+          "slots": [
+            {
+              "name": "state",
+              "type": "LIGHT_STATE"
+            },
+            {
+              "name": "room",
+              "type": "AMAZON.Room"
+            }
+          ]
+        },
+        {
+          "name": "CodeIntent",
+          "samples": [
+            "{code}",
+            "my code is {code}",
+            "the code is {code}",
+            "code {code}",
+            "it's {code}",
+            "my voice code is {code}"
+          ],
+          "slots": [
+            {
+              "name": "code",
+              "type": "AMAZON.FOUR_DIGIT_NUMBER"
+            }
+          ]
+        },
+        {
+          "name": "OwesIntent",
+          "samples": [
+            "who owes me",
+            "who owes me money",
+            "how much do I owe",
+            "what do I owe",
+            "who do I owe",
+            "how much am I owed",
+            "my split it balance",
+            "my split balance",
+            "if I'm square",
+            "if anyone owes me"
+          ],
+          "slots": []
+        },
+        {
+          "name": "SafeToSpendIntent",
+          "samples": [
+            "how much can I spend",
+            "what's safe to spend",
+            "what can I spend",
+            "what's my safe to spend",
+            "how much is safe to spend",
+            "how much I can spend until payday",
+            "how much can I spend until payday",
+            "my spending money"
+          ],
+          "slots": []
+        },
+        {
+          "name": "BudgetIntent",
+          "samples": [
+            "how are my budgets",
+            "how's my budget",
+            "how is my budget",
+            "what's left in my budget",
+            "how much is left in my budget",
+            "my budgets",
+            "budget status",
+            "how my budgets are doing"
+          ],
+          "slots": []
+        },
+        {
+          "name": "DriveWeekIntent",
+          "samples": [
+            "how much did I make driving",
+            "how much did I make driving this week",
+            "how much did I make this week",
+            "how much did I earn this week",
+            "how much did I earn driving",
+            "how's my driving week",
+            "how is my driving week",
+            "how did driving go today",
+            "how much did I make today",
+            "how many kilometres did I drive this week",
+            "what's my pay per hour",
+            "my driving this week",
+            "my instacart week",
+            "how much did I make on instacart"
+          ],
+          "slots": []
+        },
+        {
+          "name": "OfferIntent",
+          "samples": [
+            "is {pay} dollars for {km} kilometres worth it",
+            "is {pay} dollars for {km} kilometers worth it",
+            "is {pay} dollars for {km} k worth it",
+            "if {pay} dollars for {km} kilometres is worth it",
+            "if {pay} dollars for {km} kilometers is worth it",
+            "check an offer {pay} dollars {km} kilometres",
+            "check an offer {pay} dollars {km} kilometers",
+            "check {pay} dollars for {km} kilometres",
+            "is {pay} dollars for {km} kilometres and {minutes} minutes worth it",
+            "is {pay} dollars for {km} kilometers and {minutes} minutes worth it",
+            "check an offer {pay} dollars {km} kilometres {minutes} minutes",
+            "should I take {pay} dollars for {km} kilometres",
+            "should I take {pay} dollars for {km} kilometers"
+          ],
+          "slots": [
+            {
+              "name": "pay",
+              "type": "AMAZON.NUMBER"
+            },
+            {
+              "name": "km",
+              "type": "AMAZON.NUMBER"
+            },
+            {
+              "name": "minutes",
+              "type": "AMAZON.NUMBER"
+            }
+          ]
+        },
+        {
+          "name": "CommandIntent",
+          "samples": [
+            "{words}",
+            "to {words}",
+            "please {words}",
+            "if {words}",
+            "whether {words}"
+          ],
+          "slots": [
+            {
+              "name": "words",
+              "type": "ANYTHING"
+            }
+          ]
+        }
+      ],
+      "types": [
+        {
+          "name": "LIGHT_STATE",
+          "values": [
+            {
+              "name": {
+                "value": "on"
+              }
+            },
+            {
+              "name": {
+                "value": "off"
+              }
+            }
+          ]
+        },
+        {
+          "name": "ANYTHING",
+          "values": [
+            {
+              "name": {
+                "value": "turn on the tv"
+              }
+            },
+            {
+              "name": {
+                "value": "turn off the tv"
+              }
+            },
+            {
+              "name": {
+                "value": "what's the weather"
+              }
+            },
+            {
+              "name": {
+                "value": "what's the weather tomorrow"
+              }
+            },
+            {
+              "name": {
+                "value": "set a timer for ten minutes"
+              }
+            },
+            {
+              "name": {
+                "value": "set an alarm for six thirty"
+              }
+            },
+            {
+              "name": {
+                "value": "add milk to my shopping list"
+              }
+            },
+            {
+              "name": {
+                "value": "what's on my shopping list"
+              }
+            },
+            {
+              "name": {
+                "value": "when do I work next"
+              }
+            },
+            {
+              "name": {
+                "value": "when do I get paid"
+              }
+            },
+            {
+              "name": {
+                "value": "what bills are due"
+              }
+            },
+            {
+              "name": {
+                "value": "how much do I owe"
+              }
+            },
+            {
+              "name": {
+                "value": "what's my day"
+              }
+            },
+            {
+              "name": {
+                "value": "good night"
+              }
+            },
+            {
+              "name": {
+                "value": "turn everything off"
+              }
+            },
+            {
+              "name": {
+                "value": "play some music"
+              }
+            },
+            {
+              "name": {
+                "value": "pause the music"
+              }
+            },
+            {
+              "name": {
+                "value": "turn on the ps five"
+              }
+            },
+            {
+              "name": {
+                "value": "make the lights warm white"
+              }
+            },
+            {
+              "name": {
+                "value": "set the lights to fifty percent"
+              }
+            },
+            {
+              "name": {
+                "value": "dim the bedroom lights"
+              }
+            },
+            {
+              "name": {
+                "value": "remind me in twenty minutes to check the oven"
+              }
+            },
+            {
+              "name": {
+                "value": "what's in my inbox"
+              }
+            },
+            {
+              "name": {
+                "value": "what time do I leave for work"
+              }
+            },
+            {
+              "name": {
+                "value": "am I working tomorrow"
+              }
+            },
+            {
+              "name": {
+                "value": "can I afford a new phone"
+              }
+            },
+            {
+              "name": {
+                "value": "is it going to snow"
+              }
+            },
+            {
+              "name": {
+                "value": "turn on away mode"
+              }
+            },
+            {
+              "name": {
+                "value": "I'm home"
+              }
+            },
+            {
+              "name": {
+                "value": "what's my budget"
+              }
+            },
+            {
+              "name": {
+                "value": "what's next today"
+              }
+            },
+            {
+              "name": {
+                "value": "cancel my alarm"
+              }
+            },
+            {
+              "name": {
+                "value": "what alarms do I have"
+              }
+            },
+            {
+              "name": {
+                "value": "turn the tv up"
+              }
+            },
+            {
+              "name": {
+                "value": "mute the tv"
+              }
+            },
+            {
+              "name": {
+                "value": "what time is it"
+              }
+            },
+            {
+              "name": {
+                "value": "tell me a joke"
+              }
+            },
+            {
+              "name": {
+                "value": "what are my chores"
+              }
+            },
+            {
+              "name": {
+                "value": "start the sleep sounds"
+              }
+            },
+            {
+              "name": {
+                "value": "company mode on"
+              }
+            },
+            {
+              "name": {
+                "value": "add milk to my list"
+              }
+            },
+            {
+              "name": {
+                "value": "add eggs to my shopping list"
+              }
+            },
+            {
+              "name": {
+                "value": "add call the bank to my to do list"
+              }
+            },
+            {
+              "name": {
+                "value": "remind me at five to call mom"
+              }
+            },
+            {
+              "name": {
+                "value": "remind me tomorrow at nine to pay rent"
+              }
+            },
+            {
+              "name": {
+                "value": "split forty dollars for groceries"
+              }
+            },
+            {
+              "name": {
+                "value": "I spent twelve dollars cash on lunch"
+              }
+            },
+            {
+              "name": {
+                "value": "I did the dishes"
+              }
+            },
+            {
+              "name": {
+                "value": "what's on my to do list"
+              }
+            },
+            {
+              "name": {
+                "value": "what's my next appointment"
+              }
+            },
+            {
+              "name": {
+                "value": "what's on my calendar tomorrow"
+              }
+            },
+            {
+              "name": {
+                "value": "good morning"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

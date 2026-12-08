@@ -1,5 +1,24 @@
 # What's new in Home it
 
+## v2.17.0 · December 8, 2026
+
+**Talk to Home it through Alexa.** Your Echo can now run your home, read your bank balances and start the car: “Alexa, ask Home it to turn off the lights”, “Alexa, ask Home it how much I have”, “Alexa, ask Home it to start my car”.
+
+### New
+- **Alexa.** A private Alexa skill that only your Amazon account can use. Anything Jarvis understands works after “Alexa, ask Home it …”: lights, the TV, the PS5, timers, alarms, lists, the weather, your shifts and your bills. With an Alexa routine you can drop the “ask Home it” part, so “Alexa, start my car” works too. It costs nothing and needs no Amazon server: Amazon calls Home it straight through your tunnel address. Set it up under Settings, Assistant, Alexa (the steps are in alexa/README.md).
+- **Your balances by voice.** “How much do I have” reads each account from Budget it: chequing and savings first, then what you owe on cards.
+- **All four apps through Alexa.** Budget it: safe to spend, budgets, bills. Split it: who owes whom, and “split 40 dollars for groceries” (read back first, added only on a yes). Drive it: this week's pay, hours, kilometres and pay per hour, and “is 14 dollars for 8 kilometres worth it”. Home it: to-dos (“add milk to my list”), reminders, your day, the house.
+- **Drive it is linked to Home it** by `./apps link`, so Home it can ask it about your driving (new `link-drive` command).
+- **Starting the car from Alexa.** The car warms up with the same weather plan as the Start button, and the Car page shows it came from Alexa.
+- **Plain phrases, no routines.** Your lights (one per room), saved scenes, TV, PS5 and car can show up in the Alexa app as devices, so “Alexa, turn off the lights”, “Alexa, set the bedroom lights to 30 percent”, “Alexa, turn on Movie” and “Alexa, turn on the car” work as they are. It takes a free AWS account and one small file, set up once (alexa/README.md). “Turn on the car” asks “Are you sure?” first.
+
+### Security
+- Every Alexa request must be signed by Amazon for your own skill and be less than 150 seconds old. Anything else gets nothing.
+- A new Alexa only hears a link code until you type that code into Home it while signed in.
+- **Your phone, or your voice code.** Starting the car and money answers go ahead while your phone is on the home Wi-Fi. When it isn't, “Alexa, ask Home it …” asks your 4-number voice code first, and plain “Alexa, turn on the car” doesn't start it. The code counts for one conversation, and after 5 wrong codes Alexa waits 15 minutes. Locking the car and turning it off need no code. Unlocking by voice is still never possible.
+- Alexa's devices sign in once with your Home it name and password, through a fixed Alexa app that only sends people back to Amazon's own addresses. That sign-in only works for Alexa, never for the assistant tools, and the Lambda also needs its own key.
+- The voice code is kept scrambled, and Home it keeps only a scrambled form of your Amazon ID. Alexa settings can't be changed from the bedroom screen unless your phone is home.
+
 ## v2.16.0 · December 8, 2026
 
 **Your shift at a glance, and the time on every page.** While you are at work the bedside screen shows how far through the shift you are, and you no longer go back to Today to see the clock.

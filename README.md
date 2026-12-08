@@ -168,6 +168,14 @@ Home it, [Split it](https://github.com/sherrypanaich/split-it) and [Budget it](h
 
 The big screen is a row of full pages: Home, Today, Inbox, Lights, Lists, Week, Weather, Money, Car and TV & Away. Swipe left or right, or tap a name at the bottom. The Inbox shows what needs you (sent by your assistant, or added by you) next to the bills coming up from Budget it. When Split it and Budget it are linked, it also lists what is waiting in them: a payment to confirm, a bill amount to type in, your chore, new charges to check, a budget that's over. Those open the app and clear themselves once done there.
 
+## Alexa ("Alexa, ask Home it to turn off the lights")
+
+A private Alexa skill in your own Amazon developer account sends what you say to Home it's `/alexa` address, and
+Alexa says Home it's answer. Anything Jarvis understands works, plus "how much do I have" (your Budget it
+balances) and "start my car". Requests must be signed by Amazon for your skill, a new Alexa must be linked with
+a code, and the car (and money, unless you switch it off) needs your 4-number voice code.
+No AWS account and no cost. Setup steps: [alexa/README.md](alexa/README.md).
+
 ## Connect an AI assistant (MCP)
 
 Home it has a connector so an assistant such as Claude or Meta's Muse can answer "what's my day like?", add a to-do, a shift or an event, or work the house: "turn the bedroom lights purple", "turn off the TV", "I've left, turn everything off". Tools: `home_status`, `set_lights`, `control_tv`, `control_ps5`, `set_away` and `home_command` (any command you could say to the screen), next to the day, to-do, shift, event and news tools. It can also fill your **Inbox** with things that need you (`add_update`, `list_updates`, `finish_update`, `snooze_update`, `remove_update`) and tell you what's due soon (`whats_due`). With Split it and Budget it linked, `money_today` gives your money across both in one answer (it only reads; changes go through their own connectors). Ask it to check your email each morning and send what needs a reply, bills to pay and reminders; you tick them off on the screen. It can't start the car, change settings or passwords.

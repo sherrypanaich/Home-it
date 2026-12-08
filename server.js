@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.16.0';
+const VERSION = '2.17.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -251,6 +251,7 @@ async function kioskNeedsPhone(req, p, m, url) {
   if (p === '/api/lock/set' || p === '/api/away/partner') return true;   // the PIN and whose phones count: changed from your phone, or here while it is home
   if (p === '/api/kiosk') return !(await readBody(req)).on;   // turning the bedroom-screen mark off would drop every check on this list
   if (p === '/api/assistant/signout') return true;   // signing your assistants out is done from your phone, or here while it is home
+  if (p.startsWith('/api/alexa/')) return true;   // Alexa: the skill, linking, the voice code and the money switch, the same way
   if (p === '/api/car/lock') return (await readBody(req)).on === false;
   return /^\/api\/car\/(start|link|code-send|code|pick|forget|passenger)$/.test(p);
 }
@@ -599,6 +600,40 @@ async function goodnight(uid) {
 // ---------- voice commands (commands.js reads the words; this does them) ----------
 const CMD = require('./commands');
 const MW = require('./mywords');
+// Alexa (alexa.js): a private skill sends what was said to POST /alexa; Home it answers like its own voice
+const alexa = require('./alexa')({ DATA_DIR,
+  run: (uid, words) => runVoice(uid, words, '', { alexa: true }),
+  // Split it, Budget it and Drive it questions, with the keys ./apps link made
+  appAsk: async (uid, app, tool, args) => {
+    const link = linkOf(uid, app); if (!link) throw new Error((app === 'drive' ? 'Drive it' : APPS[app].name) + ' isn’t linked to Home it yet. Run ./apps link on the laptop.');
+    if (app !== 'drive' && stateOf(uid).settings.company === today()) throw new Error('Money is hidden in company mode.');
+    return askApp(link, tool, args);
+  },
+  // Home it asked back ("Say yes or no", "split or cash?", "which group?"): the same steps as the laptop's own voice
+  followUp: async (uid, f, said) => {
+    const yes = /^(yes|yeah|yep|sure|ok|okay|do it|go ahead|please)\b/.test(said);
+    if (f.k === 'app-do') return { say: yes ? await appDo(uid, f.act) : 'Sorry, yes or no?', follow: yes ? null : f };
+    if (f.k === 'spend-where') {
+      const app = /\b(split|shared|share|house|housemates?|group)\b/.test(said) ? 'split' : /\b(cash|budget|mine|just me|me)\b/.test(said) ? 'budget' : null;
+      return app ? spendAsk(uid, Object.assign({}, f.c, { app })) : { say: 'Sorry, split or cash?', follow: f };
+    }
+    if (f.k === 'spend-group') {
+      const n = CMD.norm, w = n(said), g = (f.groups || []).find(x => n(x) === w || w.includes(n(x)) || n(x).startsWith(w));
+      return g ? spendAsk(uid, Object.assign({}, f.c, { app: 'split', group: g })) : { say: 'Sorry, which group? ' + (f.groups || []).slice(0, 4).join(', or ') + '?', follow: f };
+    }
+    return { say: 'Okay.' };
+  },
+  parse: words => CMD.parse(words, voiceCtx(ownerUid())),
+  balances: async uid => {
+    const link = linkOf(uid, 'budget'); if (!link) throw new Error('Budget it isn’t linked to Home it yet.');
+    if (stateOf(uid).settings.company === today()) throw new Error('Money is hidden in company mode.');
+    return (await askApp(link, 'get_balances')).text;
+  },
+  carStart: uid => car.start(uid, { from: 'alexa' }), carLock: uid => car.lock(uid, true, 'alexa'), carStop: uid => car.stop(uid),
+  phoneHome: uid => devices.phoneNear(uid) });
+// Alexa devices (alexa-home.js): lights, scenes, TV, PS5 and the car in the Alexa app, through your own small Lambda
+const alexaHome = require('./alexa-home')({ userOf: t => mcp.alexaUser(t), keyOk: k => alexa.keyOk(k), lights, devices, car,
+  carMode: uid => alexa.carMode(uid), phoneHome: uid => devices.phoneNear(uid) });
 const SKY_WORDS = [[0, 'clear'], [3, 'cloudy'], [48, 'foggy'], [57, 'drizzly'], [67, 'rainy'], [77, 'snowy'], [82, 'showery'], [86, 'snow showers'], [99, 'stormy']];
 const skyWords = c => (SKY_WORDS.find(([n]) => c <= n) || [0, ''])[1];
 const sayTime = t => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? ' AM' : ' PM'); };
@@ -846,7 +881,7 @@ async function runVoice(uid, words, free, o = {}) {
       return { say: await tryIt(async () => { if (c.act === 'lock') { await car.lock(uid, true, 'voice'); return 'Locking the car'; } return car.stop(uid); }) };
     }
     case 'spend': {   // "split 40 for groceries", "I spent 12 cash on lunch": read back, then a yes sends it
-      if (!o.laptop) return { say: 'Money is added by voice on the laptop only. Use Split it’s add_expense or Budget it’s add_cash_purchase.' };
+      if (!o.laptop && !o.alexa) return { say: 'Money is added by voice on the laptop only. Use Split it’s add_expense or Budget it’s add_cash_purchase.' };
       if (o.noMoney) return { say: 'I’ll keep money for when it’s just you. Add it on your phone.' };
       if (s.settings.company === today()) return { say: 'Money is hidden in company mode.' };
       const has = { split: !!linkOf(uid, 'split'), budget: !!linkOf(uid, 'budget') };
@@ -858,7 +893,7 @@ async function runVoice(uid, words, free, o = {}) {
     case 'chore':   // "I did the dishes": your chore in Split it (asks first), or a to-do with that name
       // "remove milk from the shopping list", "cross off milk": a list item, ticked off (never a Split it chore)
       if (c.list || c.lists) return tickSay(uid, c.t, c.list, c.listName);
-      if (!o.laptop) return { say: 'Chores are marked done by voice on the laptop only. Use Split it’s chore_done.' };
+      if (!o.laptop && !o.alexa) return { say: 'Chores are marked done by voice on the laptop only. Use Split it’s chore_done.' };
       return choreSay(uid, c.t);
     case 'page': return { say: '', do: { page: c.page } };
     case 'yes': case 'no': case 'cancel':
@@ -1715,6 +1750,8 @@ async function handle(req, res) {
     }   // whisper is taking in a sentence: screens glow
     return send(res, 200, await listenerHeard(uid, H.text(b.text, 200), H.text(b.free, 200), b.woke === true, H.text(b.grammar, 200), H.text(b.via, 20), okPrint(b.print)));
   }
+  if (req.url === '/alexa') return alexa.http(req, res);   // Amazon's Alexa, signed by Amazon (alexa.js)
+  if (req.url === '/alexa/home') return alexaHome.http(req, res);   // Alexa devices, from your Lambda (alexa-home.js)
   const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;
   if (fromElsewhere(req, p)) return send(res, 403, { error: 'That came from another website, so it was stopped. Open Home it itself and try again.' });
   if (await mcp.handle(req, res)) return;   // AI assistants (mcp.js)
@@ -1914,6 +1951,25 @@ async function handle(req, res) {
   }
   if (p === '/api/assistant' && m === 'GET') return send(res, 200, { connected: mcp.connected(uid), prompts: mcp.prompts(), address: mcp.address(req) });
   // Your assistants only: the keys Split it and Budget it use to reach Home it stay (they are made on the laptop: node server.js mcp-revoke removes them)
+  // Alexa: the skill ID, linking an Echo with the code it says, the voice code for the car and money (alexa.js)
+  const alexaView = () => ({ ...alexa.view(uid, mcp.address(req).replace(/\/mcp$/, '')), devicesReady: alexa.view(uid).devicesReady && mcp.alexaReady() });
+  if (p === '/api/alexa' && m === 'GET') return send(res, 200, alexaView());
+  // The Alexa sign-in details and the Lambda key, shown once. Making them again stops the old ones.
+  if (p === '/api/alexa/devices' && m === 'POST') {
+    if (!(me.owner || ownerUid() === uid)) return send(res, 403, { error: 'Only the owner can do this.' });
+    const c = mcp.alexaClient(), key = alexa.newLambdaKey(), b = mcp.address(req).replace(/\/mcp$/, '');
+    return send(res, 200, { ok: true, msg: 'Made. Copy these now: they show only once.', ...alexaView(), details: { clientId: c.id, clientSecret: c.secret, lambdaKey: key, authUrl: b + '/oauth/authorize', tokenUrl: b + '/oauth/token', homeUrl: b, scope: 'home-it' } });
+  }
+  if (p.startsWith('/api/alexa/') && m === 'POST') {
+    const b = await readBody(req, 4000), A = p.slice(11);
+    try {
+      const msg = A === 'skill' ? (me.owner || ownerUid() === uid ? alexa.setSkill(b.id) : (() => { throw new Error('Only the owner can set the skill ID.'); })())
+        : A === 'link' ? alexa.link(uid, b.code) : A === 'code' ? alexa.setCode(uid, b.code) : A === 'money' ? alexa.setMoney(uid, b.open === true) : A === 'car' ? alexa.setCarMode(uid, b.mode)
+        : A === 'forget' ? (mcp.alexaSignOut(uid), alexa.forget(uid, String(b.id || ''))) : null;
+      if (msg === null) return send(res, 404, { error: 'not found' });
+      return send(res, 200, { ok: true, msg, ...alexaView() });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
   if (p === '/api/assistant/signout' && m === 'POST') return send(res, 200, { ok: true, signedOut: mcp.revoke(uid, { keepKeys: true }) });
   if (p === '/api/events' && m === 'GET') {
     // at most 20 open screens a person: the oldest closes when one more opens
@@ -1937,8 +1993,8 @@ async function cli([cmd, ...rest]) {
   // update.sh: a note in the owner's Inbox (a release that was skipped, and why)
   if (cmd === 'update-note') { const job = { cmd, text: name.slice(0, 200) }; const a = await askServer(job); if (a && a.text) return; localCommand(job); flushDb(); return; }
   if (cmd === 'list-users') { for (const [id, u] of Object.entries(users.users)) console.log(`${u.name}${u.owner ? ' (owner)' : ''}  ${id}`); return; }
-  const link = /^(un)?link-(split|budget)$/.exec(cmd || '');
-  if (!link && !['add-user', 'set-password', 'kiosk-link', 'sample'].includes(cmd)) return console.log('Commands: add-user NAME, set-password NAME, kiosk-link NAME, sample NAME, list-users, link-split NAME, link-budget NAME, unlink-split NAME, unlink-budget NAME, mcp-key NAME, mcp-revoke NAME');
+  const link = /^(un)?link-(split|budget|drive)$/.exec(cmd || '');
+  if (!link && !['add-user', 'set-password', 'kiosk-link', 'sample'].includes(cmd)) return console.log('Commands: add-user NAME, set-password NAME, kiosk-link NAME, sample NAME, list-users, link-split NAME, link-budget NAME, link-drive NAME, unlink-split NAME, unlink-budget NAME, unlink-drive NAME, mcp-key NAME, mcp-revoke NAME');
   if (!name) return console.log(`Usage: node server.js ${cmd} NAME`);
   const found = findUser(name), job = { cmd, name };
   if (cmd === 'add-user' && found) return console.log(`${name} already exists. Use set-password to change it.`);
@@ -1948,7 +2004,7 @@ async function cli([cmd, ...rest]) {
     if (job.password.length < 8) return console.log('Too short, nothing saved.');
   }
   if (link && !link[1]) {
-    const app = APPS[link[2]].name;
+    const app = link[2] === 'drive' ? 'Drive it' : APPS[link[2]].name;
     job.url = (process.env.APP_URL || await ask(`${app} address (like http://localhost:8090): `)).trim();
     job.key = (process.env.APP_KEY || await ask(`${app} key (from "node server.js mcp-key NAME" in the ${app} folder): `)).trim();
     if (!/^https?:\/\/\S+$/.test(job.url) || !job.key) return console.log('That needs an address starting with http and a key. Nothing saved.');
@@ -1968,13 +2024,14 @@ function localCommand({ cmd, name, password, url, key, text }) {
     return { text: 'Noted' };
   }
   const found = findUser(name || '');
-  const link = /^(un)?link-(split|budget)$/.exec(cmd || '');
+  const link = /^(un)?link-(split|budget|drive)$/.exec(cmd || '');
   if (link) {
     if (!found) return { text: `No user called ${name}.` };
     const u = found[1], kind = link[2]; u.apps = u.apps || {};
     if (link[1]) delete u.apps[kind]; else u.apps[kind] = { url: String(url), key: vault.seal(String(key)) };
     for (const k of moneyCache.keys()) if (k.startsWith(found[0] + ':')) moneyCache.delete(k);
     saveUsers(); changed(found[0]);
+    if (kind === 'drive') return { text: link[1] ? `Drive it is unlinked for ${u.name}.` : `Drive it is linked. Alexa can answer about ${u.name}’s driving.` };
     return { text: link[1] ? `${APPS[kind].name} is no longer shown on ${u.name}’s screen.` : `${APPS[kind].name} is linked. Its card shows on ${u.name}’s screen within a minute.` };
   }
   if (cmd === 'add-user') {
