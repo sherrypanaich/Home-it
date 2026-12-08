@@ -588,3 +588,45 @@ a.hi-btn { text-decoration: none; }
 /* a typing form under a list of rows starts with some air, and the button under it does not touch the form's own Save */
 .hi-ready + .set__form { padding-top: var(--space-3); }
 .set__form + .hi-card__foot { margin-top: var(--space-3); }
+/* v2.16.0: at work, a bar for how far through the shift you are, over the same three tiles the leave card has */
+.work__bar { height: 8px; margin: var(--space-2) 0 0; border-radius: var(--radius-pill); background: var(--surface-200); overflow: hidden; }
+.work__bar > span { display: block; height: 100%; min-width: 8px; border-radius: inherit; background: var(--glow); }
+.work__bar + dl { border-top: 0; padding-top: var(--space-3); }
+/* v2.16.0: Room and Money start the way Inbox and Week do: the name at the top, one quiet line under it */
+.room__side, .money__side { padding-top: 0; }
+.room__title, .money__title { margin: 0; }
+.room__sub { margin: calc(var(--space-3) * -1) 0 var(--space-3); }
+.money__sub { margin: 0 0 var(--space-4); min-height: 20px; font: 500 14px/20px var(--font-sans); color: var(--ink-muted); }
+/* the time, in the side bar of every page that has no big clock */
+.hi-nav__clock { display: grid; justify-items: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+.hi-nav__clock b { font: 600 22px/26px var(--font-display); letter-spacing: -.02em; }
+.hi-nav__clock small { font: 600 11px/14px var(--font-sans); letter-spacing: .08em; color: var(--ink-muted); }
+/* v2.16.0: a short set of picks sits in even columns, so none is left alone on a second row */
+.hi-chips--even { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hi-chips--even > .hi-chip { justify-content: center; min-width: 0; padding-inline: var(--space-2); }
+.pg__tsheet .hi-timer__keys > .hi-btn { flex: 1; }
+/* the longest name in the Settings list ("Alarms and reminders") fits without being cut */
+html[data-mode="display"] .pg__pick .hi-pick { font-size: 16px; }
+
+/* v2.16.0: a day with nothing booked offers Add a shift right on the card */
+.door__shift{margin-top:16px}
+
+/* v2.16.0: the count on a tab is the same red dot as in Split it, Budget it and Drive it, at the corner of its picture with a thin ring of the tab's own colour. Amber on amber used to melt into one blob. */
+.nav__badge { background: var(--alert); color: var(--on-alert); box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 6px; font: 600 12px/20px var(--font-sans); top: 4px; right: auto; left: calc(50% + 6px); box-shadow: 0 0 0 2px var(--surface-100); }
+.hi-nav__item.is-current .nav__badge { box-shadow: 0 0 0 2px var(--surface-200); }
+/* Settings, General: both columns start on the same line, whatever sits under each field. */
+.pg__general > .pg__inline, .pg__general > .hi-field { align-self: start; }
+/* A form that can also be forgotten: the quiet Forget on the left, Save on the right, on one line. */
+.set__pair { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-1); }
+.set__pair .hi-btn { flex: none; }
+/* Settings cards: a field that follows a switch row or another field keeps its distance. */
+.hi-page .hi-card--list > .hi-setting + .hi-field, .hi-page .hi-card--list > .hi-field + .hi-field { margin-top: var(--space-3); }
+/* Only the first card in a Settings column keeps its last button in view. Lower cards are partly off the
+   screen until you scroll, and a button stuck over their text hides it. */
+.set__col > .hi-card ~ .hi-card .hi-card__foot { position: static; }
+/* Ten colours sit in two even rows of five, not seven and three. */
+.pg__swatches { display: grid; grid-template-columns: repeat(5, 48px); justify-content: space-between; gap: var(--space-3) 10px; }
+/* A time box in a settings row sits at the right edge, like a switch or a stepper does. */
+.hi-setting > .pg__time { margin-left: auto; }
+/* Settings rows get a little air above and below, so two-line notes do not touch the dividers. */
+.set__col .hi-setting, .rt .hi-setting, .hi-page .hi-card--list .hi-setting { padding-block: var(--space-2); }

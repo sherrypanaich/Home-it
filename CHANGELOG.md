@@ -1,5 +1,35 @@
 # What's new in Home it
 
+## v2.16.0 · December 8, 2026
+
+**Your shift at a glance, and the time on every page.** While you are at work the bedside screen shows how far through the shift you are, and you no longer go back to Today to see the clock.
+
+### New
+- **At work, at a glance.** During a shift the card on Today shows a bar of how far through it you are, with when you started, how long you have worked and when you will be home. It used to show one number and a lot of empty space.
+- **The time on every page.** Room, Money, Inbox, Week and the pages behind them carry the clock in the side rail.
+- **Add a shift from Today.** On a day with nothing booked, the Day off card has an Add a shift button, so a new shift is one tap away instead of three.
+- **A timer set by voice shows its countdown.** After "Jarvis, set a timer for ten minutes" a pill on Today counts down beside the weather warning, the same way the tapped kitchen timer does. It goes with the voice timer fix in v2.15.1, which makes that timer ring.
+
+### Improved
+- **Now, not Next.** A shift you are in the middle of is marked Now in the day's list.
+- **Pages start the same way.** Room and Money lead with their title in the same place as Inbox and Week. Money says how fresh its numbers are right under the title.
+- **Pop-ups end the same way.** The Timer has Close beside Start, the same as Sleep sound, and its minutes sit in two even rows. The White choices for a light sit in one even row.
+- **Hours and pay without the zeros.** A week with no shifts says "No shifts" instead of "0 h" and "$0".
+- **Off when I leave fits two lines.** The note under it is shorter, so it no longer wraps to three lines beside the switch.
+- **Settings names in full.** The list of settings on the bedside screen no longer cuts off "Alarms and reminders".
+- **Settings line up.** On General, the two columns start on the same line. On Car, "Warmth" and "Run time" are short labels with one note under them, and the car is named once ("2022 Kona", not "2022 Kona Kona").
+- **Settings rows breathe.** Rows with a two-line note (Home and night, Routines, Alarms) have a little space above and below, so the words no longer touch the lines between them. The "Wakes at" time box sits at the right edge, under "Goes dark at".
+- **A wake-up light on one line.** Its row reads "6:40 AM · Wake-up light", with how long it fades, which lights and which days underneath.
+- **Days in two even rows.** On Add an event, the six day choices sit three and three, so "Pick a day" is no longer alone on a second line.
+- **Ten colours in two even rows.** The colour dots in Colour and timer sit five and five, not seven and three.
+- **Forget sits beside Save.** For your partner's phone and the passenger seat, the Forget button used to float over the Save button. The two now share one line, Save on the right, and the card needs no scrolling. Further down a Settings column, a card's last button stays in its place instead of covering the text above it.
+
+### Fixed
+- **A big Safe to spend stays in its card.** From ten thousand dollars up, the figure on Money ran off the right edge of its amber card. It now steps its size down to fit.
+- **Hide amounts hides every amount.** With Hide amounts on, a few amounts still showed: the "a day" line under Safe to spend, the lines under Recent in Split it, the amount on an Inbox bill, and your pay on Week and on Hours and pay. They are dots now, and Hours and pay shows hours only. Your hourly rate no longer shows in that page's heading while you have company.
+- **The count on a tab is easy to spot.** On the phone's Today tab and on Inbox, the amber count sat on top of the amber picture and the two melted into one blob. The count is now the same red dot as in Split it, Budget it and Drive it, at the corner of the picture.
+- **Sign-in links you can read.** On the join page the "sign in" link was the browser's blue, hard to read on the dark card. Links on the sign-in and join pages now use the app's own colours, the same as Split it, Budget it and Drive it.
+
 ## v2.15.1 · December 8, 2026
 
 **"Start the car at 7" no longer starts it now.** Things said for later are not done right away, alarms and questions that name a day mean that day, times like "twenty past seven" are heard right, and a day that isn't on the calendar can't be saved.
