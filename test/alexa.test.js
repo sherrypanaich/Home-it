@@ -107,6 +107,18 @@ test('the car always needs the voice code; money does until it is switched off',
   assert.equal(m.a.needOf({ kind: 'multi', parts: [{ kind: 'lights' }, { kind: 'ask', what: 'bills' }] }), 'money');
 });
 
+test('with your phone home, the car and money go ahead without the code', async () => {
+  const st = { near: true }, m = make({ with: { phoneHome: async () => st } }); await linked(m); m.a.setCode('u1', '4821');
+  assert.equal(said(await m.a.handle(req('CarStartIntent'))), 'Starting the car: 6 minutes at 24°');
+  assert.equal(said(await m.a.handle(req('BalanceIntent'))), 'Chequing: $1,234.56. Visa: $320.00 owing.');
+  st.near = false;
+  assert.equal(said(await m.a.handle(req('BalanceIntent'))), 'What’s your voice code?');
+  m.a.setCode('u1', '');
+  assert.match(said(await m.a.handle(req('CarStartIntent'))), /needs a voice code/);
+  st.near = true;
+  assert.match(said(await m.a.handle(req('CarStartIntent'))), /Starting/, 'no code set, but the phone is home');
+});
+
 test('money said through Home it’s own words asks for the code too', async () => {
   const m = make(); await linked(m); m.a.setCode('u1', '4821');
   const r = await m.a.handle(req('CommandIntent', { words: 'what bills are due' }));

@@ -169,7 +169,7 @@ test.after(async () => { proc.kill(); await new Promise(r => proc.exitCode != nu
 const NEEDS_PHONE = [
   ['/api/kiosk', { on: false }], ['/api/assistant/signout', {}], ['/api/invite', {}], ['/api/lock/set', { on: false }], ['/api/away/partner', {}],
   ['/api/away/settings', { mac: 'aa:bb:cc:dd:ee:ff' }], ['/api/car/lock', { on: false }],
-  ...['skill', 'link', 'code', 'money', 'forget'].map(x => ['/api/alexa/' + x, {}]),
+  ...['skill', 'link', 'code', 'money', 'car', 'forget', 'devices'].map(x => ['/api/alexa/' + x, {}]),
   ...['start', 'link', 'code-send', 'code', 'pick', 'forget', 'passenger'].map(x => ['/api/car/' + x, {}]),
   ...['password', 'email', 'code/start', 'code/confirm', 'code/off', 'code/backup', 'signout-all'].map(x => ['/api/account/' + x, {}]),
 ];

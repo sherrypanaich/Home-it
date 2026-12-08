@@ -57,13 +57,13 @@ module.exports = function makeMcp(h) {
     for (const [k, c] of Object.entries(store.codes)) if (c.exp < now) delete store.codes[k];
     for (const [k, t] of Object.entries(store.tokens)) if ((t.exp && t.exp < now) || idle(t, last)) delete store.tokens[k];
     const live = inUse();
-    for (const [id, c] of Object.entries(store.clients)) if (!live.has(id) && now - (c.used || c.at || 0) > UNUSED_CLIENT_HOURS * 3600e3) delete store.clients[id];
+    for (const [id, c] of Object.entries(store.clients)) if (!c.keep && !live.has(id) && now - (c.used || c.at || 0) > UNUSED_CLIENT_HOURS * 3600e3) delete store.clients[id];
   };
   const inUse = () => new Set([...Object.values(store.tokens), ...Object.values(store.codes)].map(t => t.client).filter(Boolean));
   // The list of apps is full: make room by dropping the oldest ones nobody is connected through.
   const makeRoom = () => {
     const live = inUse();
-    const spare = Object.entries(store.clients).filter(([id]) => !live.has(id)).sort((a, b) => (a[1].used || a[1].at || 0) - (b[1].used || b[1].at || 0));
+    const spare = Object.entries(store.clients).filter(([id, c]) => !c.keep && !live.has(id)).sort((a, b) => (a[1].used || a[1].at || 0) - (b[1].used || b[1].at || 0));
     while (Object.keys(store.clients).length >= MAX_CLIENTS && spare.length) delete store.clients[spare.shift()[0]];
     return Object.keys(store.clients).length < MAX_CLIENTS;
   };
@@ -130,6 +130,7 @@ module.exports = function makeMcp(h) {
     const t = m ? m[1] : url.searchParams.get('key');
     const rec = t && store.tokens[sha(t)];
     if (!rec || rec.kind === 'refresh' || (rec.exp && rec.exp < Date.now()) || !h.users().users[rec.uid]) return null;
+    if (store.clients[rec.client]?.alexa) return null;   // Alexa's sign-in only works the Alexa way (alexaUser), never the assistant tools
     if (idle(rec, lastUse())) { tidy(); try { saveStore(); } catch {} return null; }
     if (Date.now() - (rec.used || 0) > 3600e3) { rec.used = Date.now(); try { saveStore(); } catch {} }   // "last used", written at most once an hour
     return { uid: rec.uid, kind: rec.kind, inLink: !m };   // kind 'key': a key made on the laptop (another of your apps); 'access': an assistant that signed in
@@ -152,6 +153,30 @@ module.exports = function makeMcp(h) {
     }
     return true;
   }
+
+  // ---------- Alexa's sign-in (alexa.js): one fixed app made in Settings, Assistant, Alexa ----------
+  // Alexa sends people back to Amazon's own addresses, which end in the skill maker's ID (pitangui.amazon.com/api/skill/link/M2…).
+  const ALEXA_BACK = ['https://pitangui.amazon.com/api/skill/link/', 'https://layla.amazon.com/api/skill/link/', 'https://alexa.amazon.co.jp/api/skill/link/'];
+  const backOk = (c, u) => c.redirect_uris.includes(u) || (!!c.alexa && typeof u === 'string' && ALEXA_BACK.some(p => u.startsWith(p) && /^[A-Za-z0-9]{6,40}$/.test(u.slice(p.length))));
+  // Makes (or makes again) the Alexa app: the old one, and every sign-in through it, stops working.
+  function alexaClient() {
+    fresh();
+    for (const [id, c] of Object.entries(store.clients)) if (c.alexa) { delete store.clients[id]; for (const [k, t] of Object.entries(store.tokens)) if (t.client === id) delete store.tokens[k]; }
+    const id = 'c_alexa_' + rand(9), secret = rand(24);
+    store.clients[id] = { name: 'Alexa', redirect_uris: [], secret: sha(secret), alexa: true, keep: true, at: Date.now() };
+    saveStore();
+    return { id, secret };
+  }
+  const alexaReady = () => { fresh(); return Object.values(store.clients).some(c => c.alexa); };
+  // Who an Alexa token belongs to: only tokens Alexa got through its own app, never an assistant's or a laptop key
+  function alexaUser(token) {
+    fresh();
+    const rec = token && store.tokens[sha(String(token))];
+    if (!rec || rec.kind !== 'access' || (rec.exp && rec.exp < Date.now()) || !store.clients[rec.client]?.alexa || !h.users().users[rec.uid]) return null;
+    if (Date.now() - (rec.used || 0) > 3600e3) { rec.used = Date.now(); try { saveStore(); } catch {} }
+    return rec.uid;
+  }
+  const alexaSignOut = uid => { fresh(); let n = 0; for (const [k, t] of Object.entries(store.tokens)) if (t.uid === uid && store.clients[t.client]?.alexa) { delete store.tokens[k]; n++; } if (n) saveStore(); return n; };
 
   // ---------- OAuth: just enough for MCP clients ----------
   // Where the assistant may be sent back to: https, http on this computer, or an app link like myapp://
@@ -224,7 +249,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       const q = req.method === 'POST' ? await readForm(req) : Object.fromEntries(url.searchParams);
       const c = await clientFor(q.client_id, req);
       if (!c) return page(res, 400, `<div class="box"><h1>Unknown app</h1><p>Try connecting Home it from your assistant again.</p></div>`);
-      if (!c.redirect_uris.includes(q.redirect_uri)) return page(res, 400, `<div class="box"><h1>That link doesn’t match</h1><p>Try connecting again from your assistant.</p></div>`);
+      if (!backOk(c, q.redirect_uri)) return page(res, 400, `<div class="box"><h1>That link doesn’t match</h1><p>Try connecting again from your assistant.</p></div>`);
       const back = params => { const u = new URL(q.redirect_uri); for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v); res.writeHead(302, { Location: u.toString(), 'Cache-Control': 'no-store' }); res.end(); };
       // Nobody has signed in yet, so a request that isn't right gets a page here, never a trip to the address the app gave
       // (anyone can register an app with any address, and a link to Home it must not pass people on to it).
@@ -828,7 +853,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
   }
 
   return {
-    cli, connected, revoke, prompts: () => prompts.map(p => ({ ...p })), address: req => base(req) + '/mcp',
+    cli, connected, revoke, alexaClient, alexaReady, alexaUser, alexaSignOut, prompts: () => prompts.map(p => ({ ...p })), address: req => base(req) + '/mcp',
     // Returns true when it handled the request.
     async handle(req, res) {
       const url = new URL(req.url, 'http://x'), p = url.pathname;

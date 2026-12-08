@@ -599,7 +599,11 @@ const alexa = require('./alexa')({ DATA_DIR,
     if (stateOf(uid).settings.company === today()) throw new Error('Money is hidden in company mode.');
     return (await askApp(link, 'get_balances')).text;
   },
-  carStart: uid => car.start(uid, { from: 'alexa' }), carLock: uid => car.lock(uid, true, 'alexa'), carStop: uid => car.stop(uid) });
+  carStart: uid => car.start(uid, { from: 'alexa' }), carLock: uid => car.lock(uid, true, 'alexa'), carStop: uid => car.stop(uid),
+  phoneHome: uid => devices.phoneNear(uid) });
+// Alexa devices (alexa-home.js): lights, scenes, TV, PS5 and the car in the Alexa app, through your own small Lambda
+const alexaHome = require('./alexa-home')({ userOf: t => mcp.alexaUser(t), keyOk: k => alexa.keyOk(k), lights, devices, car,
+  carMode: uid => alexa.carMode(uid), phoneHome: uid => devices.phoneNear(uid) });
 const SKY_WORDS = [[0, 'clear'], [3, 'cloudy'], [48, 'foggy'], [57, 'drizzly'], [67, 'rainy'], [77, 'snowy'], [82, 'showery'], [86, 'snow showers'], [99, 'stormy']];
 const skyWords = c => (SKY_WORDS.find(([n]) => c <= n) || [0, ''])[1];
 const sayTime = t => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? ' AM' : ' PM'); };
@@ -1455,6 +1459,7 @@ async function handle(req, res) {
     return send(res, 200, await listenerHeard(uid, H.text(b.text, 200), H.text(b.free, 200), b.woke === true, H.text(b.grammar, 200), H.text(b.via, 20), okPrint(b.print)));
   }
   if (req.url === '/alexa') return alexa.http(req, res);   // Amazon's Alexa, signed by Amazon (alexa.js)
+  if (req.url === '/alexa/home') return alexaHome.http(req, res);   // Alexa devices, from your Lambda (alexa-home.js)
   const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;
   if (fromElsewhere(req, p)) return send(res, 403, { error: 'That came from another website, so it was stopped. Open Home it itself and try again.' });
   if (await mcp.handle(req, res)) return;   // AI assistants (mcp.js)
@@ -1655,14 +1660,22 @@ async function handle(req, res) {
   if (p === '/api/assistant' && m === 'GET') return send(res, 200, { connected: mcp.connected(uid), prompts: mcp.prompts(), address: mcp.address(req) });
   // Your assistants only: the keys Split it and Budget it use to reach Home it stay (they are made on the laptop: node server.js mcp-revoke removes them)
   // Alexa: the skill ID, linking an Echo with the code it says, the voice code for the car and money (alexa.js)
-  if (p === '/api/alexa' && m === 'GET') return send(res, 200, alexa.view(uid, mcp.address(req).replace(/\/mcp$/, '')));
+  const alexaView = () => ({ ...alexa.view(uid, mcp.address(req).replace(/\/mcp$/, '')), devicesReady: alexa.view(uid).devicesReady && mcp.alexaReady() });
+  if (p === '/api/alexa' && m === 'GET') return send(res, 200, alexaView());
+  // The Alexa sign-in details and the Lambda key, shown once. Making them again stops the old ones.
+  if (p === '/api/alexa/devices' && m === 'POST') {
+    if (!(me.owner || ownerUid() === uid)) return send(res, 403, { error: 'Only the owner can do this.' });
+    const c = mcp.alexaClient(), key = alexa.newLambdaKey(), b = mcp.address(req).replace(/\/mcp$/, '');
+    return send(res, 200, { ok: true, msg: 'Made. Copy these now: they show only once.', ...alexaView(), details: { clientId: c.id, clientSecret: c.secret, lambdaKey: key, authUrl: b + '/oauth/authorize', tokenUrl: b + '/oauth/token', homeUrl: b, scope: 'home-it' } });
+  }
   if (p.startsWith('/api/alexa/') && m === 'POST') {
     const b = await readBody(req, 4000), A = p.slice(11);
     try {
       const msg = A === 'skill' ? (me.owner || ownerUid() === uid ? alexa.setSkill(b.id) : (() => { throw new Error('Only the owner can set the skill ID.'); })())
-        : A === 'link' ? alexa.link(uid, b.code) : A === 'code' ? alexa.setCode(uid, b.code) : A === 'money' ? alexa.setMoney(uid, b.open === true) : A === 'forget' ? alexa.forget(uid, String(b.id || '')) : null;
+        : A === 'link' ? alexa.link(uid, b.code) : A === 'code' ? alexa.setCode(uid, b.code) : A === 'money' ? alexa.setMoney(uid, b.open === true) : A === 'car' ? alexa.setCarMode(uid, b.mode)
+        : A === 'forget' ? (mcp.alexaSignOut(uid), alexa.forget(uid, String(b.id || ''))) : null;
       if (msg === null) return send(res, 404, { error: 'not found' });
-      return send(res, 200, { ok: true, msg, ...alexa.view(uid, mcp.address(req).replace(/\/mcp$/, '')) });
+      return send(res, 200, { ok: true, msg, ...alexaView() });
     } catch (e) { return send(res, 400, { error: e.message }); }
   }
   if (p === '/api/assistant/signout' && m === 'POST') return send(res, 200, { ok: true, signedOut: mcp.revoke(uid, { keepKeys: true }) });

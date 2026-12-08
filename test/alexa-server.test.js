@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
+const crypto = require('crypto');
 
 const SERVER = path.join(__dirname, '..', 'server.js');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-alexa-srv-'));
@@ -46,4 +47,40 @@ test('Alexa settings need sign-in, and /alexa turns down anything Amazon didn’
   const r = await fetch(BASE + '/alexa', { method: 'POST', headers: { 'Content-Type': 'application/json', SignatureCertChainUrl: 'https://s3.amazonaws.com/echo.api/x.pem', 'Signature-256': 'AAAA' }, body: JSON.stringify(launch()) });
   assert.equal(r.status, 400); assert.doesNotMatch(await r.text(), /link code|Sherry/);
   assert.equal((await fetch(BASE + '/alexa')).status, 405);
+});
+
+test('Alexa devices: Alexa signs in once with your Home it password, and the Lambda passes requests through', async () => {
+  const d = await call('/api/alexa/devices', {});
+  assert.equal(d.status, 200); const D = d.json.details;
+  assert.match(D.clientId, /^c_alexa_/); assert.ok(D.clientSecret && D.lambdaKey);
+  assert.equal(d.json.devicesReady, true);
+  assert.equal((await call('/api/alexa')).json.details, undefined, 'shown once');
+  const back = 'https://pitangui.amazon.com/api/skill/link/M2ABCDEFGHIJ';
+  const verifier = crypto.randomBytes(32).toString('base64url'), challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  const form = (o) => new URLSearchParams(o).toString();
+  const auth = async (redirect, pw = 'correct horse') => fetch(BASE + '/oauth/authorize', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: BASE },
+    body: form({ client_id: D.clientId, redirect_uri: redirect, response_type: 'code', state: 'st', code_challenge: challenge, code_challenge_method: 'S256', scope: 'home-it', name: 'Sherry', password: pw }) });
+  assert.equal((await auth('https://evil.example/api/skill/link/M2ABCDEFGHIJ')).status, 400, 'only Amazon’s own return addresses');
+  assert.equal((await auth('https://pitangui.amazon.com/api/skill/link/M2ABC/../../x')).status, 400);
+  const a = await auth(back);
+  assert.equal(a.status, 302); const loc = new URL(a.headers.get('location'));
+  assert.equal(loc.origin + loc.pathname, back); const code = loc.searchParams.get('code'); assert.ok(code);
+  const tok = await fetch(BASE + '/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'authorization_code', code, redirect_uri: back, client_id: D.clientId, client_secret: D.clientSecret, code_verifier: verifier }) });
+  assert.equal(tok.status, 200); const { access_token } = await tok.json();
+  // the Alexa token can't use the assistant tools
+  assert.equal((await fetch(BASE + '/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + access_token, 'Content-Type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' })).status, 401);
+  // through the Lambda file itself
+  process.env.HOME_IT_URL = BASE; process.env.HOME_IT_KEY = D.lambdaKey;
+  const { handler } = await import(path.join(__dirname, '..', 'alexa', 'lambda', 'index.mjs'));
+  const discover = { directive: { header: { namespace: 'Alexa.Discovery', name: 'Discover', messageId: '1', payloadVersion: '3' }, payload: { scope: { type: 'BearerToken', token: access_token } } } };
+  const r = await handler(discover);
+  assert.equal(r.event.header.name, 'Discover.Response'); assert.ok(Array.isArray(r.event.payload.endpoints));
+  process.env.HOME_IT_KEY = 'wrong';
+  assert.equal((await handler(discover)).event.payload.type, 'INVALID_AUTHORIZATION_CREDENTIAL');
+  process.env.HOME_IT_KEY = D.lambdaKey;
+  discover.directive.payload.scope.token = 'not-a-token';
+  assert.equal((await handler(discover)).event.payload.type, 'INVALID_AUTHORIZATION_CREDENTIAL');
+  // the car setting
+  assert.equal((await call('/api/alexa/car', { mode: 'code' })).json.car, 'code');
 });

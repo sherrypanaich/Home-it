@@ -10,9 +10,9 @@
 //   2. Your skill            the skill ID matches the one saved in Settings, Assistant, Alexa (or ALEXA_SKILL_ID).
 //   3. Your Alexa            the Amazon account must be linked: the first time, Alexa says a link code and you type
 //                            it into Home it while signed in. Nobody else's Alexa gets anything.
-//   4. Your voice code       anyone in the room can talk to an Echo, so starting the car always needs your voice
-//                            code, and money answers do too unless you switch that off. The code counts for that one
-//                            conversation only; 5 wrong codes and Alexa waits 15 minutes.
+//   4. Your phone, or your voice code   starting the car and money answers go ahead while your phone is on the home
+//                            Wi-Fi; otherwise Alexa asks your voice code (money never asks when you switch that off).
+//                            The code counts for that one conversation only; 5 wrong codes and Alexa waits 15 minutes.
 // Lights, the TV, the weather, timers, lists and the rest work like Home it's own voice, without a code.
 'use strict';
 const crypto = require('crypto');
@@ -54,7 +54,7 @@ function sayBalances(text) {
   return said.join('. ') + (list.length > 5 ? '. And ' + (list.length - 5) + ' more in Budget it' : '') + '.';
 }
 
-module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carLock, carStop, nameFor = () => '', now = () => Date.now(),
+module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carLock, carStop, phoneHome = async () => ({ near: false }), nameFor = () => '', now = () => Date.now(),
   roots = tls.rootCertificates, fetchChain = defaultFetch, skillEnv = () => process.env.ALEXA_SKILL_ID || '' }) {
   const FILE = path.join(DATA_DIR, 'alexa.json');
   // { skill: 'amzn1.ask.skill...', people: { uid: { code: { salt, hash }, money: 'code' | 'open', echos: [{ id, at, last }] } } }
@@ -157,7 +157,9 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
   // Asks for the voice code first when it's needed; acts straight away when it isn't
   async function ask(uid, want, attrs) {
     const p = me(uid), need = want.kind === 'car' ? 'car' : want.kind === 'balance' ? 'money' : want.need || '';
-    const codeNeeded = need === 'car' || (need === 'money' && p.money !== 'open');
+    let codeNeeded = need === 'car' || (need === 'money' && p.money !== 'open');
+    // Sherry's rule (Dec 8): your phone on the home Wi-Fi is enough; away from it, the voice code
+    if (codeNeeded && !attrs.ok) { const n = await Promise.race([phoneHome(uid).catch(() => null), new Promise(r => setTimeout(() => r(null), 3000))]); if (n && n.near) codeNeeded = false; }
     if (codeNeeded && !attrs.ok) {
       if (!p.code) return answer(need === 'car' ? 'Starting the car needs a voice code. Set one in Home it, Settings, Assistant, Alexa.' : 'Money needs a voice code. Set one in Home it, Settings, Assistant, Alexa, or switch the code off for money there.');
       if (missOf(uid) >= MISSES) return answer('Too many wrong codes. Wait 15 minutes.');
@@ -247,7 +249,7 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
   function view(uid, base) {
     const p = db.people[uid] || { echos: [], money: 'code', code: null };
     return { skillSet: !!skillId(), skillFromEnv: !!skillEnv(), skill: skillId() ? skillId().slice(0, 22) + '…' + skillId().slice(-6) : '', endpoint: String(base || '').replace(/\/$/, '') + '/alexa',
-      hasCode: !!p.code, money: p.money === 'open' ? 'open' : 'code', echos: (p.echos || []).map(e => ({ id: e.id, at: e.at, last: e.last || null })) };
+      hasCode: !!p.code, money: p.money === 'open' ? 'open' : 'code', car: p.car === 'code' ? 'code' : 'phone', devicesReady: !!db.lambda, echos: (p.echos || []).map(e => ({ id: e.id, at: e.at, last: e.last || null })) };
   }
   function setSkill(id) {
     const v = String(id || '').trim();
@@ -273,10 +275,16 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
     me(uid).code = { salt: salt.toString('hex'), hash: crypto.scryptSync(c, salt, 32).toString('hex') }; misses.delete(uid); save();
     return 'Voice code saved.';
   }
+  // The Lambda key (alexa-home.js): made with the Alexa sign-in details, only its scrambled form is kept
+  function newLambdaKey() { const k = 'hil_' + crypto.randomBytes(24).toString('base64url'); db.lambda = sha(k); save(); return k; }
+  const keyOk = k => !!db.lambda && typeof k === 'string' && k.length > 10 && crypto.timingSafeEqual(Buffer.from(sha(k)), Buffer.from(db.lambda));
+  // 'phone': "Alexa, turn on the car" works while your phone is home (after "Are you sure?"); 'code': the car isn't an Alexa device
+  const carMode = uid => (db.people[uid] && db.people[uid].car) === 'code' ? 'code' : 'phone';
+  function setCarMode(uid, mode) { me(uid).car = mode === 'code' ? 'code' : 'phone'; save(); return mode === 'code' ? 'The car is only started with “Alexa, ask Home it” and your code.' : '“Alexa, turn on the car” works while your phone is home.'; }
   function setMoney(uid, open) { me(uid).money = open ? 'open' : 'code'; save(); return open ? 'Alexa answers money questions without the code.' : 'Money questions need your voice code.'; }
   function forget(uid, id) { const p = me(uid), n = p.echos.length; p.echos = p.echos.filter(e => id && e.id !== id); save(); return n === p.echos.length ? 'Nothing to remove.' : 'Alexa unlinked.'; }
 
-  return { http, handle, verify, view, setSkill, link, setCode, setMoney, forget, sayBalances, spokenDigits, needOf };
+  return { http, handle, verify, view, setSkill, link, setCode, setMoney, forget, newLambdaKey, keyOk, carMode, setCarMode, sayBalances, spokenDigits, needOf };
 };
 module.exports.sayBalances = sayBalances;
 module.exports.spokenDigits = spokenDigits;

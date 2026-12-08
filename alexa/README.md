@@ -22,9 +22,9 @@ Home it checks four things on every request:
 2. **It's your skill.** The skill ID must match the one you save in Home it.
 3. **It's your Alexa.** The first time, Alexa says a link code, and you type it into Home it. Other people's
    Alexas get nothing.
-4. **Your voice code.** Anyone in the room can talk to an Echo, so **starting the car always needs your
-   4-number voice code**. Money answers need it too, unless you switch that off. The code counts for that
-   one conversation only, and after 5 wrong codes Alexa has to wait 15 minutes.
+4. **Your phone, or your voice code.** Starting the car and money answers go ahead while your phone is on the
+   home Wi-Fi. When it isn't, Alexa asks your 4-number voice code first (money never asks if you switch that
+   off). The code counts for that one conversation only, and after 5 wrong codes Alexa has to wait 15 minutes.
 
 Lights, the TV, timers, the weather and lists need no code, like Home it's own voice.
 Unlocking the car by voice is never possible.
@@ -53,20 +53,48 @@ account (sign in with the same Amazon account your Echo uses).
 8. Say: **"Alexa, open Home it."** Alexa reads out a 6-number link code. Type it under Alexa in Home it
    (Settings → Assistant) within 10 minutes. Done.
 
-## Say it without "ask Home it"
+## Plain phrases: "Alexa, turn off the lights", "Alexa, turn on the car"
 
-Alexa Routines can give any sentence you like to Home it:
+This makes Home it's lights (one per room), saved scenes, TV, PS5 and car show up in the Alexa app as devices,
+so plain phrases work with no "ask Home it" and no routines:
 
-1. Alexa app → **More → Routines → +**.
-2. **When this happens → Voice →** type `start my car`.
-3. **Add action → Custom (Customized) →** type `ask home it to start my car`.
-4. Save. Now "Alexa, start my car" works. Make one for `how much do I have` the same way.
+- "Alexa, turn off the lights" / "Alexa, set the bedroom lights to 30 percent"
+- "Alexa, turn on Movie" (a scene you saved in Home it)
+- "Alexa, turn on the TV" / "Alexa, turn off the PlayStation"
+- "Alexa, turn on the car": Alexa asks "Are you sure?", and Home it starts it **only while your phone is on the home
+  Wi-Fi**. Away from home, say "Alexa, ask Home it to start my car" and give your voice code.
+  "Alexa, turn off the car" always works. You can take the car out under Settings → Assistant → Alexa.
 
-If Alexa asks for the voice code after a routine and doesn't wait for the answer, say
-"Alexa, ask Home it to start my car" instead.
+Amazon only sends device requests to an AWS Lambda function, so this needs a free AWS account (it asks for a card,
+but a home this size stays inside the free tier: it costs $0). The Lambda is one small file that passes requests on to Home it.
+It is a second skill next to the first one. One time, about 15 minutes:
 
-**Lights:** your WiZ bulbs also work with Alexa's own WiZ skill (Alexa app → Skills → WiZ → Enable, sign in with your
-WiZ account). Then plain "Alexa, turn off the lights" works with no extra words. Home it still knows when they change.
+1. **Home it:** Settings → Assistant → Alexa → **Make sign-in details**. Keep that page open: it shows the
+   Client ID, Client secret, Lambda key and addresses once.
+2. **AWS:** sign in at <https://console.aws.amazon.com>. Top right, pick the region **US East (N. Virginia)**
+   (Alexa in Canada and the US only calls that one).
+   - Open **Lambda → Create function**. Name `home-it-alexa`, runtime **Node.js 22.x**. Create.
+   - In the code box, open `index.mjs`, replace everything with [`lambda/index.mjs`](lambda/index.mjs), click **Deploy**.
+   - **Configuration → Environment variables → Edit**: add `HOME_IT_URL` = `https://home.budgetit.ca` and
+     `HOME_IT_KEY` = the Lambda key from Home it. Save.
+   - **Configuration → General configuration → Edit**: Timeout **10 seconds**. Save.
+   - Copy the **Function ARN** at the top right (it starts with `arn:aws:lambda:us-east-1:`).
+3. **Alexa developer console** (<https://developer.amazon.com/alexa/console/ask>): **Create Skill**, name
+   `Home it devices`, type **Smart Home**, **Provision your own**. Copy its **Skill ID**.
+4. **Back in AWS Lambda:** **Add trigger → Alexa → Alexa Smart Home**, paste that Skill ID, Add.
+5. **Alexa console, your Home it devices skill:**
+   - **Smart Home → Default endpoint**: paste the Function ARN. Tick **North America** and paste it there too. Save.
+   - **Account Linking**: Auth Code Grant. Fill in from Home it: Authorization URI, Access Token URI,
+     Your Client ID, Your Secret. Authentication scheme: **Credentials in request body**. Scope: `home-it`. Save.
+6. **Alexa app on your phone:** More → Skills & Games → Your Skills → **Dev** → Home it devices → **Enable**. Sign in
+   with your Home it name and password. Then tap **Discover devices**. Done.
+
+If you also turned on the WiZ skill, your lights show up twice; turn one of them off in the Alexa app.
+
+**Balances** can't be a device, so ask "Alexa, ask Home it how much I have". If you want plain
+"Alexa, how much do I have", make that one routine: Alexa app → More → Routines → + → When you say
+`how much do I have` → Add action → Customized → `ask home it how much I have`. Amazon doesn't let apps make
+routines for you.
 
 ## If something doesn't work
 
@@ -75,3 +103,7 @@ WiZ account). Then plain "Alexa, turn off the lights" works with no extra words.
   laptop, `journalctl --user -u home-it -n 30` shows why (for example `not your skill` means the Skill ID in Home it
   doesn't match).
 - **Car or money answers say they need a voice code**: set one in Settings → Assistant → Alexa.
+- **Devices don't show up**: in the Alexa app, Devices → + → Add device → Other → Discover. If Alexa says the skill
+  couldn't be reached, check the two Lambda settings (HOME_IT_URL, HOME_IT_KEY) and that the Lambda is in N. Virginia.
+- **"Turn on the car" says the device isn't responding**: your phone wasn't on the home Wi-Fi. Use
+  "Alexa, ask Home it to start my car" and your code.

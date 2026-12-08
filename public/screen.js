@@ -1294,10 +1294,16 @@
       : '<form class="pg__inline" data-act-form="axskill">' + input('axskill', X.skillSet ? 'Skill ID (saved: ' + X.skill + ')' : 'Skill ID', fv('axskill', ''), 'maxlength="60" placeholder="amzn1.ask.skill.…"') + '<button class="hi-btn hi-btn--secondary">Save</button></form>';
     var endpoint = '<div class="hi-field"><span class="hi-field__label">Endpoint for the skill</span><code class="mu__code">' + esc(X.endpoint) + '</code></div>';
     var link = X.skillSet ? '<form class="pg__inline" data-act-form="axlink">' + input('axlink', 'Link code from Alexa', fv('axlink', ''), 'inputmode="numeric" maxlength="6" placeholder="6 numbers"') + '<button class="hi-btn hi-btn--secondary">Link</button></form>' : '';
-    var code = '<form class="pg__inline" data-act-form="axcode">' + input('axcode', X.hasCode ? 'New voice code' : 'Voice code', fv('axcode', ''), 'type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="4 numbers"', X.hasCode ? 'Saved. Alexa asks for it before starting the car' : 'Alexa asks for it before starting the car') + '<button class="hi-btn hi-btn--secondary">Save</button></form>';
-    var money = setting('Money needs the code', X.money === 'open' ? 'Off: anyone near the Echo can hear your balances' : 'Balances and bills are read out only after your voice code', swHtml(X.money !== 'open', 'Money needs the code', 'data-act="axmoney"'));
+    var code = '<form class="pg__inline" data-act-form="axcode">' + input('axcode', X.hasCode ? 'New voice code' : 'Voice code', fv('axcode', ''), 'type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="4 numbers"', X.hasCode ? 'Saved. Asked for the car and money when your phone isn’t home' : 'Asked for the car and money when your phone isn’t home') + '<button class="hi-btn hi-btn--secondary">Save</button></form>';
+    var money = setting('Money needs the code', X.money === 'open' ? 'Off: anyone near the Echo can hear your balances' : 'When your phone isn’t home, balances and bills wait for your voice code', swHtml(X.money !== 'open', 'Money needs the code', 'data-act="axmoney"'));
+    var D = X.details, kv = function(k, v){ return '<div class="hi-field"><span class="hi-field__label">' + esc(k) + '</span><code class="mu__code">' + esc(v) + '</code></div>'; };
+    var devs = '<p class="hi-caption">Plain phrases</p><p class="pg__quiet">“Alexa, turn off the lights”, “Alexa, turn on the TV”, “Alexa, turn on the car”, with no “ask Home it”. Your lights, scenes, TV, PS5 and car show up in the Alexa app by themselves.</p>'
+      + (D ? notice('warning', 'alert', 'Copy these now', 'They show only once. Making new ones stops these.') + kv('Client ID', D.clientId) + kv('Client secret', D.clientSecret) + kv('Lambda key (HOME_IT_KEY)', D.lambdaKey) + kv('Authorization URI', D.authUrl) + kv('Access token URI', D.tokenUrl) + kv('Home it address (HOME_IT_URL)', D.homeUrl) + kv('Scope', D.scope)
+        : (X.devicesReady ? ready(true, 'Sign-in details made', 'Link the skill in the Alexa app, then say “Alexa, discover devices”') : ''))
+      + btn('secondary hi-btn--block', X.devicesReady ? 'Make new sign-in details' : 'Make sign-in details', 'data-act="axdevices"', 'lock-key')
+      + setting('Car in plain Alexa', X.car === 'code' ? 'Off: only “Alexa, ask Home it to start my car”, with your code' : '“Alexa, turn on the car” asks “Are you sure?” and works while your phone is home', swHtml(X.car !== 'code', 'Car in plain Alexa', 'data-act="axcar"'));
     var unlink = linked ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', linked > 1 ? 'Unlink all Alexas' : 'Unlink Alexa', 'data-act="axforget"', 'trash') + '</div>' : '';
-    return card('Alexa', '', steps + endpoint + skill + link + code + money + unlink, '', 'ax');
+    return card('Alexa', '', steps + endpoint + skill + link + code + money + devs + unlink, '', 'ax');
   }
   function copyText(t){
     var done = function(){ toast('Copied'); }, old = function(){ try { var a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); document.execCommand('copy'); document.body.removeChild(a); done(); } catch(e){ toast('Couldn’t copy. Tap Read and copy it by hand.'); } };
@@ -1742,6 +1748,8 @@
     rrun: function(){ post('api/routines', { act: 'run', id: ui.f.rid }).then(function(j){ ROUT = j; render(); loadLights(); loadDevices(); }, oops); },
     rtog: function(t, d){ post('api/routines', { act: 'toggle', id: d.v }).then(function(j){ ROUT = j; render(); }, oops); },
     axmoney: function(){ post('api/alexa/money', { open: !ALEXA || ALEXA.money !== 'open' }).then(function(j){ ALEXA = j; render(); }, oops); },
+    axdevices: function(){ post('api/alexa/devices', {}).then(function(j){ ALEXA = j; render(); }, oops); },
+    axcar: function(){ post('api/alexa/car', { mode: ALEXA && ALEXA.car === 'code' ? 'phone' : 'code' }).then(function(j){ ALEXA = j; render(); }, oops); },
     axforget: function(){ post('api/alexa/forget', {}).then(function(j){ ALEXA = j; render(); }, oops); },
     prcopy: function(t, d){ var pr = ((ASSIST && ASSIST.prompts) || []).filter(function(y){ return y.name === d.v; })[0]; if (pr) copyText(pr.text); },
     set: function(t, d){ if (ui.page !== 'settings') openPage('settings'); ui.set = d.v; ui.f = {}; ui.arm = ''; store.set('set', d.v); render(); loadSet(d.v); },

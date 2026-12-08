@@ -8,11 +8,13 @@
 - **Alexa.** A private Alexa skill that only your Amazon account can use. Anything Jarvis understands works after “Alexa, ask Home it …”: lights, the TV, the PS5, timers, alarms, lists, the weather, your shifts and your bills. With an Alexa routine you can drop the “ask Home it” part, so “Alexa, start my car” works too. It costs nothing and needs no Amazon server: Amazon calls Home it straight through your tunnel address. Set it up under Settings, Assistant, Alexa (the steps are in alexa/README.md).
 - **Your balances by voice.** “How much do I have” reads each account from Budget it: chequing and savings first, then what you owe on cards.
 - **Starting the car from Alexa.** The car warms up with the same weather plan as the Start button, and the Car page shows it came from Alexa.
+- **Plain phrases, no routines.** Your lights (one per room), saved scenes, TV, PS5 and car can show up in the Alexa app as devices, so “Alexa, turn off the lights”, “Alexa, set the bedroom lights to 30 percent”, “Alexa, turn on Movie” and “Alexa, turn on the car” work as they are. It takes a free AWS account and one small file, set up once (alexa/README.md). “Turn on the car” asks “Are you sure?” first.
 
 ### Security
 - Every Alexa request must be signed by Amazon for your own skill and be less than 150 seconds old. Anything else gets nothing.
 - A new Alexa only hears a link code until you type that code into Home it while signed in.
-- Anyone in the room can talk to an Echo, so **starting the car always needs your 4-number voice code**, and money answers need it too unless you switch that off. The code counts for one conversation, and after 5 wrong codes Alexa waits 15 minutes. Locking the car and turning it off need no code. Unlocking by voice is still never possible.
+- **Your phone, or your voice code.** Starting the car and money answers go ahead while your phone is on the home Wi-Fi. When it isn't, “Alexa, ask Home it …” asks your 4-number voice code first, and plain “Alexa, turn on the car” doesn't start it. The code counts for one conversation, and after 5 wrong codes Alexa waits 15 minutes. Locking the car and turning it off need no code. Unlocking by voice is still never possible.
+- Alexa's devices sign in once with your Home it name and password, through a fixed Alexa app that only sends people back to Amazon's own addresses. That sign-in only works for Alexa, never for the assistant tools, and the Lambda also needs its own key.
 - The voice code is kept scrambled, and Home it keeps only a scrambled form of your Amazon ID. Alexa settings can't be changed from the bedroom screen unless your phone is home.
 
 ## v2.15.0 · December 6, 2026
