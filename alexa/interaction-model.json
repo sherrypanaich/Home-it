@@ -151,6 +151,102 @@
           ]
         },
         {
+          "name": "OwesIntent",
+          "samples": [
+            "who owes me",
+            "who owes me money",
+            "how much do I owe",
+            "what do I owe",
+            "who do I owe",
+            "how much am I owed",
+            "my split it balance",
+            "my split balance",
+            "if I'm square",
+            "if anyone owes me"
+          ],
+          "slots": []
+        },
+        {
+          "name": "SafeToSpendIntent",
+          "samples": [
+            "how much can I spend",
+            "what's safe to spend",
+            "what can I spend",
+            "what's my safe to spend",
+            "how much is safe to spend",
+            "how much I can spend until payday",
+            "how much can I spend until payday",
+            "my spending money"
+          ],
+          "slots": []
+        },
+        {
+          "name": "BudgetIntent",
+          "samples": [
+            "how are my budgets",
+            "how's my budget",
+            "how is my budget",
+            "what's left in my budget",
+            "how much is left in my budget",
+            "my budgets",
+            "budget status",
+            "how my budgets are doing"
+          ],
+          "slots": []
+        },
+        {
+          "name": "DriveWeekIntent",
+          "samples": [
+            "how much did I make driving",
+            "how much did I make driving this week",
+            "how much did I make this week",
+            "how much did I earn this week",
+            "how much did I earn driving",
+            "how's my driving week",
+            "how is my driving week",
+            "how did driving go today",
+            "how much did I make today",
+            "how many kilometres did I drive this week",
+            "what's my pay per hour",
+            "my driving this week",
+            "my instacart week",
+            "how much did I make on instacart"
+          ],
+          "slots": []
+        },
+        {
+          "name": "OfferIntent",
+          "samples": [
+            "is {pay} dollars for {km} kilometres worth it",
+            "is {pay} dollars for {km} kilometers worth it",
+            "is {pay} dollars for {km} k worth it",
+            "if {pay} dollars for {km} kilometres is worth it",
+            "if {pay} dollars for {km} kilometers is worth it",
+            "check an offer {pay} dollars {km} kilometres",
+            "check an offer {pay} dollars {km} kilometers",
+            "check {pay} dollars for {km} kilometres",
+            "is {pay} dollars for {km} kilometres and {minutes} minutes worth it",
+            "is {pay} dollars for {km} kilometers and {minutes} minutes worth it",
+            "check an offer {pay} dollars {km} kilometres {minutes} minutes",
+            "should I take {pay} dollars for {km} kilometres",
+            "should I take {pay} dollars for {km} kilometers"
+          ],
+          "slots": [
+            {
+              "name": "pay",
+              "type": "AMAZON.NUMBER"
+            },
+            {
+              "name": "km",
+              "type": "AMAZON.NUMBER"
+            },
+            {
+              "name": "minutes",
+              "type": "AMAZON.NUMBER"
+            }
+          ]
+        },
+        {
           "name": "CommandIntent",
           "samples": [
             "{words}",
@@ -384,6 +480,66 @@
             {
               "name": {
                 "value": "company mode on"
+              }
+            },
+            {
+              "name": {
+                "value": "add milk to my list"
+              }
+            },
+            {
+              "name": {
+                "value": "add eggs to my shopping list"
+              }
+            },
+            {
+              "name": {
+                "value": "add call the bank to my to do list"
+              }
+            },
+            {
+              "name": {
+                "value": "remind me at five to call mom"
+              }
+            },
+            {
+              "name": {
+                "value": "remind me tomorrow at nine to pay rent"
+              }
+            },
+            {
+              "name": {
+                "value": "split forty dollars for groceries"
+              }
+            },
+            {
+              "name": {
+                "value": "I spent twelve dollars cash on lunch"
+              }
+            },
+            {
+              "name": {
+                "value": "I did the dishes"
+              }
+            },
+            {
+              "name": {
+                "value": "what's on my to do list"
+              }
+            },
+            {
+              "name": {
+                "value": "what's my next appointment"
+              }
+            },
+            {
+              "name": {
+                "value": "what's on my calendar tomorrow"
+              }
+            },
+            {
+              "name": {
+                "value": "good morning"
               }
             }
           ]

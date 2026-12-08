@@ -23,7 +23,30 @@ const SIDE = require('./sidefile');
 const MONEY_ASKS = ['money', 'bills', 'pay', 'budget', 'afford', 'owes'];
 const DIGITS = { zero: '0', oh: '0', o: '0', one: '1', two: '2', to: '2', too: '2', three: '3', four: '4', for: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' };
 const MAX_AGE = 150e3, LINK_MS = 10 * 60e3, WAIT_MS = 15 * 60e3, MISSES = 5, SLOW_MS = 6500;
-const EXAMPLES = 'turn off the lights, how much do I have, start my car, what’s the weather, or set a timer for 10 minutes';
+const EXAMPLES = 'turn off the lights, how much do I have, who owes me, how much did I make driving this week, add milk to my list, or start my car';
+// An app's answer, made short enough to say: bullets and line breaks become sentences, tool names go
+function speakable(text, lines = 3) {
+  const out = String(text || '').split(/\n+/).map(l => l.replace(/^\s*[-•*]\s*/, '').replace(/\s*\([a-z_]+(?:, [a-z_]+)*\)/g, '').replace(/\*\*/g, '').trim()).filter(Boolean).slice(0, lines);
+  return out.map(l => /[.!?:]$/.test(l) ? l.replace(/:$/, '.') : l + '.').join(' ').slice(0, 600);
+}
+// Things said that go straight to one app's question (the money ones wait for your phone or your code).
+// -> { app, tool, args, lines, money } or null
+function appQuestion(w) {
+  if (/\b(owes? me|do i owe|i owe|who owes|split it balance|am i square|all square)\b/.test(w)) return { app: 'split', tool: 'get_balances', lines: 5, money: true };
+  if (/\b(safe to spend|can i spend|left to spend|spending money|until payday|till payday)\b/.test(w)) return { app: 'budget', tool: 'safe_to_spend', lines: 2, money: true };
+  if (/\b(budget|budgets)\b.*\b(left|status|look|doing)\b|\b(left in my budget|how are my budgets)\b/.test(w)) return { app: 'budget', tool: 'budget_status', lines: 1, money: true };
+  if (/\b(spend less|spending check ?in|how am i spending|my spending)\b/.test(w)) return { app: 'budget', tool: 'spending_checkin', lines: 3, money: true };
+  if (/\b(driv\w*|deliver\w*|instacart|batches)\b/.test(w) && /\b(make|made|earn\w*|pay|week|today|how much|kilomet\w*|km|per hour|an hour|going)\b/.test(w)) return { app: 'drive', tool: 'drive_status', lines: 3, money: true, drive: true };
+  return null;
+}
+// "Drive it at a glance" -> today, then this week, said simply
+function sayDrive(text, data) {
+  const w = data && data.week, $ = c => '$' + (Math.round(c) / 100).toFixed(2);
+  if (!w || typeof w.earned !== 'number') return speakable(text, 2);
+  const today = (String(text).split('\n').find(l => /^Today:|^No batches today/.test(l)) || '').replace(/\s*\([a-z_]+\)/g, '');
+  return (today ? today.replace(/\.?$/, '. ') : '') + `This week: ${$(w.earned)} earned in ${w.hours.toFixed(1)} hours and ${w.km} kilometres. After gas and wear, ${$(w.net)}` + (w.perHour != null ? `, which is ${$(w.perHour)} an hour.` : '.') + (w.setAside ? ` Set aside ${$(w.setAside)} for taxes.` : '');
+}
+const FOLLOW_TOOLS = ['add_expense', 'add_cash_purchase', 'chore_done'];
 
 // Words Alexa heard as a code ("four eight two one", "4821", "48 21") -> "4821", or '' when it isn't one
 function spokenDigits(t) {
@@ -54,7 +77,7 @@ function sayBalances(text) {
   return said.join('. ') + (list.length > 5 ? '. And ' + (list.length - 5) + ' more in Budget it' : '') + '.';
 }
 
-module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carLock, carStop, phoneHome = async () => ({ near: false }), nameFor = () => '', now = () => Date.now(),
+module.exports = function alexa({ DATA_DIR, run, parse, balances, appAsk = async () => { throw new Error('That app isn’t linked to Home it yet.'); }, followUp = async () => ({ say: 'Okay.' }), carStart, carLock, carStop, phoneHome = async () => ({ near: false }), nameFor = () => '', now = () => Date.now(),
   roots = tls.rootCertificates, fetchChain = defaultFetch, skillEnv = () => process.env.ALEXA_SKILL_ID || '' }) {
   const FILE = path.join(DATA_DIR, 'alexa.json');
   // { skill: 'amzn1.ask.skill...', people: { uid: { code: { salt, hash }, money: 'code' | 'open', echos: [{ id, at, last }] } } }
@@ -135,6 +158,7 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
     if (c.kind === 'multi') { const n = (c.parts || []).map(needOf); return n.includes('car') ? 'car-multi' : n.includes('money') ? 'money' : ''; }
     if (c.kind === 'car' && c.act === 'start') return 'car';
     if (c.kind === 'ask' && MONEY_ASKS.includes(c.what)) return 'money';
+    if (c.kind === 'spend') return 'money';   // "split 40 for groceries": read back, and only a yes adds it
     return '';
   }
   const isBalance = w => /\b(balance|balances|how much (money )?(do i have|have i got|is (there )?in)|in my (bank|account|accounts|chequing|checking|savings))\b/.test(w);
@@ -146,8 +170,14 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
       if (want.kind === 'lock') { const r = await slow(carLock(uid)); return r === null ? 'Asking the car to lock.' : (typeof r === 'string' && r ? r : 'Locking the car.'); }
       if (want.kind === 'stop') { const r = await slow(carStop(uid)); return r === null ? 'Asking the car to turn off.' : (r || 'Turning the car off.'); }
       if (want.kind === 'balance') { const r = await slow(balances(uid)); return r === null ? 'Budget it is slow to answer. Try again in a moment.' : sayBalances(r); }
+      if (want.kind === 'app') {
+        const r = await slow(appAsk(uid, want.q.app, want.q.tool, want.q.args || {}));
+        if (r === null) return 'That app is slow to answer. Try again in a moment.';
+        return want.q.drive ? sayDrive(r.text, r.data) : speakable(r.text, want.q.lines || 3);
+      }
       const r = await slow(run(uid, want.words));
       if (r === null) return 'Still working on it. Check Home it in a moment.';
+      if (r.follow && ['app-do', 'spend-where', 'spend-group'].includes(r.follow.k)) return { say: r.say, follow: r.follow };
       if (r.say) return r.say;
       if (r.do && r.do.car) return 'Say: start my car.';
       if (r.do && r.do.page) return 'That one is on the Home it screen.';
@@ -165,7 +195,18 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
       if (missOf(uid) >= MISSES) return answer('Too many wrong codes. Wait 15 minutes.');
       return answer('What’s your voice code?', { end: false, attrs: { want, tries: 0 }, reprompt: 'Say your voice code, or say stop.' });
     }
-    return answer(await act(uid, want), { end: true });
+    return reply(await act(uid, want));
+  }
+  // An answer that asks back ("Add 40 dollars for groceries to Split it? Say yes or no.") keeps listening
+  function reply(r) {
+    if (r && typeof r === 'object' && r.follow) return answer(r.say, { end: false, attrs: { follow: r.follow }, reprompt: r.follow.k === 'app-do' ? 'Say yes or no.' : r.say });
+    return answer(r, { end: true });
+  }
+  async function answerFollow(uid, f, words, attrs) {
+    if (f.k === 'app-do' && !(f.act && FOLLOW_TOOLS.includes(f.act.tool))) return answer('Okay.');
+    if (/^(no|nope|cancel|stop|never ?mind|don'?t)\b/.test(words)) return answer('Okay, I left it.');
+    const r = await followUp(uid, f, words).catch(e => ({ say: errText(e) }));
+    return reply(r && r.follow ? r : (r && r.say) || 'Okay.');
   }
   function codeIs(uid, said) {
     const c = me(uid).code; if (!c) return false;
@@ -182,8 +223,7 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
       return answer('That’s not it. Try once more.', { end: false, attrs: { want: attrs.want, tries }, reprompt: 'Say your voice code, or say stop.' });
     }
     misses.delete(uid);
-    const r = await act(uid, attrs.want);
-    return answer(r, { end: true });
+    return reply(await act(uid, attrs.want));
   }
 
   // ---------- 3 + 4. what was said ----------
@@ -194,8 +234,13 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
     if (!user) return answer('I can’t tell who’s asking.');
     const uid = whoIs(user);
     const name = req.intent && req.intent.name, slots = (req.intent && req.intent.slots) || {}, val = k => String(slots[k] && slots[k].value || '').trim();
+    if (!uid) return name === 'AMAZON.StopIntent' || name === 'AMAZON.CancelIntent' || name === 'AMAZON.NoIntent' ? answer('Okay.') : linkAnswer(user);
+    if (attrs.follow && req.type === 'IntentRequest') {   // answering Home it's question: yes, no, split or cash, a group
+      const words = name === 'AMAZON.YesIntent' ? 'yes' : name === 'AMAZON.NoIntent' || name === 'AMAZON.StopIntent' || name === 'AMAZON.CancelIntent' ? 'no'
+        : (Object.values(slots).map(x => x && x.value).filter(Boolean).join(' ') || '').toLowerCase().slice(0, 100);
+      if (words) return answerFollow(uid, attrs.follow, words, attrs);
+    }
     if (name === 'AMAZON.StopIntent' || name === 'AMAZON.CancelIntent' || name === 'AMAZON.NoIntent') return answer('Okay.');
-    if (!uid) return linkAnswer(user);
     const p = me(uid), e = p.echos.find(x => x.id === sha(user)); if (e && now() - (e.last || 0) > 60e3) { e.last = now(); save(); }
     if (req.type === 'LaunchRequest') return answer('Home it here. What should I do?', { end: false, attrs: {}, reprompt: 'Try: ' + EXAMPLES + '.' });
     if (req.type !== 'IntentRequest') return answer('Okay.');
@@ -207,6 +252,15 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
       case 'CarLockIntent': return ask(uid, { kind: 'lock' }, attrs);
       case 'CarStopIntent': return ask(uid, { kind: 'stop' }, attrs);
       case 'BalanceIntent': return ask(uid, { kind: 'balance' }, attrs);
+      case 'OwesIntent': return ask(uid, { kind: 'app', need: 'money', q: appQuestion('who owes me') }, attrs);
+      case 'SafeToSpendIntent': return ask(uid, { kind: 'app', need: 'money', q: appQuestion('safe to spend') }, attrs);
+      case 'BudgetIntent': return ask(uid, { kind: 'app', need: 'money', q: appQuestion('how are my budgets') }, attrs);
+      case 'DriveWeekIntent': return ask(uid, { kind: 'app', need: 'money', q: appQuestion('how much did i make driving this week') }, attrs);
+      case 'OfferIntent': {   // "is 12 dollars for 8 kilometres worth it", "check an offer: 15 dollars, 10 km, 40 minutes"
+        const pay = +val('pay'), km = +val('km'), min = +val('minutes');
+        if (!(pay > 0) || !(km > 0)) return answer('Say the pay and the distance, like: is 12 dollars for 8 kilometres worth it.', { end: false, attrs: {}, reprompt: 'Try: is 12 dollars for 8 kilometres worth it.' });
+        return ask(uid, { kind: 'app', q: { app: 'drive', tool: 'check_batch', args: { pay, km, ...(min > 0 ? { minutes: min } : {}) }, lines: 1 } }, attrs);
+      }
       case 'LightsIntent': {
         const st = /off/i.test(val('state')) ? 'off' : 'on', room = val('room').toLowerCase().replace(/[^a-z0-9 '-]/g, '').slice(0, 40);
         return ask(uid, { kind: 'words', words: 'turn ' + st + ' the ' + (room && !/^(all|all the)$/.test(room) ? room + ' ' : '') + 'lights' }, attrs);
@@ -217,6 +271,7 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
         // a code said while one is waiting ("four eight two one") can land here too
         if (attrs.want && spokenDigits(words)) return gotCode(uid, spokenDigits(words), attrs);
         if (isBalance(words)) return ask(uid, { kind: 'balance' }, attrs);
+        const q = appQuestion(words); if (q) return ask(uid, { kind: 'app', need: q.money ? 'money' : '', q }, attrs);
         const c = parse(words), need = needOf(c);
         if (need === 'car-multi') return answer('Ask for the car on its own: say, start my car.');
         if (c && c.kind === 'car') return ask(uid, { kind: c.act === 'start' ? 'car' : c.act === 'lock' ? 'lock' : c.act === 'unlock' ? 'words' : 'stop', words }, attrs);
@@ -288,6 +343,9 @@ module.exports = function alexa({ DATA_DIR, run, parse, balances, carStart, carL
 };
 module.exports.sayBalances = sayBalances;
 module.exports.spokenDigits = spokenDigits;
+module.exports.speakable = speakable;
+module.exports.appQuestion = appQuestion;
+module.exports.sayDrive = sayDrive;
 
 function defaultFetch(u) {
   return fetch(u, { signal: AbortSignal.timeout(4000), redirect: 'error' }).then(r => { if (!r.ok) throw new Error('certificate ' + r.status); return r.text(); });

@@ -24,6 +24,12 @@ function make(o = {}) {
     carStart: async () => { calls.push(['car']); return 'Starting the car: 6 minutes at 24°'; },
     carLock: async () => { calls.push(['lock']); return 'Locking the car…'; },
     carStop: async () => { calls.push(['stop']); return 'Turning the car off'; },
+    appAsk: async (uid, app, tool, args) => { calls.push(['app', app, tool, args]);
+      if (tool === 'get_balances') return { text: 'Balances for Sherry:\n- Jaspreet owes you $40.00\n- You owe Ana $12.50\nOverall: you’re owed $27.50.' };
+      if (tool === 'drive_status') return { text: 'Today: 2 batches, $31.00 (drives_to_sort).\nThis week ...', data: { week: { earned: 18450, hours: 9.5, km: 212, net: 15210, perHour: 1601, setAside: 2300 } } };
+      if (tool === 'check_batch') return { text: '$14.00 in, about $3.10 of gas and wear, $10.90 left = $21.80 an hour, $1.36 a km. Worth it.' };
+      return { text: 'ok' }; },
+    followUp: async (uid, f, words) => { calls.push(['follow', f.k, words]); return f.k === 'spend-where' ? { say: 'Add 40 dollars for groceries to Split it, shared in House? Say yes or no.', follow: { k: 'app-do', act: { tool: 'add_expense' } } } : { say: 'Added 40 dollars for groceries to House in Split it' }; },
     ...o.with });
   return { a, calls, t };
 }
@@ -117,6 +123,37 @@ test('with your phone home, the car and money go ahead without the code', async 
   assert.match(said(await m.a.handle(req('CarStartIntent'))), /needs a voice code/);
   st.near = true;
   assert.match(said(await m.a.handle(req('CarStartIntent'))), /Starting/, 'no code set, but the phone is home');
+});
+
+test('all four apps: Split it, Budget it and Drive it answer through Home it, with the same phone-or-code rule', async () => {
+  const st = { near: true }, m = make({ with: { phoneHome: async () => st } }); await linked(m); m.a.setCode('u1', '4821');
+  assert.equal(said(await m.a.handle(req('OwesIntent'))), 'Balances for Sherry. Jaspreet owes you $40.00. You owe Ana $12.50. Overall: you’re owed $27.50.');
+  assert.match(said(await m.a.handle(req('CommandIntent', { words: 'how much can i spend until payday' }))), /ok/);
+  assert.deepEqual(m.calls.at(-1), ['app', 'budget', 'safe_to_spend', {}]);
+  assert.equal(said(await m.a.handle(req('DriveWeekIntent'))), 'Today: 2 batches, $31.00. This week: $184.50 earned in 9.5 hours and 212 kilometres. After gas and wear, $152.10, which is $16.01 an hour. Set aside $23.00 for taxes.');
+  assert.match(said(await m.a.handle(req('OfferIntent', { pay: '14', km: '8', minutes: '30' }))), /Worth it/);
+  assert.deepEqual(m.calls.at(-1), ['app', 'drive', 'check_batch', { pay: 14, km: 8, minutes: 30 }]);
+  assert.match(said(await m.a.handle(req('OfferIntent', { pay: '14' }))), /Say the pay and the distance/);
+  st.near = false;   // away: money waits for the code; checking an offer is just maths, no code
+  assert.equal(said(await m.a.handle(req('OwesIntent'))), 'What’s your voice code?');
+  assert.match(said(await m.a.handle(req('OfferIntent', { pay: '14', km: '8' }))), /Worth it/);
+});
+
+test('adding an expense asks back, and only a yes adds it', async () => {
+  const runs = [], m = make({ with: { phoneHome: async () => ({ near: true }), run: async (uid, w) => { runs.push(w); return { say: 'Forty dollars for groceries: shared in Split it, or cash in Budget it? Say split or cash.', follow: { k: 'spend-where', c: { amount: 40 } } }; } } });
+  await linked(m);
+  const q = await m.a.handle(req('CommandIntent', { words: 'split 40 dollars for groceries' }));
+  assert.match(said(q), /split or cash/); assert.equal(q.response.shouldEndSession, false);
+  const q2 = await m.a.handle(req('CommandIntent', { words: 'split' }, q.sessionAttributes));
+  assert.match(said(q2), /Say yes or no/); assert.equal(q2.sessionAttributes.follow.k, 'app-do');
+  const no = await m.a.handle(req('AMAZON.NoIntent', {}, q2.sessionAttributes));
+  assert.equal(said(no), 'Okay, I left it.');
+  const yes = await m.a.handle(req('AMAZON.YesIntent', {}, q2.sessionAttributes));
+  assert.match(said(yes), /^Added 40 dollars/);
+  assert.deepEqual(m.calls.filter(c => c[0] === 'follow'), [['follow', 'spend-where', 'split'], ['follow', 'app-do', 'yes']]);
+  // a follow-up that names some other tool is ignored
+  const odd = await m.a.handle(req('AMAZON.YesIntent', {}, { follow: { k: 'app-do', act: { tool: 'remove_goal' } } }));
+  assert.equal(said(odd), 'Okay.'); assert.equal(m.calls.filter(c => c[0] === 'follow').length, 2);
 });
 
 test('money said through Home it’s own words asks for the code too', async () => {

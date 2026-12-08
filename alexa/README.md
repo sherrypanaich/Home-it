@@ -7,7 +7,17 @@ With this, an Echo (or the Alexa app) can run Home it:
 - "Alexa, ask Home it to start my car" (it asks for your voice code first)
 - "Alexa, ask Home it what's the weather", "... to set a timer for 10 minutes", "... what's on my shopping list"
 
-Anything Home it's own voice understands works after "Alexa, ask Home it ...".
+All four apps answer through Home it:
+
+| App | Say "Alexa, ask Home it ..." |
+| --- | --- |
+| Home it | "... to add milk to my list", "... to remind me at 5 to call mom", "... what's my day", "... to turn on the TV" |
+| Budget it | "... how much I have", "... how much I can spend", "... how my budgets are doing", "... what bills are due" |
+| Split it | "... who owes me", "... how much I owe", "... to split 40 dollars for groceries" (it reads it back; say yes) |
+| Drive it | "... how much I made driving this week", "... if 14 dollars for 8 kilometres is worth it" |
+
+Anything Home it's own voice understands works after "Alexa, ask Home it ...". Drive it answers once `./apps link YOURNAME`
+has been run again on the laptop (that links Drive it to Home it too).
 
 It is a **private skill**: it lives in your own Amazon developer account, only your Amazon account can use it,
 and it never goes into the Alexa store. It costs nothing, and you don't need AWS: Amazon talks to Home it

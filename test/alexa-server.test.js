@@ -84,3 +84,9 @@ test('Alexa devices: Alexa signs in once with your Home it password, and the Lam
   // the car setting
   assert.equal((await call('/api/alexa/car', { mode: 'code' })).json.car, 'code');
 });
+
+test('Drive it can be linked to Home it, so Alexa can ask about driving', () => {
+  const out = execFileSync('node', [SERVER, 'link-drive', 'Sherry'], { env: { ...env, APP_URL: 'http://127.0.0.1:1', APP_KEY: 'hik_test_key_1234567890' }, encoding: 'utf8' });
+  assert.match(out, /Drive it is linked/);
+  assert.match(execFileSync('node', [SERVER, 'unlink-drive', 'Sherry'], { env, encoding: 'utf8' }), /Drive it is unlinked/);
+});

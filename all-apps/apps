@@ -166,6 +166,10 @@ case "$cmd" in
       # ...and it picks up pay and car costs from the bank through Budget it, with the same key Home it uses there.
       # (This step was missing: Drive it stayed unlinked from Budget it unless someone linked it by hand.)
       printf '%s\n' "$kb" | RUN_ENV="APP_URL=$bl" run drive-it link-budget "$who"
+      # ...and Home it can ask Drive it about your driving (for Alexa: "how much did I make driving this week")
+      kd="$(key drive-it)"; dl="$(conf DRIVE_IT_LOCAL)"; dl="${dl:-http://localhost:$(port drive-it)}"
+      if [ -n "$kd" ]; then printf '%s\n' "$kd" | RUN_ENV="APP_URL=$dl" run home-it link-drive "$who"
+      else say "Couldn’t make a Drive it key for Home it. Is “$who” a person in Drive it?"; fi
     fi
     say "" "Done. Open Home it: your Split it and Budget it cards fill in within a minute, and Your apps (the four squares) opens them signed in.";;
   install)

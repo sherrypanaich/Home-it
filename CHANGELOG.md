@@ -7,6 +7,8 @@
 ### New
 - **Alexa.** A private Alexa skill that only your Amazon account can use. Anything Jarvis understands works after “Alexa, ask Home it …”: lights, the TV, the PS5, timers, alarms, lists, the weather, your shifts and your bills. With an Alexa routine you can drop the “ask Home it” part, so “Alexa, start my car” works too. It costs nothing and needs no Amazon server: Amazon calls Home it straight through your tunnel address. Set it up under Settings, Assistant, Alexa (the steps are in alexa/README.md).
 - **Your balances by voice.** “How much do I have” reads each account from Budget it: chequing and savings first, then what you owe on cards.
+- **All four apps through Alexa.** Budget it: safe to spend, budgets, bills. Split it: who owes whom, and “split 40 dollars for groceries” (read back first, added only on a yes). Drive it: this week's pay, hours, kilometres and pay per hour, and “is 14 dollars for 8 kilometres worth it”. Home it: to-dos (“add milk to my list”), reminders, your day, the house.
+- **Drive it is linked to Home it** by `./apps link`, so Home it can ask it about your driving (new `link-drive` command).
 - **Starting the car from Alexa.** The car warms up with the same weather plan as the Start button, and the Car page shows it came from Alexa.
 - **Plain phrases, no routines.** Your lights (one per room), saved scenes, TV, PS5 and car can show up in the Alexa app as devices, so “Alexa, turn off the lights”, “Alexa, set the bedroom lights to 30 percent”, “Alexa, turn on Movie” and “Alexa, turn on the car” work as they are. It takes a free AWS account and one small file, set up once (alexa/README.md). “Turn on the car” asks “Are you sure?” first.
 
