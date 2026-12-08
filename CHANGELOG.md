@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.17.0 · Draft
+## v2.17.0 · December 8, 2026
 
 **Talk to Home it through Alexa.** Your Echo can now run your home, read your bank balances and start the car: “Alexa, ask Home it to turn off the lights”, “Alexa, ask Home it how much I have”, “Alexa, ask Home it to start my car”.
 
