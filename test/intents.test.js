@@ -128,7 +128,7 @@ const cases = {
   'what bills are due': 'ask bills', 'what bills are coming up this week': 'ask bills', 'any bills due': 'ask bills', 'do i have any bills due tomorrow': 'ask bills', 'read my bills': 'ask bills',
   'when is my hydro bill due': 'ask bills', 'whats due this week': 'ask bills', 'bills': 'ask bills',
   'whats in my inbox': 'ask inbox', 'read my inbox': 'ask inbox', 'check my inbox': 'ask inbox', 'anything new': 'ask inbox', 'do i have any messages': 'ask inbox', 'inbox': 'ask inbox',
-  'what do i owe': 'ask money', 'whats on my shopping list': 'ask list', 'when do i work next': 'ask nextshift', 'do i work tomorrow': 'ask tomorrow', 'whats my day': 'ask today',
+  'what do i owe': 'ask owes', 'whats on my shopping list': 'ask list', 'when do i work next': 'ask nextshift', 'do i work tomorrow': 'ask tomorrow', 'whats my day': 'ask today',
   'good morning': 'ask morning',
 
   // ----- everything, vague, talk -----

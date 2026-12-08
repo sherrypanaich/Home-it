@@ -66,7 +66,10 @@ const ANSWERS = {
   },
   budget: {
     safe_to_spend: () => ({ text: 'Safe to spend', data: { safe: 500, perDay: 50, until: day(6), currency: 'CAD', bills: [], payday: { next: day(6), days: 6, last: day(-8), amount: 1412.5, every: 'every 2 weeks' } } }),
-    add_cash_purchase: a => ({ text: `Added "${a.what}": $${a.amount.toFixed(2)} CAD on ${day(0)}, in Dining.` })
+    add_cash_purchase: a => ({ text: `Added "${a.what}": $${a.amount.toFixed(2)} CAD on ${day(0)}, in Dining.` }),
+    budget_status: () => ({ text: '2026-12: $1,107.83 left of $3,030.00. About $31.20 a day for everyday spending.\n\nDining out: $291.10 of $250.00, $41.10 OVER\nGroceries: $144.27 of $300.00, $155.73 left ($6.23/day)\nHome & bills: $1,650.00 of $1,900.00, $250.00 left - nearly used up' }),
+    spending_summary: () => ({ text: '2026-12 so far\nMoney in: $2,850.00\nMoney out: $2,301.07 (transfers left out)\n\nHome & bills: $1,650.00 (2026-11: $1,867.10)\nDining out: $291.10 (2026-11: $180.15)\n  - Coffee: $63.85 (2026-11: $0.00)\nGroceries: $144.27 (2026-11: $449.46)' }),
+    can_i_afford: a => ({ text: 'afford', data: a.amount <= 100 ? { ok: true, comfy: true, low: { date: day(0), bal: 400 } } : a.amount <= 450 ? { ok: true, comfy: false, low: { date: day(3), bal: 50 } } : { ok: false, comfy: false, low: { date: day(20), bal: -2500.4 } } })
   }
 };
 const apps = http.createServer((req, res) => {
@@ -151,6 +154,17 @@ test('a chore by voice: asks first, then Split it passes the turn on; a to-do wi
   assert.ok((await state()).lists.today.find(x => x.t === 'Water the plants').d);
   r = await heard('Jar, I did the gardening.');
   assert.match(r.say, /couldn’t find a chore called gardening/);
+  // questions about chores are answered from Split it (they used to be "I didn't get that")
+  r = await heard('Jar, what are my chores?'); assert.equal(r.say, 'One chore is yours: Take out the recycling');
+  r = await heard('Jar, whose turn is it for the dishes?'); assert.equal(r.say, 'It’s Mo’s turn for Dishes');
+  r = await heard('Jar, is it my turn to take out the recycling?'); assert.equal(r.say, 'It’s your turn for Take out the recycling');
+  r = await heard('Jar, whose turn is it to mow the lawn?'); assert.equal(r.say, 'I couldn’t find a chore called mow the lawn in Split it');
+  // money between people is not recorded by voice, and "did Alex pay me" is a question, not a chore called "alex pay me"
+  r = await heard('Jar, Alex paid me 50'); assert.match(r.say, /can’t record a payment between people by voice/);
+  assert.deepEqual(C.parse('did Alex pay me', {}).what, 'money'); assert.equal(C.parse('did the dishes', {}).kind, 'chore'); assert.equal(C.parse('did you hear me', {}).kind, 'unknown');
+  assert.deepEqual((({ heard, score, ...c }) => c)(C.parse('add 15 dollars for coffee', {})), { kind: 'spend', amount: 15, what: 'coffee', app: null, group: null });
+  for (const s of ['is rent paid', 'when’s rent due', 'did I pay rent']) assert.equal(C.parse(s, {}).what, 'bills', s);
+  assert.equal(C.parse('I paid 60 for gas', {}).kind, 'spend');
 });
 
 test('when do I get paid: the payday from Budget it and the shifts since the last one', async () => {
@@ -159,6 +173,23 @@ test('when do I get paid: the payday from Budget it and the shifts since the las
   await call('/api/op', { op: 'shift.add', args: { date: day(2), start: '09:00', end: '13:00' } });
   const r = await heard('Jar, when do I get paid?');
   assert.match(r.say, /^Payday is \w+day the \d+(st|nd|rd|th), in 6 days\. Last time it was about 1,413 dollars\. Since your last payday you’ve worked 8 hours, with 4 more hours on your schedule before then\. At 20 dollars an hour that’s about 240 dollars before tax\.$/);
+});
+
+test('can I afford it: Budget it’s answer, said in a sentence', async () => {
+  const p = t => { const { score, heard, ...c } = C.parse(t, {}); return c; };
+  assert.deepEqual(p('can I afford 300'), { kind: 'ask', what: 'afford', amount: 300 });
+  assert.deepEqual(p('can I afford a 200 dollar jacket'), { kind: 'ask', what: 'afford', amount: 200 }, 'the jacket used to get the weather');
+  assert.deepEqual(p('can I afford to spend three hundred and fifty'), { kind: 'ask', what: 'afford', amount: 350 });
+  assert.deepEqual(p('can I afford it'), { kind: 'ask', what: 'money' });
+  let r = await heard('Jar, can I afford 80?');
+  assert.equal(r.say, 'Yes, comfortably. After it, the lowest your chequing gets is 400 dollars, today');
+  r = await heard('Jar, can I afford 300?');
+  assert.match(r.say, /^Yes, but it gets tight\. Your chequing would dip to 50 dollars on \w+day$/);
+  r = await heard('Jar, can I afford two thousand?');
+  assert.match(r.say, /^Not without going below zero\. Your chequing would be at minus 2,500 dollars on \w+ \d+(st|nd|rd|th)$/);
+  // the sun, from the same weather the screen shows ("what time does the sun rise" used to say the time now)
+  r = await heard('Jar, when is sunset?'); assert.equal(r.say, 'Sunset is at 4:44 PM today');
+  r = await heard('Jar, what time does the sun rise?'); assert.equal(r.say, 'Sunrise is at 6:56 AM today');
 });
 
 test('an app that stops taking the key, or stops answering, gets a heads-up in the Inbox that goes away when it’s back', async () => {
@@ -175,4 +206,52 @@ test('an app that stops taking the key, or stops answering, gets a heads-up in t
   assert.equal((await state()).inbox.filter(i => i.key === 'app:split').length, 1, 'once');
   mode.split = 'ok';
   assert.ok(await until(async () => !(await state()).inbox.some(i => i.key === 'app:split')));
+});
+
+test('"am I working now" is about now, "do I work today" about today, and tomorrow’s date is tomorrow’s', async () => {
+  // (shifts from the payday test above: three days ago and in two days; none today)
+  let r = await heard('Jar, am I working now?'); assert.match(r.say, /^Not right now\. Next work is \w+ at 9 AM$/);
+  r = await heard('Jar, do I work today?'); assert.match(r.say, /^No work today\. Next work is \w+ at 9 AM$/);
+  // a shift that is on now: it started an hour ago, on whatever day that was, and runs two hours
+  const st = new Date(Date.now() - 3600e3), hm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const add = await call('/api/op', { op: 'shift.add', args: { date: ymd(st), start: hm(st), end: hm(new Date(st.getTime() + 2 * 3600e3)) } }); assert.equal(add.status, 200, JSON.stringify(add.json));
+  // it used to say the shift after this one ("You work Thursday, 9 AM to 5 PM")
+  r = await heard('Jar, am I working now?'); assert.match(r.say, /^You’re at work until \d/);
+  r = await heard('Jar, am I working today?'); assert.match(r.say, /^You’re at work until \d/);
+  const tm = new Date(); tm.setDate(tm.getDate() + 1);
+  r = await heard('Jar, what’s the date tomorrow?'); assert.equal(r.say, 'Tomorrow is ' + tm.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }));   // it said today's
+  r = await heard('Jar, what day is tomorrow?'); assert.match(r.say, /^Tomorrow is \w+day, \w+ \d+$/);
+  const wd = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][(new Date().getDay() + 3) % 7], d3 = new Date(); d3.setDate(d3.getDate() + 3);
+  // more about the shift: when it ends, how long it is, the weekend, the next day off, holidays
+  r = await heard('Jar, what time do I finish?'); assert.match(r.say, /^You finish at \d/);   // it used to say the time now
+  r = await heard('Jar, when do I finish tomorrow?'); assert.equal(r.say, 'No work tomorrow');
+  r = await heard('Jar, how long is my shift?'); assert.match(r.say, /^(2 hours today, \d|No work today$)/);   // (no work today: the shift on now began before midnight)
+  r = await heard('Jar, when is my next day off?'); assert.match(r.say, /^(Your next day off is tomorrow|You’re off today)$/);
+  r = await heard('Jar, do I work this weekend?'); assert.match(r.say, /^(You work (today|tomorrow|Saturday|Sunday) \d|No work (this weekend|today)$)/);
+  r = await heard('Jar, when is the next holiday?'); assert.match(r.say, /^The next holiday is [A-Z].+, (today|tomorrow|\w+day, \w+ \d+)$/);
+  r = await heard('Jar, is today a holiday?'); assert.match(r.say, /^(Yes, today is |No\. The next holiday is )/);
+  r = await heard('Jar, what is the date on ' + wd + '?'); assert.equal(r.say, wd[0].toUpperCase() + wd.slice(1) + ' is ' + d3.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }));
+});
+
+test('money questions get their own answers, not the same two totals', async () => {
+  const say = async t => (await heard('Jar, ' + t)).say;
+  // Split it, person by person (the fake Split it says Mo owes $40)
+  assert.equal(await say('who owes me money?'), 'Mo owes you $40.00');
+  assert.equal(await say('how much does Mo owe me?'), 'Mo owes you $40.00');
+  assert.equal(await say('does Jo owe me anything?'), 'Nothing is owed between you and Jo in Split it');
+  assert.equal(await say('how much do I owe?'), 'You don’t owe anyone');
+  // Budget it's budgets and the month so far
+  assert.equal(await say('am I over budget?'), 'You’re over in Dining out. $1,107.83 left of $3,030.00 this month');
+  assert.equal(await say('how much is left in my grocery budget?'), 'Groceries: $144.27 spent of $300.00, $155.73 left');
+  assert.equal(await say('am I over my dining budget?'), 'Dining out: $291.10 spent of $250.00, $41.10 over');
+  assert.equal(await say('how much is left in my pet budget?'), 'There’s no budget for pet. Your budgets are Dining out, Groceries, Home & bills');
+  assert.equal(await say('how much did I spend this month?'), 'You’ve spent $2,301.07 this month');
+  assert.equal(await say('how much did I spend on groceries?'), 'You’ve spent $144.27 on Groceries this month');
+  assert.equal(await say('what did I spend on coffee this month?'), 'You’ve spent $63.85 on Coffee this month');
+  // "did I get paid" is about pay (it was taken for a chore), and the last pay was 8 days ago
+  assert.match(await say('did I get paid?'), /^Not lately\. Your last pay came in on \w+day the \d+(st|nd|rd|th)\. Payday is \w+day the \d+(st|nd|rd|th), in 6 days\. Last time it was about 1,413 dollars\.$/);
+  // the plain questions still get the totals
+  assert.match(await say('how much money do I have?'), /^Split it: \$40\.00 owed to you in total\. Budget it: \$500\.00 safe to spend$/);
+  // an app that can't be reached says so
+  mode.split = 'down'; assert.equal(await say('who owes me money?'), 'I can’t reach Split it right now'); mode.split = 'ok';
 });

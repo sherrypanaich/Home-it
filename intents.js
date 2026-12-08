@@ -85,7 +85,7 @@
     '<can> <set> <a> timer (for|of) {duration} <pls>', '<can> <set> <a> {duration} timer <pls>', '<can> <set> <a> timer {duration}', 'timer [(for|of)] {duration}',
     '{duration} timer', '<can> count down [(from|for)] {duration}', 'countdown [(from|for)] {duration}', '<can> time {duration}', 'start [(a|the)] {duration} countdown',
     '<can> <set> <a> timer for {duration} for [<the>] {what}', '<can> <set> <a> {duration} timer for [<the>] {what}', 'tell me (in|after) {duration}'
-  ], v => ({ kind: 'timer', min: Math.max(1, Math.min(180, Math.round(v.duration))) }));
+  ], v => v.duration > 1440 ? { kind: 'timer', cant: 'long' } : { kind: 'timer', min: Math.max(1, Math.round(v.duration)) });   // up to a day
   add('timer.set.ask', ['<can> <set> <a> timer <pls>', '<can> <set> <a> countdown', 'timer', 'new timer', 'i need a timer'], () => ({ kind: 'timer', need: 'time' }));
   add('timer.off', ['<can> <cancel> [<all>] [<a>] timer[s] <pls>', '<can> <turn> [<a>] timer off', 'timer off', 'no timer', 'never mind the timer', '<cancel> [the] countdown'],
     () => ({ kind: 'timer', min: 0 }));
@@ -122,7 +122,7 @@
     '<can> (set|turn|make|put|dim|brighten|change|bring) [<all>] [<the>] [{where}] [<lights>] [(in|on)] [<the>] [{where}] (to|at) {percent} <pls>',
     '[<all>] [<the>] [{where}] <lights> [(to|at)] {percent}', '[{where}] brightness [(to|at)] {percent}', '<can> (set|turn|change) [<the>] brightness [(to|at)] {percent} [in] [<the>] [{where}]',
     '<can> dim [<the>] [{where}] [<lights>] to {percent}', '{percent} [brightness] [in] [<the>] [{where}]'
-  ], v => ({ kind: 'lights', target: where(v), want: { dimming: Math.max(10, Math.min(100, v.percent)) } }));
+  ], v => ({ kind: 'lights', target: where(v), want: +v.percent === 0 ? { on: false } : { dimming: Math.max(10, Math.min(100, v.percent)) } }));   // 0 percent is off
   add('lights.dim', ['<can> (dim|lower|darken) [<all>] [<the>] [{where}] [<lights>] [(in|on)] [<the>] [{where}] [a (bit|little)] <pls>',
     '<can> (make|turn) [<the>] [{where}] [<lights>] (dimmer|darker|lower|down|less bright) [a (bit|little)] <pls>', '<can> turn down [<the>] [{where}] <lights> <pls>', '<lights> down',
     '(its|it is|the lights are) too bright [in here]', 'dimmer', 'darker', 'a bit darker'],

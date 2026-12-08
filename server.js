@@ -507,6 +507,15 @@ function sayAloud(text, { chime = false } = {}) {
     for (const [cmd, args] of [['spd-say', ['-w', text]], ['espeak-ng', [text]], ['espeak', [text]]]) if (await run(cmd, args)) return;
   }).catch(() => {}).finally(() => { talking = Math.max(0, talking - 1); talkedAt = Date.now(); });
 }
+// Another alarm or reminder that is the same as this one: same minute, same days, same words.
+function twinOf(uid, a) {
+  return alarms.list(uid, a.kind).find(x => x.id !== a.id && Math.abs(x.at - a.at) < 60e3 && String(x.days || '') === String(a.days || '') && CMD.norm(x.t || '') === CMD.norm(a.t || ''));
+}
+// How long, in words: 90 -> "1 minute 30 seconds", 7200 -> "2 hours".
+function howLong(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, x = Math.round(sec % 60), n = (v, w) => v + ' ' + w + (v === 1 ? '' : 's');
+  return [h && n(h, 'hour'), m && n(m, 'minute'), x && n(x, 'second')].filter(Boolean).join(' ') || '0 minutes';
+}
 function ringWords(d) {
   if (d.kind === 'alarm') return d.t || 'It’s ' + sayTime(H.hhmm(new Date().getHours() * 60 + new Date().getMinutes())) + '. Time to get up';
   if (d.kind === 'remind') return 'Reminder: ' + d.t;
@@ -538,7 +547,8 @@ async function dayNow(uid) {
 }
 const whenWords = ms => { const d = new Date(ms), t = sayTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), day = H.ymd(d), td = today();
   return t + (day === td ? '' : day === H.addDays(td, 1) ? ' tomorrow' : ' on ' + dayName(d)); };
-const inWords = ms => { const m = Math.round((ms - Date.now()) / 60e3), mins = n => n + ' minute' + (n === 1 ? '' : 's'); return m < 60 ? mins(m) : Math.floor(m / 60) + ' hour' + (m >= 120 ? 's' : '') + (m % 60 ? ' and ' + mins(m % 60) : ''); };
+const inWords = ms => { const sec = Math.round((ms - Date.now()) / 5000) * 5; if (sec < 300 && sec % 60) return howLong(sec);   // "in 90 seconds" is said as that, not as 2 minutes
+  const m = Math.round((ms - Date.now()) / 60e3), mins = n => n + ' minute' + (n === 1 ? '' : 's'); return m < 60 ? mins(m) : Math.floor(m / 60) + ' hour' + (m >= 120 ? 's' : '') + (m % 60 ? ' and ' + mins(m % 60) : ''); };
 const JOKES = ['Why did the scarecrow win an award? He was outstanding in his field.', 'I told my wifi we needed to talk. Now it won’t connect with me.', 'Why don’t eggs tell jokes? They’d crack each other up.',
   'What do you call a fake noodle? An impasta.', 'Why did the bicycle fall over? It was two tired.', 'I’m reading a book about anti-gravity. It’s impossible to put down.', 'What do you call cheese that isn’t yours? Nacho cheese.',
   'Why can’t a nose be twelve inches long? Then it would be a foot.', 'How does a penguin build its house? Igloos it together.', 'Why did the coffee file a police report? It got mugged.'];
@@ -660,14 +670,47 @@ async function choreSay(uid, t) {
   }
   return { say: link ? 'I couldn’t find a chore called ' + t + ' in Split it, or on your lists.' : t + ' isn’t on your lists, and Split it isn’t linked for chores.' };
 }
+// "What are my chores", "whose turn is it to take out the trash": read from Split it
+async function choresSay(uid, t) {
+  const link = linkOf(uid, 'split'); if (!link) return { say: 'Split it isn’t linked for chores.' };
+  let chores = [];
+  try { const r = await askApp(link, 'list_chores'); chores = r.data && Array.isArray(r.data.chores) ? r.data.chores.filter(x => x && x.title) : []; } catch { return { say: 'I can’t reach Split it right now.' }; }
+  const td = today(), when = d => !d ? '' : d < td ? ', late' : d === td ? ', due today' : d === H.addDays(td, 1) ? ', due tomorrow' : ', due ' + (d <= H.addDays(td, 6) ? dayName(d) : new Date(d + 'T12:00').toLocaleDateString('en-CA', { month: 'long' }) + ' ' + ordinal(+d.slice(8)));
+  const name = x => String(x.title).slice(0, 60);
+  if (t) {
+    const q = CMD.norm(t), stem = w => w.replace(/(ing|es|s)$/, ''), words = q.split(' ').filter(w => !['the', 'my', 'a', 'an', 'out', 'up', 'take', 'do'].includes(w)).map(stem);
+    const hits = chores.filter(x => { const n = CMD.norm(x.title); return n === q || n.includes(q) || (words.length > 0 && words.every(w => n.split(' ').map(stem).includes(w))); });
+    if (!hits.length) return { say: 'I couldn’t find a chore called ' + t + ' in Split it' };
+    return { say: hits.slice(0, 3).map(x => (x.yourTurn ? 'It’s your turn for ' : 'It’s ' + String(x.who || 'someone else').slice(0, 30) + '’s turn for ') + name(x) + when(x.due)).join('. ') };
+  }
+  const mine = chores.filter(x => x.yourTurn);
+  if (!mine.length) return { say: chores.length ? 'No chores are yours right now' : 'No chores are set up in Split it' };
+  return { say: (mine.length === 1 ? 'One chore is yours: ' : mine.length + ' chores are yours: ') + mine.slice(0, 5).map(x => name(x) + when(x.due)).join('; ') + (mine.length > 5 ? '; and ' + (mine.length - 5) + ' more' : '') };
+}
+// "Cross off milk", "remove eggs from the shopping list": the first open item like it, on that list or on any
+function tickSay(uid, t, key, listName) {
+  const q = CMD.norm(t), stem = w => w.replace(/(ing|es|s)$/, ''), words = q.split(' ').filter(w => !['the', 'my', 'a', 'an', 'some'].includes(w)).map(stem);
+  const like = name => { const n = CMD.norm(name); if (n === q || n.includes(q) || (n.length > 2 && q.includes(n))) return true; const nw = n.split(' ').map(stem); return words.length > 0 && words.every(w => nw.includes(w)); };
+  const s = stateOf(uid), keys = key ? [key] : Object.keys(s.lists || {}).sort((a, b) => (b === 'shop') - (a === 'shop'));
+  for (const k of keys) {
+    const open = (s.lists[k] || []).filter(x => !x.d), item = open.find(x => CMD.norm(x.t) === q) || open.find(x => like(x.t));
+    if (item) { applyOp(uid, 'todo.toggle', { list: k, id: item.id }); changed(uid); return { say: 'Ticked off ' + item.t }; }
+  }
+  return { say: t + (key ? ' isn’t on your ' + (listName || 'list') + ' list' : ' isn’t on your lists') };
+}
 // "When do I get paid": the payday from Budget it, and your shifts since the last one times your rate
-async function paySay(uid) {
+async function paySay(uid, did) {
   const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return 'Money is hidden in company mode.';
   const pay = m.budget && m.budget.payday, s = stateOf(uid), t = today(), now = new Date(), h = H.payHours(s, pay, t, now.getHours() * 60 + now.getMinutes()), bits = [];
+  if (pay && did) {   // "did I get paid": the last pay Budget it saw, then the next one
+    const ago = pay.last ? Math.round((new Date(t + 'T12:00') - new Date(pay.last + 'T12:00')) / 864e5) : null;
+    bits.push(ago == null ? 'I don’t know when your last pay came in' : ago <= 4 ? 'Yes, your pay came in ' + (ago <= 0 ? 'today' : ago === 1 ? 'yesterday' : 'on ' + dayName(pay.last)) : 'Not lately. Your last pay came in on ' + dayName(pay.last) + ' the ' + ordinal(+pay.last.slice(8)));
+  }
   if (pay) {
     const days = Math.round((new Date(pay.next + 'T12:00') - new Date(t + 'T12:00')) / 864e5);
     bits.push('Payday is ' + (days === 0 ? 'today' : days === 1 ? 'tomorrow' : dayName(pay.next) + ' the ' + ordinal(+pay.next.slice(8)) + ', in ' + days + ' days'));
     if (pay.amount) bits.push('Last time it was about ' + sayDollars(Math.round(pay.amount)));
+    if (did) return bits.join('. ') + '.';   // the hours since are for "when do I get paid"
   } else bits.push(linkOf(uid, 'budget') ? 'Budget it hasn’t spotted your payday yet. It needs two paycheques' : 'Link Budget it and I can tell you your payday');
   const n = v => Math.round(v / 6) / 10, hrs = (v, more) => n(v) + (more ? ' more' : '') + ' hour' + (n(v) === 1 ? '' : 's');
   if (h.worked || h.planned) {
@@ -699,9 +742,15 @@ async function runVoice(uid, words, free, o = {}) {
   if (lv === 'open' && o.laptop && devices.who(uid).partner) o = Object.assign({}, o, { noMoney: true });   // your partner is home: spoken answers leave money out
   switch (c.kind) {
     case 'multi': {   // "turn off the TV and the PS5"
-      const said = [];
-      for (const p of c.parts) { const r = await runVoice(uid, '', '', Object.assign({}, o, { parsed: Object.assign({ heard: c.heard }, p) })); if (r.say) said.push(r.say.replace(/\.$/, '')); }
-      return { say: said.join('. ') };
+      // What a part leaves for the screen to do (start the timer, go dark for the night, ask before starting the car)
+      // and a question it asks are passed on: they used to be dropped, so "set a timer for 10 minutes and turn on the
+      // kitchen lights" said "Timer for 10 minutes" and no timer ran.
+      const said = [], todo = {}; let follow;
+      for (const p of c.parts) {
+        const r = await runVoice(uid, '', '', Object.assign({}, o, { parsed: Object.assign({ heard: p.said || c.heard }, p) }));
+        if (r.say) said.push(r.say.replace(/\.$/, '')); if (r.do) Object.assign(todo, r.do); if (r.follow) follow = r.follow;
+      }
+      return { say: said.join('. '), ...(Object.keys(todo).length ? { do: todo } : {}), ...(follow ? { follow } : {}) };
     }
     case 'clarify': {   // two different things matched equally well: ask which one
       const [a, b] = c.options;
@@ -726,6 +775,13 @@ async function runVoice(uid, words, free, o = {}) {
         const n = await spotify.playing(uid).catch(() => null);
         if (n && n.playing) return { say: await spotify.act(uid, { kind: 'music', act: 'volume', step: c.act === 'volup' ? 10 : -10 }) };
       }
+      if (c.act === 'volset') {   // "volume 20": the music when it is playing and the TV wasn't named
+        if (!/\b(tv|television|telly)\b/.test(c.heard) && spotify.linked(uid)) {
+          const n = await spotify.playing(uid).catch(() => null);
+          if (n && n.playing) return { say: await spotify.act(uid, { kind: 'music', act: 'volume', to: c.arg }) };
+        }
+        return { say: 'I can’t set the TV’s volume to a number. Say volume up or volume down' };
+      }
       // The TV was muted to hear you. "Mute" (or "unmute"): it already is the other way round, so leave it there.
       // Off: give the sound back first, so it isn't still muted when it next comes on. Louder and quieter unmute by themselves.
       if (c.act === 'mute' && ducked.has(uid)) { unduck(uid, true); return { say: 'Mute pressed' }; }
@@ -744,7 +800,17 @@ async function runVoice(uid, words, free, o = {}) {
     case 'nightcheck': { const chk = await plans.nightCheck(uid); return { say: chk.say, do: { check: chk } }; }
     case 'sound': return { say: await tryIt(() => c.act === 'stop' ? sounds.stop() : sounds.start(c.sound, c.minutes || 30)) };
     case 'scene': return { say: await tryIt(() => lights.runScene(uid, c.id)) };
-    case 'todo': { const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list, p: c.p }); changed(uid); return 'Added ' + c.t + ' to ' + c.listName + (c.p && c.p !== 'med' ? ', ' + H.PRIO_NAMES[c.p].toLowerCase() + ' priority' : ''); }); return { say: msg }; }
+    case 'newlist': {   // "make a new list called costco"
+      const name = c.name.replace(/^./, x => x.toUpperCase());
+      try { applyOp(uid, 'list.add', { name }); } catch (e) { return { say: e.message }; }
+      changed(uid); return { say: 'Added a list called ' + name };
+    }
+    case 'todo': { if (c.nolist) return { say: 'There’s no list called ' + c.nolist + '. Your lists are ' + (s => H.listKeys(s).map(k => H.listName(s, k)).join(', '))(stateOf(uid)) };
+      // Said twice (or heard twice), it is on the list once: "add eggs to shopping" three times used to leave three eggs.
+      const have = (stateOf(uid).lists[c.list] || []).find(x => !x.d && CMD.norm(x.t) === CMD.norm(c.t));
+      const on = c.list === 'today' ? 'your to-do list' : c.listName;   // the list has been called To-do since v2.7.0; the answer still said "Today"
+      if (have) return { say: have.t + ' is already on ' + on };
+      const msg = await tryIt(() => { applyOp(uid, 'todo.add', { t: c.t, list: c.list, p: c.p }); changed(uid); return 'Added ' + c.t + ' to ' + on + (c.p && c.p !== 'med' ? ', ' + H.PRIO_NAMES[c.p].toLowerCase() + ' priority' : ''); }); return { say: msg }; }
     // "make call the bank high priority": a to-do on any list first, then something in the Inbox
     case 'prio': {
       const said = H.PRIO_NAMES[c.p].toLowerCase() + ' priority';
@@ -755,20 +821,28 @@ async function runVoice(uid, words, free, o = {}) {
       return { say: 'I couldn’t find ' + c.t + ' on your lists' };
     }
     case 'company': { applyOp(uid, 'company.set', { on: c.on }); changed(uid); return { say: c.on ? 'Company mode on. Money is hidden' : 'Company mode off' }; }
-    case 'timer':
+    case 'timer': {
       if (c.need === 'time') return { say: 'For how long?', follow: { k: 'timer' } };
-      if (!screensOf(uid)) {   // no screen to count down on: the laptop keeps it and says when it's done
-        if (!c.min) { const n = alarms.remove(uid, a => a.kind === 'timer'); return { say: n ? 'Timer off' : 'There’s no timer' }; }
-        alarms.add(uid, 'timer', { inMin: c.min });
-      }
-      return { say: c.min ? 'Timer for ' + c.min + ' minute' + (c.min > 1 ? 's' : '') : 'Timer off', do: { timer: c.min } };
+      if (c.cant === 'long') return { say: 'A timer can run for up to a day. For longer, set a reminder' };
+      if (c.cant) return { say: c.cant === 'add' ? 'I can’t add time to a timer yet. Set a new timer and it takes over' : 'I can’t pause a timer yet. You can cancel it or set a new one' };
+      // A timer set by voice is kept here and rings on the laptop and on every open screen, like an alarm. It used to be
+      // left to an open screen to count down, and since v2.1.0 the screen never did: with the home screen up, "set a
+      // timer for ten minutes" was said and nothing ever rang, and "how long is left" got no answer.
+      const had = alarms.remove(uid, a => a.kind === 'timer');   // a new timer takes over from the one running
+      if (!c.min) return { say: had ? 'Timer off' : 'There’s no timer' };
+      const sec = c.sec || c.min * 60;
+      alarms.add(uid, 'timer', { inMin: sec / 60 });
+      return { say: 'Timer for ' + howLong(sec) };
+    }
     case 'car': {
       // Starting always asks first, and is finished with a finger on a screen. Unlocking is never done by voice.
+      // An assistant can't start, lock or stop the car: it is told so in the answer itself, so that "lock the car and
+      // turn off the lights" from an assistant says both what was done and what wasn't (the lights went off unsaid).
+      if (!o.laptop && c.act !== 'unlock') return { say: c.act === 'start' ? 'The car can only be started from the home screen or the phone.' : 'The car can only be locked or turned off from the home screen or the phone.' };
       if (c.act === 'start') return { say: 'Start the car? Say yes or tap Start.', do: { car: 'confirm' } };
       if (c.act === 'unlock') return { say: 'I can’t unlock the car by voice. Use your key or the MyHyundai app' };
       // Locking and turning the car off are done right here, so "Locking the car" is true the moment it's said.
       // (They used to be left to the screen, which had stopped doing them: the car stayed unlocked or running.)
-      if (!o.laptop) return { say: '', do: { car: c.act } };   // an assistant: mcp.js says no
       return { say: await tryIt(async () => { if (c.act === 'lock') { await car.lock(uid, true, 'voice'); return 'Locking the car'; } return car.stop(uid); }) };
     }
     case 'spend': {   // "split 40 for groceries", "I spent 12 cash on lunch": read back, then a yes sends it
@@ -780,15 +854,19 @@ async function runVoice(uid, words, free, o = {}) {
       if (!c.app && has.split && has.budget) return { say: `${capFirst(sayDollars(c.amount))} for ${c.what}: shared in Split it, or cash in Budget it? Say split or cash.`, follow: { k: 'spend-where', c } };
       return spendAsk(uid, Object.assign({}, c, { app: c.app || (has.split ? 'split' : 'budget') }));
     }
+    case 'cant': return { say: c.what === 'remindwhen' ? 'I can only remind you at a time today, tomorrow or on a weekday. Say it like “remind me Friday at 3 to call the bank”' : c.what === 'payment' ? 'I can’t record a payment between people by voice. You can in Split it' : c.what === 'event' ? 'I can’t add or change events by voice yet. Tap Add an event on the screen' : c.what === 'shift' ? 'I can’t change shifts by voice yet. You can on the Week page' : c.what === 'car' ? 'I can only start, stop and lock the car. The rest is in the MyHyundai app' : c.what === 'except' ? 'I can’t leave one thing out of everything off yet. Try “turn off all the lights except the bedroom”' : 'I can’t clear a list, delete one or move things between lists by voice yet. You can on the Lists page' };
     case 'chore':   // "I did the dishes": your chore in Split it (asks first), or a to-do with that name
+      // "remove milk from the shopping list", "cross off milk": a list item, ticked off (never a Split it chore)
+      if (c.list || c.lists) return tickSay(uid, c.t, c.list, c.listName);
       if (!o.laptop) return { say: 'Chores are marked done by voice on the laptop only. Use Split it’s chore_done.' };
       return choreSay(uid, c.t);
     case 'page': return { say: '', do: { page: c.page } };
     case 'yes': case 'no': case 'cancel':
       if (c.kind === 'cancel' && alarms.isRinging(uid)) { const a = alarms.stop(uid); return { say: a.kind === 'alarm' ? 'Alarm off' : 'Okay', do: { cancel: true } }; }
-      if (c.kind === 'cancel' && /^(stop|quiet|shut up)$/.test(c.heard) && sounds.view().playing) { sounds.stop(); return { say: '', do: { cancel: true } }; }
-      if (c.kind === 'cancel' && /^(stop|quiet|shut up)$/.test(c.heard)) { const n = await spotify.playing(uid); if (n && n.playing) { await spotify.act(uid, { act: 'pause' }); return { say: '', do: { cancel: true } }; } }
+      if (c.kind === 'cancel' && /^(stop|quiet|shut up|be quiet|stop (it|that|this))$/.test(c.heard) && sounds.view().playing) { sounds.stop(); return { say: '', do: { cancel: true } }; }
+      if (c.kind === 'cancel' && /^(stop|quiet|shut up|be quiet|stop (it|that|this))$/.test(c.heard)) { const n = await spotify.playing(uid); if (n && n.playing) { await spotify.act(uid, { act: 'pause' }); return { say: '', do: { cancel: true } }; } }
       return { say: c.kind === 'cancel' ? 'Okay' : c.kind === 'no' && /\s/.test(String(c.heard || '').replace(/^(no dont|do not)$/, '')) ? 'Okay, I won’t' : 'Nothing to answer right now', do: { [c.kind]: true } };
+    case 'later': return { say: 'I can’t do that for later yet. Ask me again when you want it done.' };   // "start the car at 7", "TV off in 5 minutes"
     case 'help': return { say: 'Try: ' + CMD.EXAMPLES.slice(0, 6).join(', ') };
     case 'music': {
       if (!spotify.linked(uid)) return { say: 'Spotify isn’t connected yet. Set it up in Settings, Music.' };
@@ -830,7 +908,30 @@ async function runVoice(uid, words, free, o = {}) {
         alarms.remove(uid, a => a.id === one.id);
         return { say: 'Cancelled your ' + whenWords(one.at) + ' alarm' };
       }
-      const a = await tryIt(() => alarms.add(uid, 'alarm', c)); if (typeof a === 'string') return { say: a };
+      if (c.before) {   // "wake me up an hour before my shift": that long before the next shift starts
+        const now = new Date(), x = H.nextShift(stateOf(uid), today(), now.getHours() * 60 + now.getMinutes());
+        if (!x) return { say: 'There’s no shift coming up to wake you for' };
+        const when = new Date(x.date + 'T' + x.start + ':00').getTime() - c.before * 60e3;
+        if (when < Date.now() + 60e3) return { say: 'That is already past. Your shift starts at ' + sayTime(x.start) };
+        const a = await tryIt(() => alarms.add(uid, 'alarm', { when, music: c.music })); if (typeof a === 'string') return { say: a };
+        const twin = twinOf(uid, a); if (twin) { alarms.remove(uid, y => y.id === a.id, true); return { say: 'You already have an alarm for ' + whenWords(twin.at) }; }
+        return { say: 'Alarm set for ' + whenWords(a.at) + ', ' + howLong(c.before * 60) + ' before your ' + sayTime(x.start) + ' shift' };
+      }
+      // "change my alarm to 8": with one alarm of your own, that alarm moves (it keeps its days and its music)
+      const old = c.change ? alarms.list(uid, 'alarm').filter(x => !x.auto) : [];
+      const was = old.length === 1 ? old[0] : null;
+      // no AM or PM said: the half of the day the alarm was already in (a 7 AM alarm moved "to 7 30" is 7:30 AM)
+      if (was && c.at && !c.at.ampm && c.at.h >= 1 && c.at.h <= 12) c.at = Object.assign({}, c.at, { ampm: new Date(was.at).getHours() < 12 ? 'am' : 'pm' });
+      const a = await tryIt(() => alarms.add(uid, 'alarm', was ? Object.assign({}, c, was.days && !c.days && c.on == null ? { days: was.days } : {}, was.music ? { music: true } : {}) : c)); if (typeof a === 'string') return { say: a };
+      // The same alarm said twice (or heard twice) is kept once: two used to be set, and they rang one after the other.
+      const twin = !was && twinOf(uid, a);
+      if (twin) {
+        const better = a.music && !twin.music && !twin.auto;   // "...with music" the second time: the new one stays
+        alarms.remove(uid, x => x.id === (better ? twin.id : a.id), true);
+        if (!better) return { say: 'You already have an alarm for ' + whenWords(twin.at) + (twin.days ? ', ' + daysWords(twin.days) : '') };
+      }
+      if (was) { alarms.remove(uid, x => x.id === was.id, true); return { say: 'Alarm moved to ' + whenWords(a.at) + (a.days ? ', ' + daysWords(a.days) : '') }; }
+      if (old.length > 1) return { say: 'Alarm set for ' + whenWords(a.at) + '. Your other ' + old.length + ' alarms are still set' };
       return { say: 'Alarm set for ' + whenWords(a.at) + (a.days ? ', ' + daysWords(a.days) : '') + (a.music && spotify.linked(uid) ? ', with music' : '') };
     }
     case 'remind': {
@@ -844,9 +945,14 @@ async function runVoice(uid, words, free, o = {}) {
         return { say: c.all ? 'Cancelled ' + (gone > 1 ? 'all ' + gone + ' reminders' : 'your reminder') : 'Cancelled the reminder to ' + pick.t };
       }
       if (c.need === 'what') return { say: 'What should I remind you about?', follow: { k: 'remind-what' } };
-      if (c.need === 'time') return { say: 'When should I remind you?', follow: { k: 'remind-time', t: c.t } };
-      const a = await tryIt(() => alarms.add(uid, 'remind', c)); return { say: typeof a === 'string' ? a : 'Okay, I’ll remind you ' + (a.days ? daysWords(a.days) + ' at ' + whenWords(a.at).replace(/ (tomorrow|on \w+)$/, '') : c.inMin != null ? 'in ' + inWords(a.at) : 'at ' + whenWords(a.at)) + ' to ' + a.t }; }
-    case 'snooze': { const a = alarms.snooze(uid); return { say: a ? 'Snoozed for 9 minutes' : 'Nothing is ringing' }; }
+      if (c.need === 'time') return { say: c.day ? 'What time ' + c.day + '?' : 'When should I remind you?', follow: { k: 'remind-time', t: c.t, day: c.day } };
+      const a = await tryIt(() => alarms.add(uid, 'remind', c));
+      if (typeof a !== 'string') { const twin = twinOf(uid, a); if (twin) alarms.remove(uid, x => x.id === twin.id, true); }   // the same reminder said twice is one reminder
+      return { say: typeof a === 'string' ? a : 'Okay, I’ll remind you ' + (a.days ? daysWords(a.days) + ' at ' + whenWords(a.at).replace(/ (tomorrow|on \w+)$/, '') : c.inMin != null ? 'in ' + inWords(a.at) : 'at ' + whenWords(a.at)) + ' to ' + a.t }; }
+    case 'snooze': {   // "snooze for 10 minutes", "5 more minutes": that long (it used to be 9 whatever was said)
+      const m = /\b(\d{1,2}) (?:more )?min/.exec(c.heard || ''), mins = m ? Math.max(1, Math.min(60, +m[1])) : 9;
+      const a = alarms.snooze(uid, mins); return { say: a ? 'Snoozed for ' + mins + (mins === 1 ? ' minute' : ' minutes') : 'Nothing is ringing' };
+    }
     case 'fun': {
       if (c.what === 'joke') return { say: pick(JOKES) };
       if (c.what === 'coin') return { say: Math.random() < .5 ? 'Heads' : 'Tails' };
@@ -856,9 +962,70 @@ async function runVoice(uid, words, free, o = {}) {
       return { say: pick(['Hi ' + (nameFor(uid) || '') + '. What can I do?', 'Hey. I’m here', 'Hello. Try “what’s my day”']) };
     }
     case 'ask': {
+      if (c.what === 'sun') {   // "when is sunset": today's, from the weather
+        const w = await weatherFor(s.settings), t = w.ok && (c.which === 'rise' ? w.sunrise : w.sunset);
+        return { say: t ? (c.which === 'rise' ? 'Sunrise' : 'Sunset') + ' is at ' + sayTime(t) + ' today' : 'I can’t get the weather right now.' };
+      }
       if (c.what === 'time') return { say: 'It’s ' + sayTime(H.hhmm(new Date().getHours() * 60 + new Date().getMinutes())) };
-      if (c.what === 'timer') return { say: '', do: { timerAsk: true } };
-      if (c.what === 'date') { const d = new Date(); return { say: 'It’s ' + d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }) }; }
+      if (c.what === 'timer') {   // "how long is left on the timer"
+        const t = alarms.list(uid, 'timer')[0], left = t ? t.at - Date.now() : 0;
+        return { say: !t ? 'There’s no timer running' : left < 55e3 ? 'Less than a minute left on the timer' : 'About ' + howLong(Math.round(left / 60e3) * 60) + ' left on the timer' };
+      }
+      if (c.what === 'chores') return choresSay(uid, c.t);   // "what are my chores", "whose turn is it for the dishes"
+      if (c.what === 'finish') {   // "what time do I finish", "when do I get off work tomorrow"
+        if (c.day === 'tomorrow') { const sh = H.shiftsOn(s, H.addDays(today(), 1)); return { say: sh.length ? 'Tomorrow you finish at ' + sayTime(sh[sh.length - 1].end) : 'No work tomorrow' }; }
+        const v = await dayNow(uid), sh = v.shift;
+        return { say: v.phase === 'working' ? 'You finish at ' + sayTime(sh.end) : v.phase === 'before' || v.phase === 'soon' ? 'You finish at ' + sayTime(sh.end) + ' today' : v.phase === 'done' ? 'You finished at ' + sayTime(sh.end) : 'No work today' };
+      }
+      if (c.what === 'hours' && c.day) {   // "how long is my shift", "how many hours do I work tomorrow"
+        const sh = H.shiftsOn(s, H.addDays(today(), c.day === 'tomorrow' ? 1 : 0)), h = Math.round(sh.reduce((n, x) => n + x.mins, 0) / 6) / 10;
+        return { say: sh.length ? h + ' hour' + (h === 1 ? '' : 's') + ' ' + c.day + ', ' + sh.map(x => sayTime(x.start) + ' to ' + sayTime(x.end)).join(' and ') : 'No work ' + c.day };
+      }
+      if (c.what === 'weekend') {   // "do I work this weekend": the coming Saturday and Sunday (today, on a weekend)
+        const td = today(), dow = new Date(td + 'T12:00').getDay(), days = dow === 0 ? [td] : [H.addDays(td, 6 - dow), H.addDays(td, 7 - dow)];
+        const bits = days.map(d => [d, H.shiftsOn(s, d)]).filter(([, sh]) => sh.length).map(([d, sh]) => (d === td ? 'today' : d === H.addDays(td, 1) ? 'tomorrow' : dayName(d)) + ' ' + sh.map(x => sayTime(x.start) + ' to ' + sayTime(x.end)).join(' and '));
+        return { say: bits.length ? 'You work ' + bits.join(', and ') : dow === 0 ? 'No work today' : 'No work this weekend' };
+      }
+      if (c.what === 'dayoff') {   // "when is my next day off": the first day with no shift
+        const td = today();
+        for (let i = 0; i < 35; i++) {
+          const d = H.addDays(td, i); if (H.shiftsOn(s, d).length) continue;
+          return { say: i === 0 ? 'You’re off today' : 'Your next day off is ' + (i === 1 ? 'tomorrow' : dayName(d) + (i > 6 ? ', ' + new Date(d + 'T12:00').toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) : '')) };
+        }
+        return { say: 'No day off in the next five weeks' };
+      }
+      if (c.what === 'holiday') {   // "is today a holiday", "when is the next holiday"
+        const td = today(), from = c.day === 'tomorrow' ? 1 : 0, name = c.day ? H.holiday(H.addDays(td, from)) : '';
+        if (name) return { say: 'Yes, ' + c.day + ' is ' + name };
+        for (let i = from + (c.day ? 1 : 0); i < 400; i++) {
+          const d = H.addDays(td, i), n = H.holiday(d); if (!n) continue;
+          const when = i === 0 ? 'today' : i === 1 ? 'tomorrow' : new Date(d + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' });
+          return { say: (c.day ? 'No. ' : '') + 'The next holiday is ' + n + ', ' + when };
+        }
+        return { say: c.day ? 'No' : 'I don’t know the next holiday' };
+      }
+      if (c.what === 'hours') {   // "how many hours do I work this week"
+        const st = stateOf(uid), w = H.week(st, H.addDays(today(), c.week === 'next' ? 7 : c.week === 'last' ? -7 : 0)), h = Math.round(w.mins / 6) / 10, n = w.days.filter(d => d.shifts.length).length;
+        const when = c.week === 'next' ? 'next week' : c.week === 'last' ? 'last week' : 'this week';
+        return { say: w.mins ? h + ' hour' + (h === 1 ? '' : 's') + ' ' + when + ', over ' + n + ' day' + (n === 1 ? '' : 's') : 'No shifts ' + when };
+      }
+      if (c.what === 'tv' || c.what === 'ps5') {   // "is the TV on?"
+        const v = await devices.view(uid).catch(() => null), d = v && v[c.what], name = c.what === 'tv' ? 'the TV' : 'the PS5';
+        if (!d) return { say: c.what === 'tv' ? 'No TV is set up yet' : 'No PS5 is set up yet' };
+        const st = c.what === 'tv' ? d.power : d.state;
+        return { say: st === 'on' ? 'Yes, ' + name + ' is on' : st === 'off' ? 'No, ' + name + ' is off' : st === 'rest' ? 'The PS5 is in rest mode' : 'I can’t tell if ' + name + ' is on right now' };
+      }
+      if (c.what === 'date') {   // "what's the date tomorrow" is tomorrow's (it said today's)
+        const said = String(c.heard || ''), tm = /\btomorrows?\b/.test(said), d = new Date(); if (tm) d.setDate(d.getDate() + 1);
+        // "what's the date on Friday": the coming Friday's
+        const wd = !tm && /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.exec(said);
+        if (wd) {
+          const ahead = ((['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(wd[1]) - d.getDay() + 7) % 7) || (/\bnext\b/.test(said) ? 7 : 0);
+          d.setDate(d.getDate() + ahead);
+          return { say: (ahead ? wd[1][0].toUpperCase() + wd[1].slice(1) + ' is ' : 'Today is ' + wd[1][0].toUpperCase() + wd[1].slice(1) + ', ') + d.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) };
+        }
+        return { say: (tm ? 'Tomorrow is ' : 'It’s ') + d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' }) };
+      }
       if (c.what === 'alarms') {
         const l = alarms.list(uid, 'alarm');
         if (!l.length) return { say: 'You don’t have any alarms' };
@@ -871,33 +1038,89 @@ async function runVoice(uid, words, free, o = {}) {
       if (c.what === 'inbox') {
         const l = H.byPrio((s.inbox || []).filter(x => !x.done));   // high priority is read first
         if (!l.length) return { say: 'Your inbox is clear' };
-        return { say: l.length + ' thing' + (l.length > 1 ? 's' : '') + ' in your inbox. ' + l.slice(0, 4).map(x => x.t).join('. ') + (l.length > 4 ? '. And ' + (l.length - 4) + ' more' : ''), do: { page: 'inbox' } };
+        return { say: l.length + ' thing' + (l.length > 1 ? 's' : '') + ' in your inbox. ' + l.slice(0, 4).map(x => String(x.t).replace(/[.!?\s]+$/, '')).join('. ') + (l.length > 4 ? '. And ' + (l.length - 4) + ' more' : ''), do: { page: 'inbox' } };
       }
-      if ((c.what === 'bills' || c.what === 'money' || c.what === 'pay') && o.noMoney) return { say: 'I’ll keep money for when it’s just you. It’s on your phone.' };
-      if (c.what === 'pay') return { say: await paySay(uid) };
+      if (['bills', 'money', 'pay', 'owes', 'budget'].includes(c.what) && o.noMoney) return { say: 'I’ll keep money for when it’s just you. It’s on your phone.' };
+      if (c.what === 'pay') return { say: await paySay(uid, c.did) };
+      if (c.what === 'owes') {   // "who owes me", "how much does Alex owe me", "how much do I owe": Split it's balances, person by person
+        const m0 = await moneyFor(uid).catch(() => ({})); if (m0.hidden) return { say: 'Money is hidden in company mode.' };
+        const link = linkOf(uid, 'split'); if (!link) return { say: 'Link Split it and I can tell you' };
+        try {
+          const r = await askApp(link, 'get_balances'), d = r.data, ppl = d && Array.isArray(d.people) ? d.people.filter(p => p && typeof p.name === 'string' && typeof p.amount === 'number' && Math.abs(p.amount) >= 0.005) : null;
+          if (!ppl) return { say: r.text.split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2)).slice(0, 5).join('. ') || r.text.split('\n')[0].slice(0, 200) };
+          const cash = v => '$' + v.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), line = p => p.amount < 0 ? 'You owe ' + H.text(p.name, 30) + ' ' + cash(-p.amount) : H.text(p.name, 30) + ' owes you ' + cash(p.amount);
+          if (c.who) {
+            const hit = ppl.filter(p => CMD.norm(p.name).split(' ').includes(c.who));
+            return { say: hit.length ? hit.map(line).join('. ') : 'Nothing is owed between you and ' + c.who[0].toUpperCase() + c.who.slice(1) + ' in Split it' };
+          }
+          const list = ppl.filter(p => c.dir === 'me' ? p.amount > 0 : p.amount < 0).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+          if (!list.length) return { say: c.dir === 'me' ? 'Nobody owes you anything' : 'You don’t owe anyone' };
+          return { say: list.slice(0, 5).map(line).join('. ') + (list.length > 5 ? '. And ' + (list.length - 5) + ' more' : '') };
+        } catch { return { say: 'I can’t reach Split it right now' }; }
+      }
+      if (c.what === 'budget') {   // "am I over budget", "how much is left in my grocery budget", "how much did I spend on groceries"
+        const m0 = await moneyFor(uid).catch(() => ({})); if (m0.hidden) return { say: 'Money is hidden in company mode.' };
+        const link = linkOf(uid, 'budget'); if (!link) return { say: 'Link Budget it and I can tell you' };
+        const stem = w => CMD.norm(w).replace(/^(?:the|my) /, '').replace(/(?:ies|y|s)$/, ''), like = (a, b) => { const x = stem(a), y = stem(b); return !!x && !!y && (x.includes(y) || y.includes(x)); };
+        try {
+          if (c.spent) {   // Budget it's month so far: "Money out: $..." and a line per category
+            const lines = (await askApp(link, 'spending_summary')).text.split('\n').map(l => l.trim());
+            if (!c.cat) { const out = lines.map(l => /^Money out: (\$[\d,]+(?:\.\d\d)?)/.exec(l)).find(Boolean); return { say: out ? 'You’ve spent ' + out[1] + ' this month' : lines[0].slice(0, 160) }; }
+            const hit = lines.map(l => /^(?:- )?([^:$]+): (\$[\d,]+(?:\.\d\d)?)/.exec(l)).filter(Boolean).find(x => like(x[1], c.cat));
+            return { say: hit ? 'You’ve spent ' + hit[2] + ' on ' + hit[1].trim() + ' this month' : 'Nothing spent on ' + c.cat + ' this month that I can see' };
+          }
+          const lines = (await askApp(link, 'budget_status')).text.split('\n').map(l => l.trim()).filter(Boolean);
+          const rows = lines.map(l => /^([^:]+): (\$[\d,]+(?:\.\d\d)?) of (\$[\d,]+(?:\.\d\d)?), (\$[\d,]+(?:\.\d\d)?) (left|OVER)/.exec(l)).filter(Boolean);
+          if (!rows.length) return { say: (lines[0] || 'Budget it had no answer').slice(0, 160) };
+          const row = x => x[1] + ': ' + x[2] + ' spent of ' + x[3] + ', ' + x[4] + (x[5] === 'left' ? ' left' : ' over');
+          if (c.cat) { const hit = rows.find(x => like(x[1], c.cat)); return { say: hit ? row(hit) : 'There’s no budget for ' + c.cat + '. Your budgets are ' + rows.map(x => x[1]).join(', ') }; }
+          const over = rows.filter(x => x[5] === 'OVER'), head = /^[\d-]+: (-?)(\$[\d,]+(?:\.\d\d)?) left of (\$[\d,]+(?:\.\d\d)?)/.exec(lines[0]);
+          return { say: (over.length ? 'You’re over in ' + over.map(x => x[1]).join(' and ') : 'No budget is over') + (head ? '. ' + head[2] + (head[1] ? ' over the ' + head[3] + ' you budgeted this month' : ' left of ' + head[3] + ' this month') : '') };
+        } catch { return { say: 'I can’t reach Budget it right now' }; }
+      }
       if (c.what === 'bills') {
         const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return { say: 'Money is hidden in company mode.' };
         const t = today(), b = H.billList(s, m.budget && m.budget.bills, t, 14).filter(x => !x.paid);
         if (!b.length) return { say: 'No bills due in the next two weeks' };
-        const when = d => d < t ? 'late' : d === t ? 'today' : d === H.addDays(t, 1) ? 'tomorrow' : 'on ' + dayName(d) + (d > H.addDays(t, 6) ? ' the ' + (+d.slice(8)) : '');
-        return { say: b.slice(0, 5).map(x => x.n + (x.a != null ? ', ' + Math.round(x.a) + ' dollars,' : '') + ' due ' + when(x.due)).join('. ') + (b.length > 5 ? '. And ' + (b.length - 5) + ' more' : '') };
+        const when = d => d < t ? 'late' : d === t ? 'today' : d === H.addDays(t, 1) ? 'tomorrow' : 'on ' + dayName(d) + (d > H.addDays(t, 6) ? ' the ' + ordinal(+d.slice(8)) : '');   // "Sunday the 13th" (it said "the 13")
+        return { say: b.slice(0, 5).map(x => x.n + (x.a != null ? ', ' + Math.round(x.a) + ' dollars,' : '') + (x.due < t ? ' is late' : ' due ' + when(x.due))).join('. ') + (b.length > 5 ? '. And ' + (b.length - 5) + ' more' : '') };   // (a late one was said as "due late")
       }
       if (c.what === 'nextshift' || c.what === 'leave' || c.what === 'next') {
         const now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), t = today(), x = H.nextShift(s, t, nm);
+        // a shift a week or more away is "next Thursday, January 7" (said on a Thursday, "You work Thursday" sounded like today)
+        const dayOf = y => y.date === t ? 'today' : y.date === H.addDays(t, 1) ? 'tomorrow' : y.date > H.addDays(t, 6) ? 'next ' + dayName(y.date) + ', ' + new Date(y.date + 'T12:00').toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) : dayName(y.date);
         if (c.what === 'next') {
           const ev = H.eventsOn(s, t).filter(e => !e.d && e.time && H.mins(e.time) > nm).sort((a, b) => a.time.localeCompare(b.time))[0];
           const sh = x && x.date === t ? x : null;
           if (ev && (!sh || H.mins(ev.time) < H.mins(sh.start))) return { say: 'Next is ' + ev.t + ' at ' + sayTime(ev.time) };
           if (sh) return { say: 'Next is work at ' + sayTime(sh.start) };
-          return { say: 'Nothing else today' + (x ? '. Next work is ' + (x.date === H.addDays(t, 1) ? 'tomorrow' : dayName(x.date)) + ' at ' + sayTime(x.start) : '') };
+          return { say: 'Nothing else today' + (x ? '. Next work is ' + dayOf(x) + ' at ' + sayTime(x.start) : '') };
+        }
+        // "am I working now", "do I work today": about now and today first. They used to get only the shift after this
+        // one: in the middle of a shift "am I working now" said "You work Thursday", next week's.
+        const asked = String(c.heard || ''), aboutNow = /\b(?:now|at work|on shift)\b/.test(asked), aboutToday = /\btoday\b/.test(asked);
+        if (c.what === 'nextshift' && (aboutNow || aboutToday)) {
+          const v = await dayNow(uid), sh = v.shift, hours = y => sayTime(y.start) + ' to ' + sayTime(y.end), then = x ? '. Next work is ' + dayOf(x) + ' at ' + sayTime(x.start) : '';
+          if (v.phase === 'working') return { say: 'You’re at work until ' + sayTime(sh.end) };
+          if (aboutNow) return { say: 'Not right now' + (v.phase === 'before' || v.phase === 'soon' ? '. Work today is ' + hours(sh) : then) };
+          if (v.phase === 'done') return { say: 'You worked today, ' + hours(sh) + then };
+          if (v.phase === 'off') return { say: 'No work today' + then };
         }
         if (!x) return { say: 'No shifts coming up' };
-        const day = x.date === t ? 'today' : x.date === H.addDays(t, 1) ? 'tomorrow' : dayName(x.date);
+        const day = dayOf(x);
         if (c.what === 'leave') {
           const v = x.date === t ? await dayNow(uid) : null, extra = v && v.shift && v.shift.start === x.start ? v.extra : 0, lv = H.mins(x.start) - (+s.settings.travel || 0) - extra;
           return { say: 'Work ' + day + ' at ' + sayTime(x.start) + '. Leave by ' + sayTime(H.hhmm(Math.max(0, lv))) + (x.date === t && lv > nm ? ', in ' + inWords(Date.now() + (lv - nm) * 60e3) : '') + (extra ? '. That has ' + extra + ' extra minutes for the roads' : '') + (v && v.scrape ? '. The windshield needs scraping' : '') };
         }
         return { say: 'You work ' + day + ', ' + sayTime(x.start) + ' to ' + sayTime(x.end) + (x.place && x.place !== 'Work' ? ' at ' + x.place : '') };
+      }
+      if (c.what === 'day' && c.on >= 0 && c.on <= 6) {   // one weekday: the coming one (today, when today is that day and "next" wasn't said)
+        const td = today(), now = new Date(td + 'T12:00'), ahead = ((c.on - now.getDay() + 7) % 7) || (c.next ? 7 : 0), t = H.addDays(td, ahead);
+        const name = ahead === 0 ? 'today' : ahead === 1 ? 'tomorrow' : 'on ' + dayName(t) + (ahead === 7 ? ', ' + H.fmtDate(t) : '');
+        const sh = H.shiftsOn(s, t), ev = H.eventsOn(s, t), bits = [];
+        bits.push(sh.length ? 'Work ' + name + ' ' + sh.map(x => sayTime(x.start) + ' to ' + sayTime(x.end)).join(', and ') : 'No work ' + name);
+        if (ev.length) bits.push(ev.map(e => e.t + (e.time ? ' at ' + sayTime(e.time) : '')).join(', '));
+        return { say: bits.join('. ') + '.' };
       }
       if (c.what === 'tomorrow') {
         const t = H.addDays(today(), 1), sh = H.shiftsOn(s, t), ev = H.eventsOn(s, t), w = await weatherFor(s.settings).catch(() => ({})), bits = [];
@@ -906,6 +1129,25 @@ async function runVoice(uid, words, free, o = {}) {
         const al = alarms.list(uid, 'alarm').find(a => H.ymd(new Date(a.at)) === t); if (al) bits.push('Your alarm is at ' + whenWords(al.at).replace(' tomorrow', ''));
         if (w && w.ok) bits.push(`${skyWords(w.tomorrow.code)}, high ${w.tomorrow.hi}`);
         return { say: bits.join('. ') + '.' };
+      }
+      if (c.what === 'away') return { say: devices.awayState(uid) === 'away' ? 'Away mode is on' : 'Away mode is off. Say “I’m leaving” and everything goes off until you are back' };
+      if (c.what === 'company') return { say: s.settings.company === today() ? 'Company mode is on. Money and pay are hidden until tomorrow' : 'Company mode is off. It hides money and pay while you have people over' };
+      if (c.what === 'event') {   // "when is the dentist", "when is my next appointment": from the calendar
+        const t = today(), now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), q = c.q ? CMD.norm(c.q) : '';
+        const list = H.eventList(s, t).filter(e => !e.d && !(e.date === t && e.time && H.mins(e.time) < nm));
+        const like = e => { const n = CMD.norm(e.t); return n === q || n.includes(q) || q.split(' ').every(w => n.split(' ').some(x => x === w || x.replace(/s$/, '') === w.replace(/s$/, ''))); };
+        const e = q ? list.find(like) : list[0];
+        if (!e) return { say: q ? 'I can’t find ' + c.q + ' on your calendar' : 'Nothing is coming up on your calendar' };
+        const day = e.date === t ? 'today' : e.date === H.addDays(t, 1) ? 'tomorrow' : 'on ' + dayName(e.date) + (e.date > H.addDays(t, 6) ? ', ' + new Date(e.date + 'T12:00').toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) + (e.date.slice(0, 4) !== t.slice(0, 4) ? ', ' + e.date.slice(0, 4) : '') : '');
+        return { say: (q ? e.t + ' is ' : 'Next is ' + e.t + ', ') + day + (e.time ? ' at ' + sayTime(e.time) : '') };
+      }
+      if (c.what === 'onlist') {   // "is milk on the list": yes with the list's name, or no
+        const q = CMD.norm(c.t), stem = w => w.replace(/(es|s)$/, ''), keys = c.list ? [c.list] : Object.keys(s.lists || {}).sort((x, y) => (y === 'shop') - (x === 'shop'));
+        for (const k of keys) {
+          const it = (s.lists[k] || []).filter(x => !x.d).find(x => { const n = CMD.norm(x.t); return n === q || n.includes(q) || stem(n) === stem(q); });
+          if (it) return { say: 'Yes, ' + it.t + ' is on ' + (k === 'today' ? 'your to-do list' : H.listName(s, k)) };
+        }
+        return { say: 'No, ' + c.t + (c.list ? ' isn’t on ' + (c.list === 'today' ? 'your to-do list' : c.listName) : ' isn’t on your lists') };
       }
       if (c.what === 'list') {
         const items = (s.lists[c.list] || []).filter(x => !x.d);
@@ -928,17 +1170,47 @@ async function runVoice(uid, words, free, o = {}) {
       }
       if (c.what === 'weather' && c.when) {
         const w = await weatherFor(s.settings); if (!w.ok) return { say: 'I can’t get the weather right now.' };
+        if (c.when === 'day') {   // one weekday from the days ahead; today's own weekday is the weather now
+          const d = w.days.find(x => x.date && new Date(x.date + 'T12:00').getDay() === c.on);
+          if (d) return { say: `${dayName(d.date)}: ${skyWords(d.code)}, high ${d.hi}, low ${d.lo}${d.rain >= 30 ? ', ' + d.rain + ' percent chance of rain or snow' : ''}.` };
+          if (new Date(today() + 'T12:00').getDay() !== c.on) return { say: 'I only have the weather for the next ' + w.days.length + ' days.' };
+          return { say: `It’s ${w.temp} degrees and ${skyWords(w.code)}, feels like ${w.feels}. High ${w.hi}, low ${w.lo}${w.rain >= 30 ? ', ' + w.rain + ' percent chance of rain or snow' : ''}.` };
+        }
         if (c.when === 'tomorrow') { const d = w.days[0] || {}; return { say: `Tomorrow: ${skyWords(d.code)}, high ${d.hi}, low ${d.lo}${d.rain >= 30 ? ', ' + d.rain + ' percent chance of rain or snow' : ''}.` }; }
         return { say: w.days.slice(0, 5).map(d => dayName(d.date) + ' ' + skyWords(d.code) + ', high ' + d.hi).join('. ') + '.' };
       }
       if (c.what === 'alerts') { const al = (await alertsFor(uid).catch(() => ({ list: [] }))).list; return { say: al.length ? al.map(x => x.name + (x.area ? ' for ' + x.area : '')).join('. ') + '.' : 'No weather warnings right now.' }; }
       if (c.what === 'weather') { const w = await weatherFor(s.settings); return { say: w.ok ? `It’s ${w.temp} degrees and ${skyWords(w.code)}, feels like ${w.feels}. High ${w.hi}, low ${w.lo}${w.rain >= 30 ? ', ' + w.rain + ' percent chance of rain or snow' : ''}.` : 'I can’t get the weather right now.' }; }
+      if (c.what === 'afford') {   // "can I afford 300": Budget it's money calendar with that purchase today
+        const m = await moneyFor(uid).catch(() => ({})); if (m.hidden) return { say: 'Money is hidden in company mode.' };
+        const link = linkOf(uid, 'budget'); if (!link) return { say: 'Link Budget it and I can tell you' };
+        try {
+          const r = await askApp(link, 'can_i_afford', { amount: c.amount }), d = r.data, low = d && d.low;
+          if (!d || !low || typeof low.bal !== 'number' || !H.okDate(low.date)) return { say: r.text.split('\n')[0].slice(0, 200) };
+          const far = Math.round((new Date(low.date + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);   // a day more than a week out is said with its month
+          const on = far <= 0 ? 'today' : far < 7 ? 'on ' + dayName(low.date) : 'on ' + new Date(low.date + 'T12:00').toLocaleDateString('en-CA', { month: 'long' }) + ' ' + ordinal(+low.date.slice(8)), at = (low.bal < 0 ? 'minus ' : '') + sayDollars(Math.abs(Math.round(low.bal)));
+          return { say: d.comfy ? 'Yes, comfortably. After it, the lowest your chequing gets is ' + at + ', ' + on : d.ok ? 'Yes, but it gets tight. Your chequing would dip to ' + at + ' ' + on : 'Not without going below zero. Your chequing would be at ' + at + ' ' + on };
+        } catch { return { say: 'I can’t reach Budget it right now' }; }
+      }
       if (c.what === 'money') {
         const m = await moneyFor(uid); if (m.hidden) return { say: 'Money is hidden in company mode.' };
         const bits = []; if (m.split && m.split.ok) bits.push('Split it: ' + m.split.big + ' ' + (m.split.sub || '')); if (m.budget && m.budget.ok) bits.push('Budget it: ' + m.budget.big + ' ' + (m.budget.sub || '').split(' · ')[0]);
         return { say: bits.length ? bits.join('. ') : 'Split it and Budget it aren’t linked yet.' };
       }
-      if (c.what === 'lights') { const v = await lights.view(uid); const on = v.bulbs.filter(b => b.now && b.now.on); return { say: !v.bulbs.length ? 'No lights set up yet.' : on.length ? on.map(b => b.name).join(', ') + (on.length > 1 ? ' are' : ' is') + ' on.' : 'All the lights are off.' }; }
+      if (c.what === 'lights') {
+        const v = await lights.view(uid);
+        if (!v.bulbs.length) return { say: 'No lights set up yet.' };
+        // asked about one room or one light ("is the kitchen light off?"): the answer is about that one
+        const t = c.target || 'all', room = t.startsWith('room:') ? t.slice(5) : '', one = t.startsWith('mac:') ? v.bulbs.find(b => b.mac === t.slice(4)) : null;
+        const mine = room ? v.bulbs.filter(b => (b.room || '').toLowerCase() === room.toLowerCase()) : one ? [one] : null;
+        if (mine && mine.length) {
+          const on = mine.filter(b => b.now && b.now.on), name = one ? one.name : 'The ' + room + ' light' + (mine.length > 1 ? 's' : '');
+          if (mine.every(b => b.gone)) return { say: name + (mine.length > 1 ? ' aren’t' : ' isn’t') + ' answering.' };
+          return { say: !on.length ? name + (mine.length > 1 ? ' are' : ' is') + ' off.' : on.length === mine.length ? name + (mine.length > 1 ? ' are' : ' is') + ' on.' : on.map(b => b.name).join(', ') + (on.length > 1 ? ' are' : ' is') + ' on in the ' + room + '.' };
+        }
+        const on = v.bulbs.filter(b => b.now && b.now.on);
+        return { say: on.length ? on.map(b => b.name).join(', ') + (on.length > 1 ? ' are' : ' is') + ' on.' : 'All the lights are off.' };
+      }
       const v = await dayNow(uid), left = s.lists.today.filter(x => !x.d).length, bits = [];
       if (v.phase === 'working') bits.push('You’re at work until ' + sayTime(H.hhmm(v.endM)));
       else if (v.phase === 'before' || v.phase === 'soon') bits.push('Work at ' + sayTime(v.shift.start) + ', leave by ' + sayTime(H.hhmm(v.leaveM)));
@@ -1249,7 +1521,7 @@ async function heard(uid, text, free, woke, grammar, via, print) {
     }
     const tries = [said, heardG].filter(Boolean);
     for (const t of tries) {
-      const p = f.k === 'alarm' ? 'set an alarm for ' + t : f.k === 'timer' ? 'timer ' + t : f.k === 'remind-time' ? 'remind me to ' + f.t + ' ' + (/^(in|at|on|tomorrow|tonight)\b/.test(t) ? t : 'at ' + t) : f.k === 'remind-what' ? 'remind me ' + t : f.k === 'suggest' && k === 'yes' ? f.words : null;
+      const p = f.k === 'alarm' ? 'set an alarm for ' + t : f.k === 'timer' ? 'timer ' + t : f.k === 'remind-time' ? 'remind me to ' + f.t + ' ' + (/^(in|at|on|tomorrow|tonight)\b/.test(t) ? t : 'at ' + t) + (f.day && !/\b(tomorrow|tonight|today|morning|afternoon|evening|night)\b/.test(t) ? ' ' + f.day : '') : f.k === 'remind-what' ? 'remind me ' + t : f.k === 'suggest' && k === 'yes' ? f.words : null;
       if (!p) continue;
       // a string of numbers is not a time: whisper wrote "5.48.8.5.45.N" out of noise once, and it became a 5:48 alarm
       if ((f.k === 'alarm' || f.k === 'timer' || f.k === 'remind-time') && (t.match(/\d+/g) || []).length > 4) continue;
