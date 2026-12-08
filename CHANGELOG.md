@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.15.1 · December 6, 2026
+## v2.15.1 · December 8, 2026
 
 **"Start the car at 7" no longer starts it now.** Things said for later are not done right away, alarms and questions that name a day mean that day, times like "twenty past seven" are heard right, and a day that isn't on the calendar can't be saved.
 
