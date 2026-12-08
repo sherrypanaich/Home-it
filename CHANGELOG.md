@@ -1,5 +1,20 @@
 # What's new in Home it
 
+## v2.17.0 · Draft
+
+**Talk to Home it through Alexa.** Your Echo can now run your home, read your bank balances and start the car: “Alexa, ask Home it to turn off the lights”, “Alexa, ask Home it how much I have”, “Alexa, ask Home it to start my car”.
+
+### New
+- **Alexa.** A private Alexa skill that only your Amazon account can use. Anything Jarvis understands works after “Alexa, ask Home it …”: lights, the TV, the PS5, timers, alarms, lists, the weather, your shifts and your bills. With an Alexa routine you can drop the “ask Home it” part, so “Alexa, start my car” works too. It costs nothing and needs no Amazon server: Amazon calls Home it straight through your tunnel address. Set it up under Settings, Assistant, Alexa (the steps are in alexa/README.md).
+- **Your balances by voice.** “How much do I have” reads each account from Budget it: chequing and savings first, then what you owe on cards.
+- **Starting the car from Alexa.** The car warms up with the same weather plan as the Start button, and the Car page shows it came from Alexa.
+
+### Security
+- Every Alexa request must be signed by Amazon for your own skill and be less than 150 seconds old. Anything else gets nothing.
+- A new Alexa only hears a link code until you type that code into Home it while signed in.
+- Anyone in the room can talk to an Echo, so **starting the car always needs your 4-number voice code**, and money answers need it too unless you switch that off. The code counts for one conversation, and after 5 wrong codes Alexa waits 15 minutes. Locking the car and turning it off need no code. Unlocking by voice is still never possible.
+- The voice code is kept scrambled, and Home it keeps only a scrambled form of your Amazon ID. Alexa settings can't be changed from the bedroom screen unless your phone is home.
+
 ## v2.15.0 · December 6, 2026
 
 **More at a glance on the bedside screen.** Money, Weather, the Inbox and the Car page each show a little more without a tap, and nothing new to learn.

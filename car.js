@@ -86,7 +86,7 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
   // laptop's voice ("Jar, lock the car"), so a spoken command really reaches the car instead of only being announced.
   const oops = (msg, status) => Object.assign(new Error(msg), { status });
   const ready = uid => { const acct = all[uid]; if (!acct?.car) throw oops('Add the car first.', 400); if (!acct.pin) throw oops('Add the car again with the right PIN.', 400); return acct; };
-  const whoFrom = from => from === 'phone' || from === 'voice' ? from : 'big screen';
+  const whoFrom = from => from === 'phone' || from === 'voice' ? from : from === 'alexa' ? 'Alexa' : 'big screen';
   async function lock(uid, on, from) {
     const acct = ready(uid), l = locks.get(uid);
     if (l && l.state === 'sending' && Date.now() - l.at < GIVE_UP) throw oops('Already asking the car. Give it a minute.', 409);
@@ -147,6 +147,39 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
     return { odometer: o ? o.km : null, at: o ? o.at : null, fuel: st ? st.fuel : null, range: st ? st.range : null, lowFuel: !!(st && st.lowFuel), seen: st ? st.seen : null, why: o ? '' : why };
   }
 
+  // Start the car with the weather plan (b: the screen's changes, b.from: phone, alexa or the big screen).
+  // Throws an error with .status when it can't; answers 'Starting the car: ...' once Hyundai has the request.
+  async function start(uid, b = {}) {
+    const run = runs.get(uid), acct = all[uid];
+    if (!acct?.car) throw Object.assign(new Error('Add the car first.'), { status: 400 });
+    if (!acct.pin) throw Object.assign(new Error('Add the car again with the right PIN.'), { status: 400 });
+    if (run && (run.state === 'sending' || run.state === 'waiting') && Date.now() - run.at < GIVE_UP) throw Object.assign(new Error('Already starting the car. Give it a minute.'), { status: 409 });
+    if (run && run.state === 'on' && run.until > Date.now()) throw Object.assign(new Error('The car is already running. It turns itself off at ' + clock(run.until) + '.'), { status: 409 });
+    if (run && run.at && Date.now() - run.at < GAP) throw Object.assign(new Error('Wait a few seconds before trying again.'), { status: 429 });
+    const hour = (acct.log || []).filter(x => !x.kind && Date.now() - x.at < 3600e3).length;
+    if (hour >= PER_HOUR) throw Object.assign(new Error('That’s ' + PER_HOUR + ' starts in the last hour, the most Home it allows. Bluelink allows only a few a day.'), { status: 429 });
+    const base = CP.plan(await weatherFor(settingsOf(uid)), acct.prefs);
+    const plan = CP.tidy(b, base);
+    const seatCode = CP.SEAT[plan.seats] || 0;
+    plan.passenger = !!(seatCode && acct.passenger?.mac && await macNear(acct.passenger.mac));
+    if (plan.passenger) plan.passengerName = acct.passenger.name;
+    const next = { state: 'sending', at: Date.now(), plan, msg: 'Asking the car to start…' };
+    runs.set(uid, next); changed(uid);
+    try {
+      const tx = await BL.start(acct, { ...plan, seatCode, passengerCode: plan.passenger ? seatCode : 0 });
+      save();
+      acct.log = [{ at: Date.now(), minutes: plan.minutes, temp: plan.temp, from: b.from === 'phone' ? 'phone' : b.from === 'alexa' ? 'Alexa' : 'big screen' }, ...(acct.log || [])].slice(0, 30);
+      save();
+      next.state = 'waiting'; next.msg = 'Hyundai has it. Waiting for the car to answer (up to a minute)…';
+      follow(uid, acct, tx, next);
+    } catch (e) {
+      if (BL.BAD_PIN.includes(e.code)) { acct.pin = ''; save(); }   // stop before Bluelink locks the PIN
+      next.state = 'failed'; next.msg = e.message; changed(uid);
+      e.status = 502; throw e;
+    }
+    changed(uid);
+    return 'Starting the car: ' + CP.words(plan);
+  }
   async function handle(req, res, uid, p, m) {
     if (!p.startsWith('/api/car')) return false;
     try {
@@ -217,38 +250,7 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
         return reply(res, uid, mac ? 'Saved. ' + name + '’s seat warms when their phone is home.' : 'Passenger removed. Only your seat warms.'), true;
       }
 
-      const acct = all[uid];
-      if (!acct?.car) return fail(res, new Error('Add the car first.')), true;
-      if (!acct.pin) return fail(res, new Error('Add the car again with the right PIN.')), true;
-      const run = runs.get(uid);
-      if (p === '/api/car/start') {
-        if (run && (run.state === 'sending' || run.state === 'waiting') && Date.now() - run.at < GIVE_UP) return fail(res, new Error('Already starting the car. Give it a minute.'), 409), true;
-        if (run && run.state === 'on' && run.until > Date.now()) return fail(res, new Error('The car is already running. It turns itself off at ' + clock(run.until) + '.'), 409), true;
-        if (run && run.at && Date.now() - run.at < GAP) return fail(res, new Error('Wait a few seconds before trying again.'), 429), true;
-        const hour = (acct.log || []).filter(x => !x.kind && Date.now() - x.at < 3600e3).length;
-        if (hour >= PER_HOUR) return fail(res, new Error('That’s ' + PER_HOUR + ' starts in the last hour, the most Home it allows. Bluelink allows only a few a day.'), 429), true;
-        const base = CP.plan(await weatherFor(settingsOf(uid)), acct.prefs);
-        const plan = CP.tidy(b, base);
-        const seatCode = CP.SEAT[plan.seats] || 0;
-        plan.passenger = !!(seatCode && acct.passenger?.mac && await macNear(acct.passenger.mac));
-        if (plan.passenger) plan.passengerName = acct.passenger.name;
-        const next = { state: 'sending', at: Date.now(), plan, msg: 'Asking the car to start…' };
-        runs.set(uid, next); changed(uid);
-        try {
-          const tx = await BL.start(acct, { ...plan, seatCode, passengerCode: plan.passenger ? seatCode : 0 });
-          save();
-          acct.log = [{ at: Date.now(), minutes: plan.minutes, temp: plan.temp, from: b.from === 'phone' ? 'phone' : 'big screen' }, ...(acct.log || [])].slice(0, 30);
-          save();
-          next.state = 'waiting'; next.msg = 'Hyundai has it. Waiting for the car to answer (up to a minute)…';
-          follow(uid, acct, tx, next);
-        } catch (e) {
-          if (BL.BAD_PIN.includes(e.code)) { acct.pin = ''; save(); }   // stop before Bluelink locks the PIN
-          next.state = 'failed'; next.msg = e.message; changed(uid);
-          return fail(res, e, 502), true;
-        }
-        changed(uid);
-        return reply(res, uid, 'Starting the car: ' + CP.words(plan)), true;
-      }
+      if (p === '/api/car/start') return reply(res, uid, await start(uid, b)), true;
       if (p === '/api/car/lock') return reply(res, uid, await lock(uid, b.on !== false, b.from)), true;
       if (p === '/api/car/stop') return reply(res, uid, await stop(uid)), true;
       return send(res, 404, { error: 'not found' }), true;
@@ -257,5 +259,5 @@ module.exports = function car({ DATA_DIR, readBody, send, changed, weatherFor, s
       return fail(res, e, e.status || (e instanceof BL.BluelinkError ? 502 : 400)), true;
     }
   }
-  return Object.assign(handle, { lock, stop, view, report, reading, passengerOf: uid => (all[uid] && all[uid].passenger) || null, linked: uid => !!(all[uid] && all[uid].car && all[uid].pin) });
+  return Object.assign(handle, { start, lock, stop, view, report, reading, passengerOf: uid => (all[uid] && all[uid].passenger) || null, linked: uid => !!(all[uid] && all[uid].car && all[uid].pin) });
 };

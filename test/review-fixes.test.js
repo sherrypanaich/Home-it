@@ -169,12 +169,13 @@ test.after(async () => { proc.kill(); await new Promise(r => proc.exitCode != nu
 const NEEDS_PHONE = [
   ['/api/kiosk', { on: false }], ['/api/assistant/signout', {}], ['/api/invite', {}], ['/api/lock/set', { on: false }], ['/api/away/partner', {}],
   ['/api/away/settings', { mac: 'aa:bb:cc:dd:ee:ff' }], ['/api/car/lock', { on: false }],
+  ...['skill', 'link', 'code', 'money', 'forget'].map(x => ['/api/alexa/' + x, {}]),
   ...['start', 'link', 'code-send', 'code', 'pick', 'forget', 'passenger'].map(x => ['/api/car/' + x, {}]),
   ...['password', 'email', 'code/start', 'code/confirm', 'code/off', 'code/backup', 'signout-all'].map(x => ['/api/account/' + x, {}]),
 ];
 // Everything else the bedroom screen may do (the at-home PIN may still hold some back). A new route has to be put
 // on one list or the other before this test passes.
-const ALLOWED = new Set(['/api/account', '/api/account/google', '/api/alarms', '/api/apps', '/api/apps/open', '/api/assistant', '/api/auth-options', '/api/away', '/api/away/this-phone',
+const ALLOWED = new Set(['/api/account', '/api/alexa', '/api/account/google', '/api/alarms', '/api/apps', '/api/apps/open', '/api/assistant', '/api/auth-options', '/api/away', '/api/away/this-phone',
   '/api/battery', '/api/car', '/api/car/cancel', '/api/car/prefs', '/api/car/status', '/api/car/stop', '/api/city', '/api/devices', '/api/devices/find', '/api/devices/tv-set',
   '/api/email-link', '/api/email-link/use', '/api/events', '/api/forgot', '/api/goodnight', '/api/health', '/api/join', '/api/lights', '/api/lights/blink', '/api/lights/edit',
   '/api/lights/find', '/api/lights/forget', '/api/lights/scene-also', '/api/lights/scene-del', '/api/lights/scene-run', '/api/lights/scene-save', '/api/lights/schedule',
