@@ -305,7 +305,12 @@
       // Budget it 1.6 also sends the payday (for "when do I get paid"): kept as numbers, not shown on the card
       const p = data.payday && typeof data.payday === 'object' ? data.payday : null;
       const payday = p && okDate(p.next) ? { next: p.next, last: okDate(p.last) ? p.last : null, amount: num(p.amount) ? p.amount : null, every: text(p.every || '', 30) } : null;
-      return { ...(payday ? { payday } : {}), big: cash(data.safe), sub: 'safe to spend' + (num(data.perDay) ? ' · ' + cash(data.perDay) + ' a day' : '') + (okDate(data.until) ? ' until ' + fmtDate(data.until) : ''), owe: data.safe < 0,
+      // below zero there is nothing to spend: "-$300.00, short of what is due before Thu Dec 17", not "safe to spend · $0.00 a day"
+      // (the number stays below zero: the screen puts it under "Safe to spend")
+      const short = data.safe < 0;
+      return { ...(payday ? { payday } : {}), big: cash(data.safe),
+        sub: short ? 'short of what is due ' + (okDate(data.until) ? 'before ' + fmtDate(data.until) : 'before payday')
+          : 'safe to spend' + (num(data.perDay) ? ' · ' + cash(data.perDay) + ' a day' : '') + (okDate(data.until) ? ' until ' + fmtDate(data.until) : ''), owe: short,
         rows: list(data.bills).filter(b => num(b.amount)).map(b => text(b.name, 30) + ' ' + cash(b.amount) + (okDate(b.date) ? ' · ' + fmtDate(b.date) : '')) };
     }
     if (kind === 'split') {

@@ -236,6 +236,9 @@ test('money cards use the plain numbers when an app sends them, and the sentence
   assert.deepEqual(four.rows, ['Cleo owes you $310.50', 'Ben owes you $30.40', 'Ana owes you $20.10', 'Dev owes you $15.25']);
   const bu = H.moneyCard('budget', 'Something new', { safe: 412.3, perDay: 34.36, until: '2026-11-20', bills: [{ name: 'Phone', amount: 60, date: '2026-11-15' }] });
   assert.equal(bu.big, '$412.30'); assert.match(bu.sub, /\$34\.36 a day until Fri Nov 20/); assert.deepEqual(bu.rows, ['Phone $60.00 · Sun Nov 15']);
+  // below zero: how short, not "safe to spend · $0.00 a day"
+  const sh = H.moneyCard('budget', '', { safe: -85.4, perDay: 0, until: '2026-11-20', bills: [] });
+  assert.equal(sh.big, '-$85.40'); assert.equal(sh.sub, 'short of what is due before Fri Nov 20'); assert.equal(sh.owe, true);
   assert.equal(H.moneyCard('split', 'Overall: you owe $27.50.', { nonsense: true }).big, '$27.50');   // falls back to the sentence
 });
 
