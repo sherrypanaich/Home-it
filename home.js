@@ -372,7 +372,11 @@
     const out = [], num = v => typeof v === 'number' && isFinite(v), last = addDays(today, ahead), daysTo = d => Math.round((utc(d) - utc(today)) / 864e5);
     for (const b of Array.isArray(budget) ? budget : []) {
       if (!b || !okDate(b.due) || !num(b.amount) || !text(b.name)) continue;
-      out.push({ n: text(nice(b.name), 40), a: b.amount, due: b.due, paid: !!b.paid, sub: !!b.sub, every: okEvery(b.every), varies: !!b.varies, src: 'budget' });
+      // A weekly or every-2-weeks bill marked paid is "just paid, next <due>": the paid one is the last one and the row's
+      // day is the next one, which isn't paid yet. (The car loan paid Dec 7 vanished from every bills list for 3 days,
+      // its Dec 21 payment with it.) A monthly or yearly one marked paid stays done for the month, as before.
+      const every = okEvery(b.every), last = !!b.paid && (every === 'week' || every === '2weeks');
+      out.push({ n: text(nice(b.name), 40), a: b.amount, due: b.due, paid: !!b.paid && !last, lastPaid: last, sub: !!b.sub, every, varies: !!b.varies, src: 'budget' });
     }
     const near = (a, b) => Math.abs(utc(a.due) - utc(b.due)) <= 3 * 864e5;
     const first = n => (n.toLowerCase().match(/[a-z0-9]{3,}/) || [''])[0];

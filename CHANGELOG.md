@@ -1,5 +1,13 @@
 # What's new in Home it
 
+## v2.17.1 · December 10, 2026
+
+**Bills every 2 weeks stay on the list after you pay one.** Your car loan, paid December 7, disappeared from the bills panel, and the December 21 payment with it.
+
+### Fixed
+- **Bills every 2 weeks or every week.** For the first days after one is paid, Budget it says “just paid, next Dec 21”. Home it read that as the whole bill being paid and hid it from the Money page, Inbox, Today, Jarvis (“what bills are due”) and the assistant’s `whats_due` and `money_today`. The next payment now shows, with its own day and amount. Monthly and yearly bills work as before: paid this month means done for the month.
+- A screen test that failed every Thursday (the sample day’s events took the place of tomorrow’s shift). Because the laptop runs the tests before it installs an update, it could have held an update back on a Thursday.
+
 ## v2.17.0 · December 8, 2026
 
 **Talk to Home it through Alexa.** Your Echo can now run your home, read your bank balances and start the car: “Alexa, ask Home it to turn off the lights”, “Alexa, ask Home it how much I have”, “Alexa, ask Home it to start my car”.

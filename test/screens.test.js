@@ -197,13 +197,17 @@ test('in the evening, once today is over, Today looks ahead to tomorrow’s shif
       await page.addInitScript(([dow, h]) => { const d = new Date(), mon = new Date(d); mon.setDate(d.getDate() - ((d.getDay() + 6) % 7)); mon.setDate(mon.getDate() + dow); mon.setHours(h, 45, 0, 0); window.HI_FAKE_NOW = mon.getTime(); }, [dow, h]);
       await page.goto(pathToFileURL(path.join(ROOT, 'preview', 'index.html')).href);
       await page.waitForSelector('.door__day'); await page.waitForTimeout(300);
-      return page.evaluate(() => ({ head: document.querySelector('.door__day .door__head .hi-caption').textContent, titles: [...document.querySelectorAll('.door__day .hi-agenda__title')].map(e => e.textContent),
-        where: [...document.querySelectorAll('.door__day .hi-agenda__where')].map(e => e.textContent), bottom: Math.max(...[...document.querySelectorAll('.door > section')].map(s => s.getBoundingClientRect().bottom)) }));
+      // row by row: a row without a where line shifted the two lists apart
+      return page.evaluate(() => ({ head: document.querySelector('.door__day .door__head .hi-caption').textContent,
+        rows: [...document.querySelectorAll('.door__day .hi-agenda')].map(r => ({ t: (r.querySelector('.hi-agenda__title') || {}).textContent, where: (r.querySelector('.hi-agenda__where') || {}).textContent || '' })), bottom: Math.max(...[...document.querySelectorAll('.door > section')].map(s => s.getBoundingClientRect().bottom)) }));
     };
-    const wed = await day(2, 22);   // Wednesday night, Thursday's shift at 2:00
+    // Wednesday night, Thursday's shift at 2:00. The sample's Gym and dentist sit on the real today, so on a real Thursday
+    // they fill tomorrow's two rows ahead of the shift: then it's Monday night and Tuesday's shift (the test failed every Thursday).
+    const wed = await day(new Date().getDay() === 4 ? 0 : 2, 22);
     assert.strictEqual(wed.head, 'Tomorrow');
-    assert.strictEqual(wed.titles[0], 'Work shift');
-    assert.match(wed.where[0], /^Leave \d{1,2}:\d\d PM · until 10:00 PM$/);
+    const work = wed.rows.find(r => r.t === 'Work shift');
+    assert.ok(work, 'tomorrow’s shift is there: ' + JSON.stringify(wed.rows));
+    assert.match(work.where, /^Leave \d{1,2}:\d\d PM · until 10:00 PM$/);
     assert.ok(wed.bottom <= 688, 'still fits the screen: ' + wed.bottom);
     const wedNoon = await day(2, 12);   // the same day at noon is still about today
     assert.strictEqual(wedNoon.head, 'Today');
