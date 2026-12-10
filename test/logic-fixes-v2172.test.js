@@ -1,5 +1,5 @@
 // The December 10 logic pass: wrong answers in everyday use (pay on payday, the clocks changing, "tomorrow" after a
-// late shift, the night check, and monthly repeats from a shared calendar). Run with: TZ=America/Toronto node --test
+// late shift, the night check, and monthly repeats from a shared calendar). The clocks test sets TZ=America/Toronto itself.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,6 +20,8 @@ test('on payday, "since your last payday" starts after it, not two weeks back', 
 });
 
 test('hours and pay count the hour the clocks give or take on a night shift', () => {
+  const tz = process.env.TZ; process.env.TZ = 'America/Toronto';   // wherever the tests run (CI has no TZ), the clocks change as in Toronto
+  try {
   const s = H.blank(); s.settings.rate = 20;
   s.shifts.push({ id: 'a', date: '2026-10-31', start: '22:00', end: '06:00' });   // clocks go back at 2 AM Nov 1
   s.shifts.push({ id: 'b', date: '2027-03-13', start: '22:00', end: '06:00' });   // clocks go forward at 2 AM Mar 14
@@ -34,6 +36,7 @@ test('hours and pay count the hour the clocks give or take on a night shift', ()
   // the screen still shows it ending at 6 AM
   const v = H.dayView(s, new Date(2026, 10, 1, 3, 0));
   assert.equal(v.phase, 'working'); assert.equal(H.hhmm(v.endM), '06:00');
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
 });
 
 test('"tomorrow" said in the small hours is the morning ahead, for an alarm and for Later on the Inbox', () => {
