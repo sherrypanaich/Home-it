@@ -366,18 +366,24 @@ async function moneyFor(uid) {
   await Promise.all(Object.keys(APPS).map(async kind => {
     const link = links[kind]; if (!link) return;
     const key = uid + ':' + kind, hit = moneyCache.get(key);
-    if (hit && Date.now() - hit.at < 5 * 60e3) return void (res[kind] = hit.card);
+    // What is waiting is worded for the day it is read ("due today", "paid you today"): a card kept from before
+    // midnight, or kept while the app is down, said "due today" for a chore that was due yesterday.
+    const fresh = c => c.needsFrom ? { ...c, needs: H.appNeeds(kind, c.needsFrom.text, c.needsFrom.data, today()) } : c;
+    const out = c => { const { needsFrom, ...shown } = fresh(c); return shown; };
+    if (hit && Date.now() - hit.at < 5 * 60e3) return void (res[kind] = out(hit.card));
     try {
       const ans = await askApp(link, APPS[kind].tool);
       const card = { ok: true, at: Date.now(), ...H.moneyCard(kind, ans.text, ans.data) }, [tool, args, title] = APPS[kind].more;
       // Budget it's bills and subscriptions, for the Inbox page and the "Rent due Friday" line on Home
-      if (kind === 'budget') try { const b = await askApp(link, 'list_bills'); card.bills = H.parseBills(b.text, b.data); } catch {}
+      // (Its last list stays when only this question fails: the bills used to vanish from "what's due" for 5 minutes.)
+      if (kind === 'budget') try { const b = await askApp(link, 'list_bills'); card.bills = H.parseBills(b.text, b.data); } catch { if (hit && hit.card.bills) card.bills = hit.card.bills; }
       try { card.more = { title, lines: (await askApp(link, tool, args)).text.split('\n').map(l => l.replace(/^[-•]\s*/, '').trim()).filter(Boolean).slice(0, 8).map(l => l.slice(0, 140)) }; } catch {}
       // What's waiting on you in that app (a payment to confirm, a bill amount, your chore, new charges), for the Inbox.
       // An older app without that question just leaves the list empty.
-      try { const n = await askApp(link, 'what_needs_me'); card.needs = H.appNeeds(kind, n.text, n.data, today()); } catch { card.needs = []; }
-      moneyCache.set(key, { at: Date.now(), card }); res[kind] = card;
-    } catch (e) { res[kind] = hit ? { ...hit.card, stale: true } : { ok: false }; }
+      // (When only this question fails, what it said last time stays: it isn't "nothing is waiting".)
+      try { const n = await askApp(link, 'what_needs_me'); card.needsFrom = { text: n.text, data: n.data }; } catch { if (hit && hit.card.needsFrom) card.needsFrom = hit.card.needsFrom; else card.needs = []; }
+      moneyCache.set(key, { at: Date.now(), card }); res[kind] = out(card);
+    } catch (e) { res[kind] = hit ? { ...out(hit.card), stale: true } : { ok: false }; }
   }));
   return res;
 }

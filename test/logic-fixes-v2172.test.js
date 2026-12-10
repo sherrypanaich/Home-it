@@ -93,3 +93,70 @@ test('a shared calendar’s "first Thursday", "last Friday" and "last day" of th
   // a plain monthly one still skips a month without its day
   assert.deepEqual(days('FREQ=MONTHLY', '20261031T090000'), ['2026-10-31', '2026-12-31', '2027-01-31', '2027-03-31']);
 });
+
+test('rent paid this month is due again on the 1st: it shows in what’s due and on Home before then', () => {
+  process.env.TZ = 'America/Toronto';
+  // Budget it on Dec 29: "Rent": $1,650.00 a month, paid this month, next 2027-01-01
+  const bills = H.parseBills('', { bills: [{ name: 'Rent', amount: 1650, due: '2027-01-01', paid: true }, { name: 'Gym', amount: 50, due: '2027-03-01', paid: true, every: 'year' }] });
+  const rows = H.billList(H.blank(), bills, '2026-12-29', 7).filter(b => !b.paid);
+  assert.deepEqual(rows.map(b => [b.n, b.due, b.days]), [['Rent', '2027-01-01', 3]]);
+  assert.equal(H.billNext(rows).line, 'Rent $1,650 due Friday');
+  // the same from Budget it's older sentence answer
+  assert.equal(H.billList(H.blank(), H.parseBills('"Rent": $1,650.00 a month, paid this month, next 2027-01-01'), '2026-12-29', 7).filter(b => !b.paid).length, 1);
+});
+
+// Home it with its clock just before midnight, reading a stand-in for Split it that the test can stop
+test('what is waiting in Split it is worded for today, also from a card kept while Split it is down', async () => {
+  const { spawn, spawnSync } = require('child_process'), http = require('http'), net = require('net');
+  const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-v2172-money-')), SERVER = path.join(__dirname, '..', 'server.js');
+  const freePort = () => new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+  const clock = path.join(DIR, 'clock.js'), offFile = path.join(DIR, 'clock-offset');
+  const setClock = at => fs.writeFileSync(offFile, String(Date.parse(at) - Date.now()));
+  fs.writeFileSync(clock, `const fs = require('fs'), R = Date; let off = 0; const read = () => { off = +fs.readFileSync(${JSON.stringify(offFile)}, 'utf8') || 0; };
+read(); process.on('SIGUSR2', read);
+globalThis.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } };`);
+  setClock('2026-12-10T23:50:00-05:00');
+  let up = true, needsUp = true;
+  const answers = {
+    get_balances: { text: 'Balances for Sherry:\n- Mo owes you $15.68\nOverall: you’re owed $15.68.', data: { currency: 'CAD', net: 15.68, people: [{ name: 'Mo', amount: 15.68 }] } },
+    recent_expenses: { text: '- Pizza $47.03', data: { entries: [] } },
+    // Budget it before it has seen two paydays: a sentence, no numbers
+    safe_to_spend: { text: 'Budget it hasn’t spotted a paycheque yet (it needs two pay deposits from the same place in the last 100 days).' },
+    list_bills: { text: 'No bills found yet.' }, budget_status: { text: 'No budgets set.' },
+    what_needs_me: { text: 'Chore: "Recycling" is your turn, due 2026-12-10 ["House"].', data: { payments: [], bills: [], chores: [{ title: 'Recycling', due: '2026-12-10', group: 'House' }] } } };
+  const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => {
+    const name = JSON.parse(b).params.name;
+    if (!up || (name === 'what_needs_me' && !needsUp)) { res.statusCode = 503; return res.end('{}'); }
+    const a = answers[name]; res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: a.text }], structuredContent: a.data } })); }); });
+  const fp = await freePort(); await new Promise(r => fake.listen(fp, '127.0.0.1', r));
+  const PORT = await freePort();
+  const env = { ...process.env, TZ: 'America/Toronto', DATA_DIR: path.join(DIR, 'data'), PORT: String(PORT), HOST: '127.0.0.1', UPDATE_CHECK: 'off', RESEND_API_KEY: '', GOOGLE_CLIENT_ID: '', PUBLIC_URL: '', NODE_OPTIONS: `--require ${clock}` };
+  const cli = (args, input = '', more = {}) => { const r = spawnSync(process.execPath, [SERVER, ...args], { env: { ...env, ...more }, input, encoding: 'utf8' }); return (r.stdout || '') + (r.stderr || ''); };
+  cli(['add-user', 'Sherry'], 'pw-12345678\npw-12345678\n');
+  const proc = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    await new Promise((res, rej) => { let out = ''; const t = setTimeout(() => rej(new Error('did not start: ' + out)), 15000);
+      const on = d => { out += d; if (/running at/i.test(out)) { clearTimeout(t); res(); } }; proc.stdout.on('data', on); proc.stderr.on('data', on); });
+    cli(['link-split', 'Sherry'], 'split-key-for-home-it-1234567890\n', { APP_URL: `http://127.0.0.1:${fp}` });
+    cli(['link-budget', 'Sherry'], 'budget-key-for-home-it-123456789\n', { APP_URL: `http://127.0.0.1:${fp}` });
+    const key = (/[A-Za-z0-9_-]{30,}/.exec(cli(['mcp-key', 'Sherry'])) || [])[0];
+    const tool = async (name, args = {}) => { const j = await (await fetch(`http://127.0.0.1:${PORT}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).json(); return j.result.content[0].text; };
+    assert.match(await tool('whats_due', { days: 2 }), /- Recycling \(Your turn, due today · House\) · in Split it/);
+    // a card without a headline is its sentence (it read "Budget it:  (budget it hasn’t spotted a paycheque yet (...).).")
+    assert.match(await tool('money_today'), /^Budget it: Budget it hasn’t spotted a paycheque yet \(it needs two pay deposits from the same place in the last 100 days\)\.$/m);
+    // 20 past midnight, Split it is down: the card kept from before says the chore was due yesterday, not today
+    up = false; setClock('2026-12-11T00:20:00-05:00'); proc.kill('SIGUSR2'); await new Promise(r => setTimeout(r, 200));
+    let said = await tool('whats_due', { days: 2 });
+    assert.match(said, /- Recycling \(Your turn, was due Thu Dec 10 · House\)/); assert.doesNotMatch(said, /due today/);
+    assert.match(await tool('money_today'), /Split it: \$15\.68 \(owed to you in total\), from the last time it answered\./);
+    // back up, but its "what needs me" answer fails: what it said last time stays, it isn't "nothing is waiting"
+    up = true; needsUp = false; setClock('2026-12-11T00:30:00-05:00'); proc.kill('SIGUSR2'); await new Promise(r => setTimeout(r, 200));
+    said = await tool('money_today');
+    assert.match(said, /Recycling \(Your turn, was due Thu Dec 10 · House\)/); assert.doesNotMatch(said, /Nothing is waiting/);
+  } finally {
+    const gone = new Promise(r => proc.on('exit', r)); proc.kill(); await gone; fake.close();
+    fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+

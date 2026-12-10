@@ -687,7 +687,9 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       async run(uid) {
         const m = await h.money(uid).catch(() => ({}));
         if (m.hidden) return 'Money is hidden while company mode is on.';
-        const s = h.stateOf(uid), t = h.today(), out = [], card = (c, name) => c && c.ok ? `${name}: ${c.big}${c.sub ? ' (' + c.sub.charAt(0).toLowerCase() + c.sub.slice(1) + ')' : ''}${c.stale ? ', from the last time it answered' : ''}.` + (c.rows && c.rows.length ? '\n' + c.rows.map(r => '- ' + r).join('\n') : '') : c ? `${name} is linked but isn’t answering right now.` : `${name} isn’t linked to Home it.`;
+        // A card with no headline (Budget it before it has seen two paydays) is its sentence as it is: it read
+        // "Budget it:  (budget it hasn’t spotted a paycheque yet (...).)."
+        const s = h.stateOf(uid), t = h.today(), out = [], card = (c, name) => c && c.ok ? `${name}: ${c.big ? c.big + (c.sub ? ' (' + c.sub.charAt(0).toLowerCase() + c.sub.slice(1) + ')' : '') : c.sub.replace(/\.$/, '')}${c.stale ? ', from the last time it answered' : ''}.` + (c.rows && c.rows.length ? '\n' + c.rows.map(r => '- ' + r).join('\n') : '') : c ? `${name} is linked but isn’t answering right now.` : `${name} isn’t linked to Home it.`;
         out.push(card(m.budget, 'Budget it'), card(m.split, 'Split it'));
         // the next pay: Budget it's payday, and the shifts since the last one times their hourly rate (before tax)
         const pay = m.budget && m.budget.payday, now = new Date(), ph = H.payHours(s, pay, t, now.getHours() * 60 + now.getMinutes());

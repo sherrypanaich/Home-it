@@ -11,6 +11,10 @@
 - **The night check isn't fooled by an evening alarm.** An 11:30 PM alarm counted as the alarm for a 7 AM shift. Only an alarm close to the work alarm time counts now.
 - **Monthly repeats from a shared calendar land on the right day.** "First Thursday" showed on the 1st, "last Friday" on the 30th, and "last day of the month" was missing in November and February.
 - **A bill from the Inbox goes when Budget it sees it paid.** A bill Muse sent to the Inbox stayed on the bill list, late, after Budget it saw the payment and moved on to the next one.
+- **Rent is on the list before the 1st.** A monthly bill paid this month was hidden until its next due day, so on Dec 29 "what's due", the Money page and "Rent due Friday" on Home left out the rent due Jan 1. The next payment of any bill now shows, the same as a bill every 2 weeks.
+- **"Due today" means today, even after midnight.** What is waiting in Split it and Budget it kept its words from when the app last answered, so at 12:20 AM, or all night while Split it was off, your chore read "due today" a day late. It is worded for the day you ask now ("was due Thu Dec 10").
+- **One slow answer doesn't empty a list.** When Split it or Budget it answered everything but "what needs me" or the bill list, Home it said "Nothing is waiting" and showed no bills for 5 minutes. What they said last time now stays until they answer again.
+- **Money at a glance reads cleanly before Budget it knows your pay.** Your assistant got "Budget it:  (budget it hasn’t spotted a paycheque yet (…).)." It now gets the sentence as Budget it wrote it.
 
 ## v2.17.1 · December 10, 2026
 
