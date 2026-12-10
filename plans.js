@@ -78,7 +78,9 @@ module.exports = function plans({ H, stateOf, applyOp, alarms, lights, devices, 
     // an alarm in time for tomorrow's shift
     const p = nextWork(s, t), list = alarms.list(uid, 'alarm').filter(a => a.at > t);
     if (p) {
-      const a = list.find(x => x.at <= p.leaveAt);
+      // one that wakes you for it: from three hours before the time the work alarm would ring, up to leaving. (An 11:30 PM
+      // "bedtime" alarm counted, and the night check said "All set. Alarm at 11:30 PM" with nothing for the 7 AM shift.)
+      const a = list.find(x => x.at <= p.leaveAt && x.at >= p.at - 3 * 3600e3);
       if (a) rows.push({ k: 'alarm', ok: true, t: 'Alarm at ' + clock(a.at), sub: 'Work at ' + time(p.start) });
       else if (p.at > t + 60e3) rows.push({ k: 'alarm', ok: false, t: 'No alarm for work at ' + time(p.start), fix: 'alarm', sub: 'Set one for ' + clock(p.at) + '?' });
     } else if (list[0] && list[0].at - t < HORIZON) rows.push({ k: 'alarm', ok: true, t: 'Alarm at ' + clock(list[0].at) });

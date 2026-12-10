@@ -73,27 +73,33 @@
   // $16.49, or $1,200 when there are no cents
   const cents = n => '$' + (+n).toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   const shiftMins = x => { const d = mins(x.end) - mins(x.start); return d > 0 ? d : d + 1440; };   // an end at or before the start is the next day
+  // The time really worked, on the clock on the wall: the night the clocks go back (first Sunday of November) a 10 PM to
+  // 6 AM shift is 9 hours, and the night they go forward (second Sunday of March) it is 7. Hours and pay said 8 both times,
+  // an hour off the pay stub. `mins` stays the clock length, for the end time on the screen.
+  const workedMins = (date, start, m) => { const [y, mo, d] = date.split('-').map(Number), h = +start.slice(0, 2), mi = +start.slice(3, 5);
+    const r = Math.round((new Date(y, mo - 1, d, h, mi + m) - new Date(y, mo - 1, d, h, mi)) / 60e3); return r > 0 ? r : m; };
 
   // ---------- shifts ----------
   // Every shift on one day: the one-off ones plus what the weekly rules give, earliest first.
   function shiftsOn(s, date) {
     const out = [];
-    for (const x of s.shifts) if (x.date === date) out.push({ id: x.id, date, start: x.start, end: x.end, place: x.place || 'Work', mins: shiftMins(x) });
+    for (const x of s.shifts) if (x.date === date) out.push({ id: x.id, date, start: x.start, end: x.end, place: x.place || 'Work', mins: shiftMins(x), real: workedMins(date, x.start, shiftMins(x)) });
     const d = dow(date);
     for (const r of s.rules) {
       if (r.dow !== d || date < r.from || (r.until && date > r.until) || (r.skip || []).includes(date)) continue;
-      out.push({ id: r.id, rule: true, date, start: r.start, end: r.end, place: r.place || 'Work', mins: shiftMins(r) });
+      out.push({ id: r.id, rule: true, date, start: r.start, end: r.end, place: r.place || 'Work', mins: shiftMins(r), real: workedMins(date, r.start, shiftMins(r)) });
     }
     return out.sort((a, b) => a.start.localeCompare(b.start));
   }
   // The shifts that go toward your next pay: worked since the day after your last payday (or the last two weeks when
   // Budget it doesn't know it), and the ones still on the schedule before payday. Hours times your rate, before tax.
   function payHours(s, pay, today, nowM) {
-    const from = pay && okDate(pay.last) && pay.last < today ? addDays(pay.last, 1) : addDays(today, -13);
+    // (on payday itself, too: "since your last payday" said 72 hours, the two weeks just paid, the day the pay came in)
+    const from = pay && okDate(pay.last) && pay.last <= today ? addDays(pay.last, 1) : addDays(today, -13);
     const until = pay && okDate(pay.next) && pay.next > today ? pay.next : addDays(today, 1);
     let worked = 0, planned = 0;
     for (let d = from, i = 0; d < until && i < 62; d = addDays(d, 1), i++) for (const x of shiftsOn(s, d)) {
-      if (d < today || (d === today && mins(x.end) <= nowM && mins(x.end) > mins(x.start))) worked += x.mins; else planned += x.mins;
+      if (d < today || (d === today && mins(x.end) <= nowM && mins(x.end) > mins(x.start))) worked += x.real; else planned += x.real;
     }
     const rate = +s.settings.rate || 0;
     return { from, until, worked, planned, rate, gross: rate ? Math.round((worked + planned) / 60 * rate * 100) / 100 : null };
@@ -101,7 +107,7 @@
   // The seven days of the week that holds `date`, with hours and pay added up.
   function week(s, date) {
     const from = weekStart(date), days = []; let total = 0;
-    for (let i = 0; i < 7; i++) { const d = addDays(from, i), sh = shiftsOn(s, d); for (const x of sh) total += x.mins; days.push({ date: d, shifts: sh }); }
+    for (let i = 0; i < 7; i++) { const d = addDays(from, i), sh = shiftsOn(s, d); for (const x of sh) total += x.real; days.push({ date: d, shifts: sh }); }
     return { from, days, mins: total, pay: s.settings.rate ? total / 60 * s.settings.rate : null };
   }
   // Hours and pay for each month that has a shift, newest first, up to `n` months back from `date`.
@@ -114,7 +120,7 @@
       let total = 0, done = 0, count = 0;
       for (let d = 1; d <= last; d++) {
         const day = ym + '-' + String(d).padStart(2, '0');
-        for (const x of shiftsOn(s, day)) { total += x.mins; count++; if (day < date) done += x.mins; }
+        for (const x of shiftsOn(s, day)) { total += x.real; count++; if (day < date) done += x.real; }
       }
       if (count) out.push({ ym, mins: total, shifts: count, pay: s.settings.rate ? total / 60 * s.settings.rate : null, ...(i === 0 ? { doneMins: done } : {}) });
       if (--m === 0) { m = 12; y--; }
@@ -350,7 +356,9 @@
     const today = ymd(now), u = String(until || '');
     let ms = u === 'hour' ? now.getTime() + 3600e3
       : u === 'evening' ? at(now.getHours() < 17 ? today : addDays(today, 1), '18:00')
-      : u === 'tomorrow' ? at(addDays(today, 1), '08:00')
+      // in the small hours (before 4 AM, home from a late shift) tomorrow is the morning ahead: "Later" at 12:30 AM hid it
+      // until 8 the morning after, a whole day gone
+      : u === 'tomorrow' ? at(now.getHours() < 4 ? today : addDays(today, 1), '08:00')
       : u === 'week' ? at(addDays(weekStart(today), 7), '08:00')
       : okDate(u) ? at(u, '08:00')
       : /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(u) && okDate(u.slice(0, 10)) && okTime(u.slice(11)) ? at(u.slice(0, 10), u.slice(11)) : NaN;
@@ -368,6 +376,7 @@
   // How often a Budget it bill comes: month (the default), year, week or 2weeks (biweekly), and how many times a year
   const okEvery = e => ['month', 'year', 'week', '2weeks'].includes(e) ? e : 'month';
   const perYear = b => ({ year: 1, '2weeks': 26, week: 52 })[b && b.every] || 12;
+  const PAID_GAP = { week: 7, '2weeks': 14, month: 31, year: 366 };
   function billList(s, budget, today, ahead = 35) {
     const out = [], num = v => typeof v === 'number' && isFinite(v), last = addDays(today, ahead), daysTo = d => Math.round((utc(d) - utc(today)) / 864e5);
     for (const b of Array.isArray(budget) ? budget : []) {
@@ -384,7 +393,11 @@
     for (const x of s.inbox || []) {
       if (x.kind !== 'bill' || x.done || !okDate(x.due)) continue;
       const row = { n: text(x.t, 40), a: num(x.amt) ? x.amt : null, due: x.due, paid: false, sub: false, every: '', varies: false, src: 'inbox', id: x.id };
-      if (!out.some(b => b.src === 'budget' && same(b, row) && near(b, row))) out.push(row);   // Budget it already knows this one
+      if (out.some(b => b.src === 'budget' && same(b, row) && near(b, row))) continue;   // Budget it already knows this one
+      // Budget it saw it paid: its row has moved on to the next one (Hydro paid Dec 8, next Jan 8), so the Inbox bill for
+      // Dec 8 is done. (It stayed "late" on Home's bill list until Muse or you ticked it off.)
+      if (out.some(b => b.src === 'budget' && (b.paid || b.lastPaid) && same(b, row) && row.due < b.due && utc(row.due) >= utc(b.due) - (PAID_GAP[b.every] + 3) * 864e5)) continue;
+      out.push(row);
     }
     return out.filter(b => b.due <= last).map(b => ({ ...b, days: daysTo(b.due) })).sort((a, b) => a.due.localeCompare(b.due) || a.n.localeCompare(b.n));
   }

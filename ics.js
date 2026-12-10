@@ -57,6 +57,24 @@ function parse(text) {
 const MAX_EVENTS = 5000;   // a feed bigger than this is read up to here
 const between = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
 const DOW = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+// The days a monthly (or yearly) repeat lands on in one month. "The first Thursday" (BYDAY=1TH), "the last Friday"
+// (BYDAY=-1FR) and "the last day" (BYMONTHDAY=-1) used to be read as the day of the month of the first one: the book
+// club on the first Thursday showed on the 1st of every month, and rent on the last day was missing from November.
+function inMonth(r, y, m, d0) {
+  const len = new Date(y, m, 0).getDate(), day = d => `${y}-${pad(m)}-${pad(d)}`, out = [];
+  if (r.BYDAY) {
+    for (const p of r.BYDAY.split(',')) {
+      const x = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/.exec(p.trim().toUpperCase()); if (!x) continue;
+      const w = DOW.indexOf(x[2]), firstW = 1 + ((w - new Date(y, m - 1, 1).getDay() + 7) % 7), all = [];
+      for (let d = firstW; d <= len; d += 7) all.push(d);
+      const n = x[1] ? +x[1] : 0, pick = !n ? all : n > 0 ? [all[n - 1]] : [all[all.length + n]];
+      for (const d of pick) if (d) out.push(day(d));
+    }
+  } else if (r.BYMONTHDAY) {
+    for (const p of r.BYMONTHDAY.split(',')) { const n = +p; const d = n < 0 ? len + 1 + n : n; if (n && d >= 1 && d <= len) out.push(day(d)); }
+  } else if (d0 <= len) out.push(day(d0));      // no 31st this month: calendars skip it
+  return [...new Set(out)].sort();
+}
 // Every day an event lands on between from and to (both YYYY-MM-DD, inclusive).
 function days(ev, from, to, skip) {
   const out = [], r = ev.rule, first = ev.start.date;
@@ -89,7 +107,7 @@ function days(ev, from, to, skip) {
       batch = byday ? byday.map(w => addDays(wk, w - new Date(wk + 'T12:00:00').getDay())).filter(d => d >= first).sort() : [wk];
     } else if (r.FREQ === 'MONTHLY' || r.FREQ === 'YEARLY') {
       const t = r.FREQ === 'MONTHLY' ? y0 * 12 + (m0 - 1) + i * every : (y0 + i * every) * 12 + (m0 - 1), y = Math.floor(t / 12), m = t % 12 + 1;
-      batch = d0 <= new Date(y, m, 0).getDate() ? [`${y}-${pad(m)}-${pad(d0)}`] : [];      // no 31st this month: calendars skip it
+      batch = inMonth(r, y, m, d0).filter(d => d >= first);
     } else return out;
     for (const d of batch) { if (d > stop) return out; if (made++ >= count) return out; push(d); }
     if (batch.length && batch[0] > stop) break;

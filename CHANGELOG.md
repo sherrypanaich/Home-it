@@ -1,5 +1,17 @@
 # What's new in Home it
 
+## v2.17.2 · December 10, 2026
+
+**The right hours, the right morning.** Night shifts when the clocks change, "tomorrow" after midnight, and calendar repeats.
+
+### Fixed
+- **Hours since payday are right on payday.** On the day your pay came in, "since your last payday" counted the two weeks just paid, and the pay looked about double.
+- **A night shift when the clocks change counts the real hours.** A 10 PM to 6 AM shift on the night the clocks go back is 9 hours, and 7 on the night they go forward. It counted 8 both times, so the month's hours and pay were an hour off.
+- **"Tomorrow" just after midnight means the morning ahead.** At 12:30 AM, "wake me up tomorrow at 9" set the alarm for the day after, 32 hours away, and Later on an Inbox item hid it for a whole day. Before 4 AM, tomorrow is the coming morning.
+- **The night check isn't fooled by an evening alarm.** An 11:30 PM alarm counted as the alarm for a 7 AM shift. Only an alarm close to the work alarm time counts now.
+- **Monthly repeats from a shared calendar land on the right day.** "First Thursday" showed on the 1st, "last Friday" on the 30th, and "last day of the month" was missing in November and February.
+- **A bill from the Inbox goes when Budget it sees it paid.** A bill Muse sent to the Inbox stayed on the bill list, late, after Budget it saw the payment and moved on to the next one.
+
 ## v2.17.1 · December 10, 2026
 
 **Bills every 2 weeks stay on the list after you pay one.** Your car loan, paid December 7, disappeared from the bills panel, and the December 21 payment with it.

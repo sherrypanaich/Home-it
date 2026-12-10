@@ -311,7 +311,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
   const H = h.H;
   const tm = (t, short) => H.fmtTime(t, short);
   const endOf = x => H.hhmm(H.mins(x.start) + x.mins);
-  const shiftText = x => `${tm(x.start)} to ${tm(endOf(x))} at ${x.place} (${H.fmtHours(x.mins)}${x.rule ? ', repeats weekly' : ''})`;
+  const shiftText = x => `${tm(x.start)} to ${tm(endOf(x))} at ${x.place} (${H.fmtHours(x.real || x.mins)}${x.rule ? ', repeats weekly' : ''})`;
   const LIST_HELP = 'todo (the to-do list), shop (the shopping list), or the name of a list the person made. Default todo.';
   const listArg = (v, s) => { const x = String(v || 'today').toLowerCase().trim();
     const mine = s && (s.myLists || []).find(l => l.name.toLowerCase() === x); if (mine) return mine.id;

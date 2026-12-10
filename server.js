@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.17.1';
+const VERSION = '2.17.2';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -1013,7 +1013,7 @@ async function runVoice(uid, words, free, o = {}) {
         return { say: v.phase === 'working' ? 'You finish at ' + sayTime(sh.end) : v.phase === 'before' || v.phase === 'soon' ? 'You finish at ' + sayTime(sh.end) + ' today' : v.phase === 'done' ? 'You finished at ' + sayTime(sh.end) : 'No work today' };
       }
       if (c.what === 'hours' && c.day) {   // "how long is my shift", "how many hours do I work tomorrow"
-        const sh = H.shiftsOn(s, H.addDays(today(), c.day === 'tomorrow' ? 1 : 0)), h = Math.round(sh.reduce((n, x) => n + x.mins, 0) / 6) / 10;
+        const sh = H.shiftsOn(s, H.addDays(today(), c.day === 'tomorrow' ? 1 : 0)), h = Math.round(sh.reduce((n, x) => n + (x.real || x.mins), 0) / 6) / 10;
         return { say: sh.length ? h + ' hour' + (h === 1 ? '' : 's') + ' ' + c.day + ', ' + sh.map(x => sayTime(x.start) + ' to ' + sayTime(x.end)).join(' and ') : 'No work ' + c.day };
       }
       if (c.what === 'weekend') {   // "do I work this weekend": the coming Saturday and Sunday (today, on a weekend)
