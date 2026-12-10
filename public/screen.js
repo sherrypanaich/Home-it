@@ -678,12 +678,9 @@
   function repName(r){ return r === 'daily' ? 'Every day' : r === 'weekly' ? 'Every week' : r === 'monthly' ? 'Every month' : r === 'yearly' ? 'Every year' : ''; }
 
   // Lists: every list side by side; tick, add (once, every day, every week), edit, clear, add and remove lists
-  function pLists(){
-    var keys = H.listKeys(S), all = 0, done = 0;
-    keys.forEach(function(k){ (S.lists[k] || []).forEach(function(x){ all++; if (x.d) done++; }); });
-    var body = keys.map(function(k){
-      var l = H.byPrio(S.lists[k]), d = l.filter(function(x){ return x.d; }).length, mine = (S.myLists || []).some(function(x){ return x.id === k; }), typed = fv('add_' + k, '');
-      var right = '<span class="pg__headr">' + cap(l.length ? d + ' of ' + l.length : 'Empty') + (mine ? iconBtn(armed('ldel' + k) ? 'warning' : 'trash', armed('ldel' + k) ? 'Tap again to remove ' + H.listName(S, k) : 'Remove the ' + H.listName(S, k) + ' list', 'data-act="ldel" data-v="' + k + '"', true) : '') + '</span>';
+  // one list as a card: its rows to tick, and a box to add to it. head: what sits at the right of the card's heading.
+  function listCard(k, caption, head, scroll){
+      var l = H.byPrio(S.lists[k] || []), typed = fv('add_' + k, '');
       var rows = l.map(function(x){
         return '<div class="pg__li">' + '<button class="hi-check' + (x.d ? ' is-done' : '') + '" type="button" aria-pressed="' + !!x.d + '" data-todo="' + esc(x.id) + '" data-list="' + k + '"><span class="hi-check__box">' + ico('check', 'bold') + '</span><span class="hi-check__text">' + esc(x.t) + '</span>'
           + ((x.rep || x.due) ? '<span class="hi-check__meta">' + esc(x.rep ? repName(x.rep) : H.fmtTime(x.due)) + '</span>' : '') + '</button>'
@@ -693,7 +690,15 @@
       var foot = '<form class="pg__add" data-addto="' + k + '"><label class="hi-field"><input class="hi-field__input" data-f="add_' + k + '" value="' + esc(typed) + '" placeholder="Add to ' + esc(H.listName(S, k)) + '" aria-label="Add to ' + esc(H.listName(S, k)) + '" maxlength="80" autocomplete="off"></label>'
         + '<button class="hi-btn hi-btn--' + (typed ? 'primary' : 'secondary') + '"' + (typed ? '' : ' aria-label="Add"') + '>' + ico('plus', 'bold') + (typed ? 'Add' : '') + '</button>'
         + '<div class="pg__rep"' + (typed ? '' : ' hidden') + '>' + segHtml('rep_' + k, [['', 'Once'], ['daily', 'Every day'], ['weekly', 'Every week']], fv('rep_' + k, ''), 'How often') + '</div></form>';
-      return card(H.listName(S, k), right, '<div class="pg__rows">' + rows + '</div><div class="hi-card__foot">' + foot + '</div>', 'pg__list', 'l' + k);
+      return card(caption, head, '<div class="pg__rows">' + rows + '</div><div class="hi-card__foot">' + foot + '</div>', 'pg__list', scroll || 'l' + k);
+  }
+  function pLists(){
+    var keys = H.listKeys(S), all = 0, done = 0;
+    keys.forEach(function(k){ (S.lists[k] || []).forEach(function(x){ all++; if (x.d) done++; }); });
+    var body = keys.map(function(k){
+      var l = S.lists[k] || [], d = l.filter(function(x){ return x.d; }).length, mine = (S.myLists || []).some(function(x){ return x.id === k; });
+      var right = '<span class="pg__headr">' + cap(l.length ? d + ' of ' + l.length : 'Empty') + (mine ? iconBtn(armed('ldel' + k) ? 'warning' : 'trash', armed('ldel' + k) ? 'Tap again to remove ' + H.listName(S, k) : 'Remove the ' + H.listName(S, k) + ' list', 'data-act="ldel" data-v="' + k + '"', true) : '') + '</span>';
+      return listCard(k, H.listName(S, k), right);
     }).join('');
     var keysHtml = (done ? btn('quiet', 'Clear done', 'data-act="lclear"', 'broom') : '') + btn('secondary', 'New list', 'data-act="sheet" data-v="newlist"', 'plus');
     return pageFrame('Lists', keys.length + ' lists · ' + done + ' of ' + all + ' done', keysHtml, '<div class="hi-page__cols pg__lists">' + body + '</div>');
@@ -768,7 +773,7 @@
     return pageFrame(e ? 'Change event' : 'Add an event', 'It shows on Today and in your week', '', cols('1fr 1fr', form + card('Coming up', cap('Next 30 days'), list, '', 'ev')));
   }
 
-  // Inbox: what Muse sent in that needs you, and the bills coming up
+  // Inbox: messages from her assistants that need her, then her lists (To-do and Shopping behind a switch). Bills stay on Money.
   function pInbox(){
     var iv = H.inboxView(S, Date.now(), V.date), open = iv.open, bl = bills();
     var items = open.map(function(x){
@@ -778,18 +783,22 @@
       return '<div class="hi-notice"><span class="hi-disc' + (late || H.prio(x) === 'high' ? ' hi-disc--alert' : '') + '">' + ico({ bill: 'receipt', reply: 'arrow-clockwise', remind: 'bell-ringing', info: 'sparkle' }[x.kind] || 'check') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(x.t) + '</p>' + (x.note ? '<p class="hi-notice__note">' + esc(x.note) + '</p>' : '') + (note || prioTag(x) ? '<p class="hi-notice__note ib__meta' + (late ? ' is-late' : '') + '">' + prioTag(x) + esc(note) + '</p>' : '') + '</div>'
         + '<span class="pg__nkeys">' + (x.url ? '<a class="hi-btn hi-btn--quiet hi-btn--sm" href="' + esc(x.url) + '" target="_blank" rel="noopener">Open</a>' : '') + iconBtn('pencil-simple', 'More for ' + x.t, 'data-act="sheet" data-v="ib" data-k="' + esc(x.id) + '"', true) + btn('quiet', 'Later', 'data-act="snooze" data-v="' + esc(x.id) + '"', '', true) + btn('secondary', x.kind === 'bill' ? 'Paid' : 'Done', 'data-inbox="' + esc(x.id) + '"', 'check', true) + '</span></div>';
     }).join('');
-    var addf = '<form class="pg__add" data-act-form="ibadd"><label class="hi-field"><input class="hi-field__input" data-f="ibt" value="' + esc(fv('ibt', '')) + '" placeholder="Add something that needs you" aria-label="Add to the Inbox" maxlength="80" autocomplete="off"></label><button class="hi-btn hi-btn--secondary hi-btn--icon" aria-label="Add">' + ico('plus', 'bold') + '</button></form>';
+    // no typing box here: what she adds herself goes on the To-do list beside the messages
     // what's waiting in Split it and Budget it: nothing to tick here, Open goes to the app and it clears itself once done there
     var an = appNeeds(), apps = an.map(function(x){
       return '<div class="hi-notice"><span class="hi-disc' + (x.kind === 'over' || x.kind === 'alert' ? ' hi-disc--alert' : '') + '">' + ico({ pay: 'arrow-clockwise', bill: 'receipt', chore: 'broom', charges: 'credit-card', over: 'chart-bar', alert: 'warning' }[x.kind] || 'wallet') + '</span><div class="hi-notice__text"><p class="hi-notice__title">' + esc(dots(x.t)) + '</p>'
         + (x.note ? '<p class="hi-notice__note">' + esc(dots(x.note)) + '</p>' : '') + '</div><span class="pg__nkeys">' + btn('secondary', 'Open ' + H.APP_NAMES[x.app], 'data-app="' + esc(x.app) + '"', 'arrow-square-out', true) + '</span></div>';
     }).join('');
-    var left = '<div class="hi-page__col pg__scroll" data-scroll="ib">' + addf + '<p class="hi-caption">From Muse and you</p>' + (items || empty('check-circle', 'cool', 'Nothing needs you', 'When Muse sends something in, it shows here until you tick it.'))
+    var left = '<div class="hi-page__col pg__scroll" data-scroll="ib"><div class="ib__cap"><p class="hi-caption">From your assistants</p>' + (iv.done.length ? btn('quiet', 'Clear done', 'data-act="iclear"', 'broom', true) : '') + '</div>' + (items || empty('check-circle', 'cool', 'Nothing needs you', 'When an assistant sends something in, it shows here until you tick it.'))
       + (iv.snoozed.length ? '<p class="pg__quiet">' + iv.snoozed.length + ' put off until later.</p>' : '')
       + (apps ? '<p class="hi-caption pg__appcap">Waiting in your other apps</p>' + apps : '') + '</div>';
-    var right = card('Bills coming up', cap('Next 30 days'), (bl.length ? bl.slice(0, 7).map(billRow).join('') : '<p class="pg__quiet">Budget it hasn’t found bills due in the next 30 days.</p>')
-      + (MONEY.budget ? '<div class="hi-card__foot">' + btn('quiet hi-btn--block', 'All bills in Budget it', 'data-app="budget"') + '</div>' : ''), ui.priv ? 'is-private' : '', 'ibb');
-    var keys = iv.done.length ? btn('quiet', 'Clear done', 'data-act="iclear"', 'broom') : '';
+    // beside the messages: her lists, one at a time, with a switch between To-do and Shopping (and any list of her own). Bills live on Money.
+    var lk = H.listKeys(S), cur = ui.iblist || store.get('iblist') || 'today'; if (lk.indexOf(cur) < 0) cur = 'today';
+    var left1 = function(k){ return (S.lists[k] || []).filter(function(x){ return !x.d; }).length; };
+    var sw = '<div class="hi-seg hi-seg--block ib__sw" role="group" aria-label="Which list">' + lk.map(function(k){ var n = left1(k); return '<button class="hi-seg__item" type="button" data-act="iblist" data-v="' + esc(k) + '" aria-pressed="' + (k === cur) + '">' + esc(H.listName(S, k)) + (n ? '<small>' + n + '</small>' : '') + '</button>'; }).join('') + '</div>';
+    var cl = S.lists[cur] || [], cd = cl.filter(function(x){ return x.d; }).length;
+    var right = '<div class="hi-page__col ib__lists">' + sw + listCard(cur, H.listName(S, cur), '<span class="pg__headr">' + cap(cl.length ? left1(cur) ? left1(cur) + ' left' : 'All done' : 'Empty') + (cd ? btn('quiet', 'Clear done', 'data-act="ibclear" data-v="' + esc(cur) + '"', 'broom', true) : '') + '</span>', 'ibl') + '</div>';
+    var keys = '';
     var all = open.length + an.length;
     return pageFrame('Inbox', all ? all + (all === 1 ? ' thing needs you' : ' things need you') : 'All clear', keys, cols('1.25fr 1fr', left + right));
   }
@@ -982,7 +991,7 @@
     var p = CAR.prefs || {}, c = CAR.car || {};
     var c1 = card('What your car has', '', setting('Heated seats', '', swHtml(p.seats, 'The car has heated seats', 'data-act="cpref" data-k="seats"')) + setting('Heated wheel', '', swHtml(p.wheel, 'The car has a heated wheel', 'data-act="cpref" data-k="wheel"')) + setting('Cooled seats', '', swHtml(p.vented, 'The car has cooled seats', 'data-act="cpref" data-k="vented"'))
       + '<div class="hi-field"><span class="hi-field__label">Warmth</span>' + segHtml('cwarm', [['-2', 'Cooler'], ['0', 'Normal'], ['2', 'Warmer']], String(p.warmer || 0), 'Warmth') + '</div>'
-      + '<div class="hi-field"><span class="hi-field__label">Run time</span>' + segHtml('cextra', [['-1', 'Shorter'], ['0', 'Normal'], ['1', 'Longer']], String(p.extra || 0), 'Run time') + '<span class="hi-field__hint">Both are compared with what the weather picks</span></div>');
+      + '<div class="hi-field"><span class="hi-field__label">Run time</span>' + segHtml('cextra', [['-1', 'Shorter'], ['0', 'Normal'], ['1', 'Longer']], String(p.extra || 0), 'Run time') + '<span class="hi-field__hint">' + (CAR.plan ? 'Right now: ' + CAR.plan.minutes + ' min to ' + CAR.plan.temp + '°. ' : '') + 'The weather picks, these nudge it by 2° or a minute.</span></div>');
     var ps = CAR.passenger;
     var c3 = card('Passenger seat', '', '<p class="pg__quiet">' + esc(ps ? 'When ' + ps.name + '’s phone is on the home Wi-Fi, their seat warms with yours. Otherwise only your seat does. The back seats stay off.' : 'Only your seat warms. Add someone’s phone and their seat warms too, but only when that phone is on the home Wi-Fi. The back seats stay off.') + '</p>'
       + '<form class="set__form" data-act-form="cpass">' + input('cpname', 'Name', fv('cpname', ps ? ps.name : ''), 'maxlength="30"') + input('cpmac', 'Phone’s Wi-Fi address', fv('cpmac', ps ? ps.mac : ''), 'maxlength="17" placeholder="3a:1f:9c:22:7b:e0"')
@@ -1687,6 +1696,8 @@
     f: function(t, d){
       if (d.k === 'wake') return setSetting('wake', d.v);   // settings that save as soon as they're picked
       if (d.k === 'mudev') return post('api/music/setup', { device: d.v }).then(function(j){ MUSIC = j; render(); }, oops);
+      // Warmth and Run time on Settings > Car save as soon as they are picked (they only changed a draft that nothing read, so a tap did nothing)
+      if (d.k === 'cwarm' || d.k === 'cextra'){ var cb = {}; cb[d.k === 'cwarm' ? 'warmer' : 'extra'] = +d.v; if (CAR && CAR.prefs) CAR.prefs[d.k === 'cwarm' ? 'warmer' : 'extra'] = +d.v; render(); return post('api/car/prefs', cb).then(refreshCar, function(e){ loadCar(); oops(e); }); }
       if (d.k === 'radd' && d.v === 'lights') return ACT.rstep(t, { k: 'lights' });
       if (d.k === 'sndm' || d.k === 'roff' || d.k === 'rbefore') d = { k: d.k, v: +d.v };
       ui.f[d.k] = d.v === 'true' ? true : d.v === 'false' ? false : d.v; if (d.k === 'date' && d.v === 'pick') { ui.f.pickDay = true; delete ui.f.date; } render(); },
@@ -1775,6 +1786,8 @@
     set: function(t, d){ if (ui.page !== 'settings') openPage('settings'); ui.set = d.v; ui.f = {}; ui.arm = ''; store.set('set', d.v); render(); loadSet(d.v); },
     // lists
     ldel: function(t, d){ if (!armed('ldel' + d.v)) return arm('ldel' + d.v); ui.arm = ''; op('list.del', { id: d.v }); },
+    iblist: function(t, d){ ui.iblist = d.v; store.set('iblist', d.v); render(); },
+    ibclear: function(t, d){ op('todo.clear', { list: d.v }); },
     lclear: function(){ H.listKeys(S).forEach(function(k){ if ((S.lists[k] || []).some(function(x){ return x.d && !x.rep; })) op('todo.clear', { list: k }); }); },
     lnew: function(){ var n = String(fv('lname', '')).trim(); if (!n) return toast('Give the list a name.'); ui.sheet = null; op('list.add', { name: n }); },
     tedit: function(t, d){ ui.f.ek = d.k; ui.f.eid = d.v; delete ui.f.et; delete ui.f.elist; delete ui.f.erep; delete ui.f.prio; ui.sheet = 'tedit'; ui.arm = ''; render(); },

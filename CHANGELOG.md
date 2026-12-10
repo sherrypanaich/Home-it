@@ -1,5 +1,18 @@
 # What's new in Home it
 
+## v2.18.0 · December 10, 2026
+
+**Warmth and Run time work, and the Inbox is messages beside your lists.**
+
+### Improved
+- **Inbox.** Messages from your assistants on the left, your lists on the right with a switch between To-do and Shopping (and any list of your own). The number on each is what is left. Tick, change the priority, edit and add right there.
+- **Bills stay on Money.** The Inbox no longer repeats the bills panel.
+- **One place to add.** The Inbox's own typing box is gone: what you add yourself goes on the To-do list beside the messages.
+- **Car settings say what a start does right now**, for example “Right now: 6 min to 22°”, under Warmth and Run time.
+
+### Fixed
+- **Warmth and Run time in Settings, Car did nothing when tapped.** Cooler / Warmer and Shorter / Longer now save the moment you tap them. They are choices to tap, so no keyboard is needed.
+
 ## v2.17.1 · December 10, 2026
 
 **Bills every 2 weeks stay on the list after you pay one.** Your car loan, paid December 7, disappeared from the bills panel, and the December 21 payment with it.

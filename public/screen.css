@@ -630,3 +630,11 @@ html[data-mode="display"] .pg__pick .hi-pick { font-size: 16px; }
 .hi-setting > .pg__time { margin-left: auto; }
 /* Settings rows get a little air above and below, so two-line notes do not touch the dividers. */
 .set__col .hi-setting, .rt .hi-setting, .hi-page .hi-card--list .hi-setting { padding-block: var(--space-2); }
+/* Inbox: her lists sit beside the messages, one at a time behind a switch (To-do, Shopping, her own). The count is what is left on each. */
+.ib__lists { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--space-3); min-height: 0; }
+.ib__lists > .hi-card { min-height: 0; }
+.ib__sw .hi-seg__item { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ib__sw .hi-seg__item small { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-left: var(--space-2); padding: 0 6px; border-radius: var(--radius-pill); background: var(--surface-000); color: var(--ink-muted); font: 600 12px/16px var(--font-sans); vertical-align: 1px; }
+.ib__sw .hi-seg__item[aria-pressed="true"] small { background: var(--surface-100); color: var(--ink); }
+.ib__sw { min-height: 56px; }
+.ib__cap { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; flex: none; }
