@@ -119,6 +119,17 @@ test('Budget it’s bills are read from data, or from its sentences when it is o
   assert.deepEqual(said.map(b => [b.name, b.every, b.paid, b.due]), [['Car loan', '2weeks', true, '2026-12-11'], ['Daycare', 'week', false, '2026-12-01']]);
 });
 
+test('a bill every 2 weeks that was just paid still shows its next payment (car loan paid Dec 7, next Dec 21)', () => {
+  const s = fresh(), t = '2026-12-10';
+  const budget = H.parseBills('', { bills: [{ name: 'Car loan', amount: 232.66, due: '2026-12-21', paid: true, every: '2weeks' }, { name: 'Daycare', amount: 100, due: '2026-12-14', paid: true, every: 'week' },
+    { name: 'Rent', amount: 1200, due: '2027-01-01', paid: true }, { name: 'Fido', amount: 53.11, due: '2026-12-20' }] });
+  const rows = H.billList(s, budget, t, 30).filter(b => !b.paid);
+  assert.deepEqual(rows.map(b => [b.n, b.due, b.lastPaid]), [['Daycare', '2026-12-14', true], ['Fido', '2026-12-20', false], ['Car loan', '2026-12-21', true]]);
+  // the same from the older sentence answer
+  const said = H.billList(s, H.parseBills('"Car loan": $232.66 every 2 weeks, just paid, next 2026-12-21'), t, 14).filter(b => !b.paid);
+  assert.deepEqual(said.map(b => [b.n, b.a, b.days]), [['Car loan', 232.66, 11]]);
+});
+
 test('due labels', () => {
   assert.equal(H.dueLabel('2026-12-01', T), 'late');
   assert.equal(H.dueLabel(T, T), 'today');
@@ -151,10 +162,10 @@ test('what needs you in Split it and Budget it: read from their data, or from an
   const moved = [{ id: 'a', title: 'Costco', amount: 84.6, date: T }, { id: 'b', title: 'Pizza', amount: 30, date: T }];
   assert.deepEqual(H.appNeeds('split', '', { toSplit: moved.slice(0, 1), payments: [], bills: [], chores: [] }, T), [{ app: 'split', kind: 'tosplit', t: 'Split Costco', note: '$84.60 · Waiting in To split' }]);
   assert.deepEqual(H.appNeeds('split', '', { toSplit: moved, payments: [], bills: [], chores: [] }, T).map(x => [x.t, x.note]), [['Split 2 charges', 'Waiting in To split']]);
-  // Budget it: new charges, budgets that are over (not the ones only nearly used up), and its alerts. Bills stay in the bills list.
+  // Budget it: new charges and its alerts. A budget that is over isn't a thing to do (the overspend carries over), so it isn't shown. Bills stay in the bills list.
   const b = { newCharges: 4, budgets: [{ name: 'Fun', state: 'over', left: -15.5 }, { name: 'Groceries', state: 'near', left: 20 }], alerts: [{ kind: 'big', title: '$412.00 at Costco' }, { kind: 'low', title: 'Chequing is running low' }],
     billsSoon: [{ name: 'Rent', amount: 1200, due: T }] };
-  assert.deepEqual(H.appNeeds('budget', '', b, T).map(x => [x.app, x.kind, x.t, x.note]), [['budget', 'charges', 'Check 4 new charges', 'From your bank'], ['budget', 'over', 'Fun is over budget', 'By $15.50'],
+  assert.deepEqual(H.appNeeds('budget', '', b, T).map(x => [x.app, x.kind, x.t, x.note]), [['budget', 'charges', 'Check 4 new charges', 'From your bank'],
     ['budget', 'alert', 'Big charge: $412.00 at Costco', ''], ['budget', 'alert', 'Chequing is running low', '']]);
   assert.deepEqual(H.appNeeds('budget', '', { newCharges: 1, budgets: [], alerts: [] }, T).map(x => x.t), ['Check 1 new charge']);
   // anything odd is left out, never shown raw, and the list stays short
