@@ -7,6 +7,7 @@
 ### Fixed
 - **Money shows everyone who owes you, biggest first.** Only the first three people Split it named were kept, so the total above them could be more than the people listed under it, and the person who owed you the most could be the one left out. Every person now shows, the biggest amount first, on the Money page and in `money_today`.
 - **Your assistant hears the whole answer.** Some assistants, Claude among them, read only the numbers of an answer when it has numbers, and never saw the sentence that came with them (`who_is_home`, `car_report`). The sentence now comes first in the numbers too.
+- **The night check knows about tomorrow's shift in the afternoon too.** Asked before 4 PM the day before a noon shift (or late at night before an evening one), it said "No work tomorrow, no alarm", because it only looked 20 hours ahead. It now says "Work tomorrow at 12:00 PM" and the time Wake me for work will set, or offers to set an alarm when that is off.
 
 ## v2.17.1 · December 10, 2026
 

@@ -19,6 +19,9 @@ module.exports = function plans({ H, stateOf, applyOp, alarms, lights, devices, 
   const clock = ms => { const d = new Date(ms); return time(H.hhmm(d.getHours() * 60 + d.getMinutes())); };
   const autos = uid => alarms.list(uid, 'alarm').filter(a => a.auto === 'work');
   const nextWork = (s, t) => { const p = H.wakePlan(s, new Date(t)); return p && p.startAt - t <= HORIZON ? p : null; };
+  // A shift more than 20 hours away (up to a day and a half): its work alarm isn't set yet, but it is still tomorrow's work.
+  // (Asked at 4 PM before a noon shift, the night check said "No work tomorrow, no alarm".)
+  const laterWork = (s, t) => { const p = H.wakePlan(s, new Date(t)); return p && p.startAt - t > HORIZON ? p : null; };
 
   // Keeps the one work alarm right. Called every minute and whenever shifts or settings change.
   function planWake(uid) {
@@ -53,6 +56,18 @@ module.exports = function plans({ H, stateOf, applyOp, alarms, lights, devices, 
   }
 
   // ---------- night check ----------
+  // The alarm row for a shift more than 20 hours away: an alarm already there for it, the one Wake me for work will set,
+  // or none yet. "Tomorrow" is the person's: at 1 AM it is still the night before.
+  function laterRow(s, set, t, list) {
+    const w = laterWork(s, t); if (!w) return null;
+    const d = new Date(t), base = d.getHours() < 4 ? H.addDays(H.ymd(d), -1) : H.ymd(d);
+    const day = w.date === H.addDays(base, 1) ? 'tomorrow' : H.DAYS_LONG[H.dow(w.date)], work = 'Work ' + day + ' at ' + time(w.start);
+    const a = list.find(x => x.at <= w.leaveAt && x.at >= w.at - 3 * 3600e3);
+    if (a) return { k: 'alarm', ok: true, t: 'Alarm at ' + clock(a.at), sub: work };
+    if (set.wakeWork === 'on' && !(s.plan && s.plan.skip === w.date)) return { k: 'alarm', ok: true, t: work, sub: 'Wake me for work sets the alarm for ' + clock(w.at) };
+    return { k: 'alarm', ok: false, t: 'No alarm for work ' + day + ' at ' + time(w.start), fix: 'alarm', sub: 'Set one for ' + clock(w.at) + '?' };
+  }
+
   // -> { rows: [{ k, ok: true | false | null (couldn't tell), t, sub?, fix? }], say }
   async function nightCheck(uid) {
     const s = stateOf(uid), set = s.settings, t = now(), rows = [];
@@ -81,8 +96,8 @@ module.exports = function plans({ H, stateOf, applyOp, alarms, lights, devices, 
       const a = list.find(x => x.at <= p.leaveAt);
       if (a) rows.push({ k: 'alarm', ok: true, t: 'Alarm at ' + clock(a.at), sub: 'Work at ' + time(p.start) });
       else if (p.at > t + 60e3) rows.push({ k: 'alarm', ok: false, t: 'No alarm for work at ' + time(p.start), fix: 'alarm', sub: 'Set one for ' + clock(p.at) + '?' });
-    } else if (list[0] && list[0].at - t < HORIZON) rows.push({ k: 'alarm', ok: true, t: 'Alarm at ' + clock(list[0].at) });
-    else rows.push({ k: 'alarm', ok: true, t: 'No work tomorrow, no alarm' });
+    } else rows.push(laterRow(s, set, t, list) || (list[0] && list[0].at - t < HORIZON ? { k: 'alarm', ok: true, t: 'Alarm at ' + clock(list[0].at) }
+      : { k: 'alarm', ok: true, t: 'No work tomorrow, no alarm' }));
     if (rep) {
       const need = Math.max(60, (+set.travel || 0) * 2 + 20);   // roughly work and back, with some to spare
       if (rep.lowFuel || (rep.range != null && rep.range < need)) rows.push({ k: 'fuel', ok: false, t: 'Fuel is low' + (rep.range != null ? ': about ' + rep.range + ' km left' : '') });
@@ -151,5 +166,5 @@ module.exports = function plans({ H, stateOf, applyOp, alarms, lights, devices, 
     t.unref && t.unref();
   }
 
-  return { planWake, removed, stopped, earlierAsk, nightCheck, tick, nextWork: uid => nextWork(stateOf(uid), now()) };
+  return { planWake, removed, stopped, earlierAsk, nightCheck, tick, nextWork: uid => nextWork(stateOf(uid), now()), laterWork: uid => laterWork(stateOf(uid), now()) };
 };
