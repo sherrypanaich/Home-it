@@ -73,7 +73,12 @@ function inMonth(r, y, m, d0) {
   } else if (r.BYMONTHDAY) {
     for (const p of r.BYMONTHDAY.split(',')) { const n = +p; const d = n < 0 ? len + 1 + n : n; if (n && d >= 1 && d <= len) out.push(day(d)); }
   } else if (d0 <= len) out.push(day(d0));      // no 31st this month: calendars skip it
-  return [...new Set(out)].sort();
+  const all = [...new Set(out)].sort();
+  // BYSETPOS picks from those days: Outlook writes "the first Thursday" as BYDAY=TH;BYSETPOS=1 (and "the last weekday"
+  // as BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1). Without it the book club showed on every Thursday of the month.
+  if (!r.BYSETPOS) return all;
+  const at = r.BYSETPOS.split(',').map(Number).filter(n => n).map(n => all[n > 0 ? n - 1 : all.length + n]).filter(Boolean);
+  return [...new Set(at)].sort();
 }
 // Every day an event lands on between from and to (both YYYY-MM-DD, inclusive).
 function days(ev, from, to, skip) {

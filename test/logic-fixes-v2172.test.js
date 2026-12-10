@@ -227,3 +227,12 @@ globalThis.Date = class extends R { constructor(...a) { if (a.length) super(...a
     fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test('a calendar that says "first Thursday" Outlook’s way (BYSETPOS) shows once a month, not every Thursday', () => {
+  const cal = (rule, start) => ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:a', 'SUMMARY:x', 'DTSTART;TZID=America/Toronto:' + start, 'RRULE:' + rule, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const days = (rule, start, to = '2027-02-28') => ICS.read(cal(rule, start), '2026-12-01', to).map(r => r.date);
+  assert.deepEqual(days('FREQ=MONTHLY;BYDAY=TH;BYSETPOS=1', '20261203T190000'), ['2026-12-03', '2027-01-07', '2027-02-04']);
+  assert.deepEqual(days('FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', '20261231T090000'), ['2026-12-31', '2027-01-29', '2027-02-26'], 'the last weekday');
+  // every Thursday, with no position, is still every Thursday
+  assert.equal(days('FREQ=MONTHLY;BYDAY=TH', '20261203T190000').length, 13);
+});
