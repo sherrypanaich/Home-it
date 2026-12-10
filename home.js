@@ -294,7 +294,7 @@
     const num = v => typeof v === 'number' && isFinite(v), list = (v, n = 3) => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, n) : [];
     const cash = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (data && kind === 'split' && num(data.net)) {
-      // everyone, biggest first: only the first three were kept, so the total ($435.87) didn't match the people listed
+      // everyone, biggest first: only the first three were kept, so the total didn't match the people listed
       // under it, and the one who owed the most could be left out
       const rows = list(data.people, 12).filter(p => num(p.amount) && Math.abs(p.amount) >= 0.005).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
         .map(p => p.amount < 0 ? 'You owe ' + text(p.name, 30) + ' ' + cash(-p.amount) : text(p.name, 30) + ' owes you ' + cash(p.amount));
