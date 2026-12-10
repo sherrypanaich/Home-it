@@ -787,8 +787,15 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         }
       }
       const out = await t.run(who.uid, args), text = typeof out === 'string' ? out : out.text;
-      return { content: [{ type: 'text', text }], ...(out && typeof out === 'object' && out.data ? { structuredContent: out.data } : {}) };
+      return { content: [{ type: 'text', text }], ...(out && typeof out === 'object' && out.data ? { structuredContent: withSummary(text, out.data) } : {}) };
     } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; }
+  }
+  // Some assistants (Claude among them) read only structuredContent when a tool sends it, and never see the sentence.
+  // The sentence carries what the numbers don't, so it goes first in the data too, as summary. Apps that read the
+  // numbers are unaffected.
+  function withSummary(text, data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data) || 'summary' in data) return data;
+    return { summary: text, ...data };
   }
   async function rpc(who, msg) {
     const { id, method } = msg || {}, params = msg && msg.params && typeof msg.params === 'object' ? msg.params : {};

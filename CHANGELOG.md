@@ -1,5 +1,13 @@
 # What's new in Home it
 
+## v2.17.3 · December 10, 2026
+
+**Everyone who owes you, and answers your assistant can read.**
+
+### Fixed
+- **Money shows everyone who owes you, biggest first.** Only the first three people Split it named were kept, so the total above them could be more than the people listed under it, and the person who owed you the most could be the one left out. Every person now shows, the biggest amount first, on the Money page and in `money_today`.
+- **Your assistant hears the whole answer.** Some assistants, Claude among them, read only the numbers of an answer when it has numbers, and never saw the sentence that came with them (`who_is_home`, `car_report`). The sentence now comes first in the numbers too.
+
 ## v2.17.1 · December 10, 2026
 
 **Bills every 2 weeks stay on the list after you pay one.** Your car loan, paid December 7, disappeared from the bills panel, and the December 21 payment with it.

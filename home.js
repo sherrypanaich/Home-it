@@ -291,10 +291,13 @@
   function moneyCard(kind, textIn, data) {
     const t = String(textIn || '').trim(), lines = t.split('\n').map(l => l.trim()).filter(Boolean);
     const plain = { big: '', sub: (lines[0] || '').slice(0, 120), rows: [] };
-    const num = v => typeof v === 'number' && isFinite(v), list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, 3) : [];
+    const num = v => typeof v === 'number' && isFinite(v), list = (v, n = 3) => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, n) : [];
     const cash = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (data && kind === 'split' && num(data.net)) {
-      const rows = list(data.people).filter(p => num(p.amount) && Math.abs(p.amount) >= 0.005).map(p => p.amount < 0 ? 'You owe ' + text(p.name, 30) + ' ' + cash(-p.amount) : text(p.name, 30) + ' owes you ' + cash(p.amount));
+      // everyone, biggest first: only the first three were kept, so the total ($435.87) didn't match the people listed
+      // under it, and the one who owed the most could be left out
+      const rows = list(data.people, 12).filter(p => num(p.amount) && Math.abs(p.amount) >= 0.005).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+        .map(p => p.amount < 0 ? 'You owe ' + text(p.name, 30) + ' ' + cash(-p.amount) : text(p.name, 30) + ' owes you ' + cash(p.amount));
       if (Math.abs(data.net) < 0.005 && !rows.length) return { big: 'All square', sub: 'Nobody owes anything', rows: [] };
       return { big: cash(Math.abs(data.net)), sub: data.net < 0 ? 'you owe in total' : 'owed to you in total', owe: data.net < 0, rows };
     }

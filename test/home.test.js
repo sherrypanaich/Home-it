@@ -231,6 +231,9 @@ test('money cards use the plain numbers when an app sends them, and the sentence
   const sp = H.moneyCard('split', 'Reworded sentence nobody can read', { net: -27.5, people: [{ name: 'Sam', amount: -40 }, { name: 'Jo', amount: 12.5 }] });
   assert.deepEqual(sp, { big: '$27.50', sub: 'you owe in total', owe: true, rows: ['You owe Sam $40.00', 'Jo owes you $12.50'] });
   assert.equal(H.moneyCard('split', '', { net: 0, people: [] }).big, 'All square');
+  // everyone who owes or is owed, biggest first, so the people add up to the total
+  const four = H.moneyCard('split', '', { net: 435.87, people: [{ name: 'Pat', amount: 25.38 }, { name: 'Mo', amount: 32.81 }, { name: 'Raj', amount: 363.56 }, { name: 'Jas', amount: 14.12 }] });
+  assert.deepEqual(four.rows, ['Raj owes you $363.56', 'Mo owes you $32.81', 'Pat owes you $25.38', 'Jas owes you $14.12']);
   const bu = H.moneyCard('budget', 'Something new', { safe: 412.3, perDay: 34.36, until: '2026-11-20', bills: [{ name: 'Phone', amount: 60, date: '2026-11-15' }] });
   assert.equal(bu.big, '$412.30'); assert.match(bu.sub, /\$34\.36 a day until Fri Nov 20/); assert.deepEqual(bu.rows, ['Phone $60.00 · Sun Nov 15']);
   assert.equal(H.moneyCard('split', 'Overall: you owe $27.50.', { nonsense: true }).big, '$27.50');   // falls back to the sentence
