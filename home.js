@@ -419,7 +419,7 @@
   // thing is done in the app. Each row: { app: 'split' | 'budget', kind, t: the line to show, note }.
   // Newer apps send the list as data. Split it before 2.5 only sent sentences, which are read line by line.
   //   Split it:  { payments: [{ from, amount, date, group }], bills: [{ title, date, group }], chores: [{ title, due, group }] }
-  //   Budget it: { newCharges: 3, budgets: [{ name, state: 'over' | 'near', left }], alerts: [{ kind, title }] }
+  //   Budget it: { newCharges: 3, budgets: [{ name, state: 'over' | 'near', left }] (not shown), alerts: [{ kind, title }] }
   function appNeeds(kind, textIn, data, today) {
     const out = [], num = v => typeof v === 'number' && isFinite(v), list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, 20) : [];
     const day = d => !okDate(d) ? '' : d === today ? 'today' : d === addDays(today, 1) ? 'tomorrow' : fmtDate(d);
@@ -449,7 +449,8 @@
     if (kind === 'budget' && data && typeof data === 'object') {
       const n = num(data.newCharges) ? Math.round(data.newCharges) : 0;
       if (n > 0) add('charges', 'Check ' + n + ' new charge' + (n === 1 ? '' : 's'), 'From your bank');
-      for (const b of list(data.budgets)) if (b.state === 'over' && text(b.name)) add('over', text(b.name, 40) + ' is over budget', num(b.left) && b.left < 0 ? 'By ' + cents(Math.round(-b.left * 100) / 100) : '');
+      // A budget that is over isn't something to do: the overspend carries over to next month by itself, and the
+      // Money page and Budget it still show it. (Sherry, Dec 10: "there is nothing to fix", so it left Needs you.)
       for (const a of list(data.alerts)) add('alert', (a.kind === 'big' ? 'Big charge: ' : '') + text(a.title, 70));
     }
     return out.slice(0, 12);

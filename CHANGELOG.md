@@ -4,6 +4,9 @@
 
 **Bills every 2 weeks stay on the list after you pay one.** Your car loan, paid December 7, disappeared from the bills panel, and the December 21 payment with it.
 
+### Improved
+- **No more “Shopping is over budget” in Needs you.** There is nothing to do about it: the overspend carries over to next month by itself. The Money page and Budget it still show how each budget is doing.
+
 ### Fixed
 - **Bills every 2 weeks or every week.** For the first days after one is paid, Budget it says “just paid, next Dec 21”. Home it read that as the whole bill being paid and hid it from the Money page, Inbox, Today, Jarvis (“what bills are due”) and the assistant’s `whats_due` and `money_today`. The next payment now shows, with its own day and amount. Monthly and yearly bills work as before: paid this month means done for the month.
 - A screen test that failed every Thursday (the sample day’s events took the place of tomorrow’s shift). Because the laptop runs the tests before it installs an update, it could have held an update back on a Thursday.

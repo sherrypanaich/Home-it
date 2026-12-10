@@ -162,10 +162,10 @@ test('what needs you in Split it and Budget it: read from their data, or from an
   const moved = [{ id: 'a', title: 'Costco', amount: 84.6, date: T }, { id: 'b', title: 'Pizza', amount: 30, date: T }];
   assert.deepEqual(H.appNeeds('split', '', { toSplit: moved.slice(0, 1), payments: [], bills: [], chores: [] }, T), [{ app: 'split', kind: 'tosplit', t: 'Split Costco', note: '$84.60 · Waiting in To split' }]);
   assert.deepEqual(H.appNeeds('split', '', { toSplit: moved, payments: [], bills: [], chores: [] }, T).map(x => [x.t, x.note]), [['Split 2 charges', 'Waiting in To split']]);
-  // Budget it: new charges, budgets that are over (not the ones only nearly used up), and its alerts. Bills stay in the bills list.
+  // Budget it: new charges and its alerts. A budget that is over isn't a thing to do (the overspend carries over), so it isn't shown. Bills stay in the bills list.
   const b = { newCharges: 4, budgets: [{ name: 'Fun', state: 'over', left: -15.5 }, { name: 'Groceries', state: 'near', left: 20 }], alerts: [{ kind: 'big', title: '$412.00 at Costco' }, { kind: 'low', title: 'Chequing is running low' }],
     billsSoon: [{ name: 'Rent', amount: 1200, due: T }] };
-  assert.deepEqual(H.appNeeds('budget', '', b, T).map(x => [x.app, x.kind, x.t, x.note]), [['budget', 'charges', 'Check 4 new charges', 'From your bank'], ['budget', 'over', 'Fun is over budget', 'By $15.50'],
+  assert.deepEqual(H.appNeeds('budget', '', b, T).map(x => [x.app, x.kind, x.t, x.note]), [['budget', 'charges', 'Check 4 new charges', 'From your bank'],
     ['budget', 'alert', 'Big charge: $412.00 at Costco', ''], ['budget', 'alert', 'Chequing is running low', '']]);
   assert.deepEqual(H.appNeeds('budget', '', { newCharges: 1, budgets: [], alerts: [] }, T).map(x => x.t), ['Check 1 new charge']);
   // anything odd is left out, never shown raw, and the list stays short
