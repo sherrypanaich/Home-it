@@ -470,10 +470,8 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       description: 'Hours worked and estimated pay for each month with a shift, newest first (default the last 12 months). Good for checking a pay stub.',
       inputSchema: { type: 'object', properties: { months: { type: 'integer', minimum: 1, maximum: 24, default: 12 } } },
       run(uid, a) {
-        const s = h.stateOf(uid), l = H.months(s, h.today(), Math.min(24, Math.max(1, a.months | 0 || 12)));
-        // without a pay rate there is no pay to show: say so, instead of leaving the assistant to guess why
-        const noRate = l.length && !(+s.settings.rate > 0) ? '\nPay isn’t estimated: no pay rate is set. It goes in Home it’s Settings, “Pay rate, per hour”.' : '';
-        return (l.map(m => `${m.ym}: ${H.fmtHours(m.mins)} over ${m.shifts} shift${m.shifts === 1 ? '' : 's'}${m.pay != null ? ', about ' + H.money(m.pay) + ' before tax' : ''}${m.doneMins != null ? ` (${H.fmtHours(m.doneMins)} worked so far)` : ''}`).join('\n') + noRate) || 'No shifts in that time.';
+        const l = H.months(h.stateOf(uid), h.today(), Math.min(24, Math.max(1, a.months | 0 || 12)));
+        return l.map(m => `${m.ym}: ${H.fmtHours(m.mins)} over ${m.shifts} shift${m.shifts === 1 ? '' : 's'}${m.pay != null ? ', about ' + H.money(m.pay) + ' before tax' : ''}${m.doneMins != null ? ` (${H.fmtHours(m.doneMins)} worked so far)` : ''}`).join('\n') || 'No shifts in that time.';
       } },
     { name: 'remove_shift', title: 'Remove a work shift', annotations: { destructiveHint: true },
       description: 'Removes the shift on a day. For a weekly shift this skips just that day, unless stop_repeating=true, which ends it from that day on. Confirm with the user first.',

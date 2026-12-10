@@ -10,9 +10,6 @@
 - **The night check knows about tomorrow's shift in the afternoon too.** Asked before 4 PM the day before a noon shift (or late at night before an evening one), it said "No work tomorrow, no alarm", because it only looked 20 hours ahead. It now says "Work tomorrow at 12:00 PM" and the time Wake me for work will set, or offers to set an alarm when that is off.
 - **Short before payday reads as short.** When Budget it has more due before payday than is in chequing, Money said "safe to spend · $0.00 a day" under the amount below zero. It now says "short of what is due before Thu Dec 17".
 
-### Improved
-- **Hours by month says why there is no pay.** With no pay rate set, `hours_by_month` listed hours only, and an assistant couldn't tell why. It now says that no pay rate is set and where it goes (Settings, "Pay rate, per hour").
-
 ## v2.17.1 · December 10, 2026
 
 **Bills every 2 weeks stay on the list after you pay one.** Your car loan, paid December 7, disappeared from the bills panel, and the December 21 payment with it.
