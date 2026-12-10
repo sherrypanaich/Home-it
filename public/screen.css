@@ -638,3 +638,10 @@ html[data-mode="display"] .pg__pick .hi-pick { font-size: 16px; }
 .ib__sw .hi-seg__item[aria-pressed="true"] small { background: var(--surface-100); color: var(--ink); }
 .ib__sw { min-height: 56px; }
 .ib__cap { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; flex: none; }
+/* Add an event: the day you picked, above the events coming up */
+.ev__side { display: grid; grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-4); min-height: 0; }
+.ev__side > .hi-card { min-height: 0; overflow-y: auto; }
+.ev__day .hi-agenda { grid-template-columns: 84px 1fr auto; }
+.ev__bill { color: var(--ink-muted); display: inline-flex; }
+.ev__clash { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--glow-soft); color: var(--glow-ink); font: 600 15px/20px var(--font-sans); }
+.ev__free { margin-top: var(--space-2); }

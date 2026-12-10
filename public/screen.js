@@ -714,7 +714,7 @@
       // the forecast for today and the days ahead sits beside the date: the sky, the high and the low
       var f = isToday && WX && WX.ok !== false && WX.hi != null ? { code: WX.code, hi: WX.hi, lo: WX.lo } : (WX && WX.days || []).filter(function(x){ return x.date === d.date; })[0];
       var wx = f && !past ? '<span class="wk__wx" aria-label="' + esc(sky(f.code, true)[1] + ', high ' + deg(f.hi) + ', low ' + deg(f.lo)) + '">' + ico(sky(f.code, true)[0], '', 'hi-ico--sm') + '<b>' + deg(f.hi) + '</b> ' + deg(f.lo) + '</span>' : '';
-      var inner = d.shifts.map(function(x){ shifts++; return '<button class="hi-shift" type="button" data-act="shift" data-v="' + esc(x.id) + '" data-d="' + d.date + '"><span>' + shiftText(x) + '</span><small>' + esc(x.place) + ' · ' + H.fmtHours(x.mins) + (x.rule ? ' · every week' : '') + '</small>' + (past ? '' : '<span class="hi-shift__leave">Leave by ' + hm(H.hhmm(H.mins(x.start) - travel))[0] + '</span>') + '</button>'; }).join('')
+      var inner = d.shifts.map(function(x){ shifts++; return '<button class="hi-shift" type="button" data-act="shift" data-v="' + esc(x.id) + '" data-d="' + d.date + '"><span>' + shiftText(x) + '</span><small>' + esc(x.place) + ' · ' + H.fmtHours(x.real || x.mins) + (x.rule ? ' · every week' : '') + '</small>' + (past ? '' : '<span class="hi-shift__leave">Leave by ' + hm(H.hhmm(H.mins(x.start) - travel))[0] + '</span>') + '</button>'; }).join('')
         + evs.map(function(e){ return '<' + (e.cal ? 'div' : 'button type="button" data-act="ev" data-v="' + esc(e.id) + '"') + ' class="hi-shift hi-shift--event' + (e.d ? ' is-done' : '') + '"><span>' + esc(e.t) + '</span><small>' + esc(e.time ? H.fmtTime(e.time) : 'Any time') + (e.cal ? ' · ' + esc(e.from || 'calendar') : '') + '</small></' + (e.cal ? 'div' : 'button') + '>'; }).join('');
       return '<div class="hi-week__day' + (isToday ? ' is-today' : past ? ' is-past' : '') + '"><p class="hi-caption">' + (isToday ? 'Today' : H.DAYS[i]) + '</p><p class="hi-week__date">' + +d.date.slice(8) + wx + '</p>' + (inner || '<p class="wk__off">' + (past ? 'Off' : 'Day off') + '</p>')
         + (past ? '' : '<button class="pg__dayadd" type="button" data-act="addshift" data-d="' + d.date + '" aria-label="Add a shift on ' + esc(H.fmtDate(d.date, true)) + '">' + ico('plus') + '</button>') + '</div>';
@@ -752,7 +752,35 @@
       cols('300px 1fr 1fr', '<div class="hi-page__col">' + left + '</div>' + card('Week by week', '', wk, '', 'pw') + card('Month by month', cap('Hours'), '<div class="pg__meters">' + mo + '</div>', '', 'pm')));
   }
 
-  // Add or change an event, with what is coming up beside it
+  // What the day you picked looks like, so an event can be planned around it: the weather, shifts (with when you leave and
+  // get back), what is already on, bills due that day. A time typed in the form that lands inside a shift says so.
+  function dayCard(day, at, skipId){
+    ui.evDay = [day, skipId];
+    var isToday = day === V.date, travel = S.settings.travel || 0, hide = company() || ui.priv;
+    var wd = (H.week(S, day).days || []).filter(function(d){ return d.date === day; })[0], shifts = wd ? wd.shifts : [];
+    var evs = H.eventsOn(S, day).filter(function(x){ return x.id !== skipId; }).sort(function(a, b){ return (a.time || '') < (b.time || '') ? -1 : 1; });
+    var due = bills().filter(function(b){ return b.due === day; });
+    var f = isToday && WX && WX.ok !== false && WX.hi != null ? { code: WX.code, hi: WX.hi, lo: WX.lo } : (WX && WX.days || []).filter(function(x){ return x.date === day; })[0];
+    var wx = f ? '<span class="wk__wx" aria-label="' + esc(sky(f.code, true)[1] + ', high ' + deg(f.hi) + ', low ' + deg(f.lo)) + '">' + ico(sky(f.code, true)[0], '', 'hi-ico--sm') + '<b>' + deg(f.hi) + '</b> ' + deg(f.lo) + '</span>' : '';
+    var rows = [];
+    shifts.forEach(function(x){ var end = H.mins(x.start) + x.mins;
+      rows.push([H.mins(x.start), '<div class="hi-agenda"><span class="hi-agenda__time">' + timeHtml(x.start) + '</span><div><p class="hi-agenda__title">' + esc(x.place || 'Work') + ' until ' + esc(H.fmtTime(H.hhmm(end % 1440))) + '</p><p class="hi-agenda__where">' + H.fmtHours(x.real || x.mins) + ' · leave by ' + esc(H.fmtTime(H.hhmm(Math.max(0, H.mins(x.start) - travel)))) + (travel ? ' · home about ' + esc(H.fmtTime(H.hhmm((end + travel) % 1440))) : '') + '</p></div>' + pill('glow', 'briefcase', 'Shift') + '</div>']); });
+    evs.forEach(function(x){ rows.push([x.time ? H.mins(x.time) : -1, '<div class="hi-agenda"><span class="hi-agenda__time">' + (x.time ? timeHtml(x.time) : 'All<small>day</small>') + '</span><div><p class="hi-agenda__title">' + esc(x.t) + '</p><p class="hi-agenda__where">' + esc(x.cal ? (x.from || 'Calendar') : x.rep ? repName(x.rep) : 'Event') + '</p></div></div>']); });
+    rows.sort(function(a, b){ return a[0] - b[0]; });
+    var body = rows.map(function(r){ return r[1]; }).join('');
+    due.forEach(function(b){ var bn = billName(b.n); body += '<div class="hi-agenda"><span class="hi-agenda__time ev__bill">' + ico('receipt') + '</span><div><p class="hi-agenda__title">' + esc(bn.name) + ' is due</p><p class="hi-agenda__where">' + (bn.auto ? 'Auto-pays' : b.sub ? 'Subscription' : 'Bill') + (hide || b.a == null ? '' : ' · ' + esc(H.cents(b.a))) + '</p></div></div>'; });
+    // does the time typed in the form land inside a shift, or on top of something else?
+    var clash = '';
+    if (/^\d\d:\d\d$/.test(at || '')){ var m = H.mins(at);
+      shifts.forEach(function(x){ var st = H.mins(x.start); if (!clash && m >= st - travel && m < st + x.mins) clash = m < st ? 'You are on your way to work at ' + H.fmtTime(at) + '.' : 'You are at work at ' + H.fmtTime(at) + ' (' + shiftText(x) + ').'; });
+      if (!clash) evs.forEach(function(x){ if (!clash && x.time && Math.abs(H.mins(x.time) - m) < 60) clash = '“' + x.t + '” is at ' + H.fmtTime(x.time) + ', close to this.'; });
+    }
+    var free = !shifts.length && !evs.length ? '<p class="pg__quiet">' + (isToday ? 'Nothing else on today.' : 'A free day: no shift and nothing planned.') + '</p>' : !shifts.length ? '<p class="pg__quiet ev__free">No shift this day.</p>' : '';
+    var title = isToday ? 'Today' : day === H.addDays(V.date, 1) ? 'Tomorrow' : H.DAYS_LONG[H.dow(day)];
+    return '<section class="hi-card hi-card--list ev__day" data-scroll="evd"><div class="hi-card__head"><p class="hi-caption">' + esc(title + ' · ' + H.fmtDate(day).replace(/^\S+ /, '')) + '</p>' + wx + '</div>'
+      + (clash ? '<p class="ev__clash">' + ico('warning', '', 'hi-ico--sm') + esc(clash) + '</p>' : '') + body + free + '</section>';
+  }
+  // Add or change an event, with the day you picked beside it and the events coming up under that
   function pEvent(){
     var id = ui.f.id, e = id ? S.events.filter(function(x){ return x.id === id; })[0] : null;
     var day = fv('date', e ? e.date : V.date), opts = [[V.date, 'Today'], [H.addDays(V.date, 1), 'Tomorrow']];
@@ -765,12 +793,12 @@
       + '<div class="hi-field"><span class="hi-field__label">Repeats</span>' + segHtml('rep', [['', 'Once'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']], fv('rep', e ? e.rep || '' : ''), 'Repeats') + '</div>'
       + '<div class="pg__formkeys">' + (e ? btn(armed('edel') ? 'danger' : 'quiet', armed('edel') ? 'Tap again to remove' : 'Remove', 'data-act="edel"', 'trash') : '') + '<button class="hi-btn hi-btn--primary hi-btn--block" type="button" data-act="esave">' + ico(e ? 'check' : 'plus', 'bold') + (e ? 'Save' : 'Add event') + '</button></div></section>';
     var up = (H.eventsOn(S, V.date).filter(function(x){ return !x.d && (!x.time || H.mins(x.time) >= V.nowM); }).map(function(x){ return { date: V.date, label: 'Today', kind: 'event', time: x.time || '', t: x.t, id: x.cal ? '' : x.id, rep: x.rep }; }))
-      .concat(H.eventList(S, H.addDays(V.date, 1)).filter(function(x){ return x.date <= H.addDays(V.date, 30); }).map(function(x){ return { date: x.date, label: H.fmtDate(x.date, true), kind: 'event', time: x.time || '', t: x.t, id: x.id, rep: x.rep }; })).slice(0, 7);
+      .concat(H.eventList(S, H.addDays(V.date, 1)).filter(function(x){ return x.date <= H.addDays(V.date, 30); }).map(function(x){ return { date: x.date, label: H.fmtDate(x.date, true), kind: 'event', time: x.time || '', t: x.t, id: x.id, rep: x.rep }; })).slice(0, 4);
     var list = up.map(function(r, i){
       return '<' + (r.id ? 'button type="button" data-act="ev" data-v="' + esc(r.id) + '"' : 'div') + ' class="hi-agenda' + (i === 0 ? ' is-next' : '') + (r.id === id ? ' is-current' : '') + '"><span class="hi-agenda__time">' + (r.time ? timeHtml(r.time) : 'All<small>day</small>') + '</span><div><p class="hi-agenda__title">' + esc(r.t) + '</p><p class="hi-agenda__where">' + esc(r.label) + '</p></div>'
         + (r.rep ? pill('', 'repeat', repName(r.rep)) : i === 0 ? pill('glow', '', 'Next') : '') + '</' + (r.id ? 'button' : 'div') + '>';
     }).join('') || '<p class="pg__quiet">Nothing coming up in the next month.</p>';
-    return pageFrame(e ? 'Change event' : 'Add an event', 'It shows on Today and in your week', '', cols('1fr 1fr', form + card('Coming up', cap('Next 30 days'), list, '', 'ev')));
+    return pageFrame(e ? 'Change event' : 'Add an event', 'It shows on Today and in your week', '', cols('1fr 1fr', form + '<div class="hi-page__col ev__side">' + dayCard(day, fv('time', e ? e.time || '' : ''), id) + card('Events coming up', cap('Next 30 days'), list, '', 'ev') + '</div>'));
   }
 
   // Inbox: messages from her assistants that need her, then her lists (To-do and Shopping behind a switch). Bills stay on Money.
@@ -897,6 +925,20 @@
     return pageFrame('Connect the car', 'Hyundai Bluelink', '', cols('1fr 1fr', '<section class="hi-card pg__form">' + form + '</section>' + right));
   }
 
+  // A line from Split it's "recent" list as a row: what it was and how much, then the day, who paid, your share and where.
+  // The line arrives as text (2026-12-09: "Walmart" $7.44, paid by you, your share $0.00 [one-on-one with Mohit]); one that
+  // doesn't fit that shape is shown as it came.
+  function splitLine(l){
+    l = String(l || '');
+    var day = function(d){ return d === V.date ? 'Today' : d === H.addDays(V.date, -1) ? 'Yesterday' : H.MONTHS[+d.slice(5, 7) - 1] + ' ' + +d.slice(8); };
+    var where = function(w){ w = String(w || '').replace(/^"|"$/g, '').replace(/^one-on-one with /, 'with ').replace(/^one-on-one$/, ''); return w; };
+    var up = function(t){ return t.charAt(0).toUpperCase() + t.slice(1); };
+    var x = /^(\d{4}-\d\d-\d\d): "(.*)" (\$[\d,]+(?:\.\d\d)?)(?: \([^)]*\))?, paid by (.+?), your share (\$[\d,]+(?:\.\d\d)?)(?: \[(.*?)(?:\]|…|$))?/.exec(l);
+    if (x) return moneyRow('receipt', '', dots(H.nice(x[2])), dots([day(x[1]), up(x[4]) + ' paid', 'your share ' + x[5], where(x[6])].filter(Boolean).join(' · ')), x[3]);
+    var y = /^(\d{4}-\d\d-\d\d): (.+?) paid (.+?) (\$[\d,]+(?:\.\d\d)?)( \(not confirmed yet\))?(?: \[(.*?)(?:\]|…|$))?/.exec(l);
+    if (y) return moneyRow('arrow-clockwise', y[3] === 'you' ? 'cool' : '', dots(up(y[2]) + ' paid ' + y[3]), dots([day(y[1]), y[5] ? 'not confirmed yet' : '', where(y[6])].filter(Boolean).join(' · ')), y[4], y[3] === 'you' ? 'hi-money--in' : '');
+    return moneyRow('receipt', '', dots(plainLine(l)), '', '');
+  }
   // Money details: budgets with meters, who owes who, and what happened lately in Split it
   function pMoney2(){
     var priv = ui.priv ? ' is-private' : '';
@@ -908,7 +950,7 @@
     var c2 = card('Who owes who', cap('From Split it'), (sr.length ? sr.map(function(r){ return moneyRow(r.in ? 'arrow-clockwise' : 'credit-card', r.in ? 'cool' : '', r.name, r.note, r.amt, r.in ? 'hi-money--in' : ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Everyone is square.' : 'Split it isn’t linked yet.') + '</p>')
       + (sp ? '<div class="hi-card__foot">' + (sp.ok && sp.big ? '<p class="pg__quiet">' + esc(sp.big === 'All square' ? 'All square' : (sp.owe ? 'You owe ' : 'Owed to you ') + '') + (sp.big === 'All square' ? '' : money(sp.big)) + '</p>' : '') + btn('secondary hi-btn--block', 'Settle up in Split it', 'data-app="split"') + '</div>' : ''), '', 'mw');
     var lately = sp && sp.more && sp.more.lines || [];
-    var c3 = card('Recent in Split it', '', lately.length ? lately.map(function(l){ return moneyRow('receipt', '', dots(plainLine(l)), '', ''); }).join('') : '<p class="pg__quiet">' + (sp ? 'Nothing new lately.' : 'Split it isn’t linked yet.') + '</p>', '', 'ml');
+    var c3 = card('Recent in Split it', '', lately.length ? lately.map(splitLine).join('') : '<p class="pg__quiet">' + (sp ? 'Nothing new lately.' : 'Split it isn’t linked yet.') + '</p>', '', 'ml');
     return pageFrame('Money details', esc(updatedAgo()), btn('quiet', ui.priv ? 'Show amounts' : 'Hide amounts', 'data-private', ui.priv ? 'eye' : 'eye-slash') + btn('secondary', 'Apps', 'data-act="sheet" data-v="apps"', 'squares-four'), '<div class="pg__wrap' + priv + '">' + cols('1fr 1fr 1fr', c1 + c2 + c3) + '</div>');
   }
 
@@ -2028,6 +2070,8 @@
       if (add && add.classList.contains('hi-btn--primary') !== typed){ add.className = 'hi-btn hi-btn--' + (typed ? 'primary' : 'secondary'); add.innerHTML = ico('plus', 'bold') + (typed ? 'Add' : ''); }
     }
     if (f === 'date' && e.target.type === 'date') render();
+    // Add an event: the day card says at once when the time typed lands inside a shift (drawn in place, so typing keeps its focus)
+    if (f === 'time' && ui.page === 'event' && ui.evDay){ var dc = document.querySelector('.ev__day'); if (dc) dc.outerHTML = dayCard(ui.evDay[0], e.target.value, ui.evDay[1]); }
   });
   document.addEventListener('change', function(e){
     var s = e.target.closest('.hi-slider');

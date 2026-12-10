@@ -31,3 +31,18 @@ test('the Inbox is messages from assistants, then her lists behind a switch; bil
 test('the Lists page and the Inbox draw a list with the same rows', () => {
   assert.match(between('  function pLists(){', '\n  function todoRow'), /return listCard\(k, H\.listName\(S, k\), right\);/);
 });
+
+test('Add an event shows the day you picked: shifts, what is on, bills due, and a note when the time lands in a shift', () => {
+  const d = between('  function dayCard(day, at, skipId){', '\n  // Add or change an event');
+  assert.match(d, /H\.week\(S, day\)/);
+  assert.match(d, /bills\(\)\.filter\(function\(b\)\{ return b\.due === day; \}\)/);
+  assert.match(d, /You are at work at /);
+  assert.match(JS, /dayCard\(day, fv\('time', e \? e\.time \|\| '' : ''\), id\)/);
+  assert.match(JS, /f === 'time' && ui\.page === 'event' && ui\.evDay/);
+});
+
+test('a line from Split it becomes a row with its amount, not raw text', () => {
+  const src = between('  function splitLine(l){', '\n  // Money details');
+  assert.match(src, /paid by \(\.\+\?\), your share/);
+  assert.match(JS, /lately\.map\(splitLine\)/);
+});
