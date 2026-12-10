@@ -425,7 +425,8 @@ test('an assistant can read the day and add, tick and remove things', async () =
   r = await tool('add_shift', { date: 'tomorrow', start: '12:00', end: '16:00' });
   r = await tool('change_shift', { date: 'tomorrow', new_end: '18:00', place: 'Cafe' });
   assert.match(r.content[0].text, /Shift changed: .*12:00 PM to 6:00 PM/);
-  assert.match((await tool('hours_by_month')).content[0].text, /\d{4}-\d\d: \d/);
+  r = await tool('hours_by_month'); assert.match(r.content[0].text, /\d{4}-\d\d: \d/);
+  assert.match(r.content[0].text, /\nPay isn’t estimated: no pay rate is set\. It goes in Home it’s Settings, “Pay rate, per hour”\.$/, 'no rate: it says why there is no pay');
   assert.match((await tool('remove_shift', { date: 'tomorrow' })).content[0].text, /Shift removed/);
   r = await tool('change_event', { what: 'dent', new_name: 'Dentist downtown', new_time: '16:00' });
   assert.match(r.content[0].text, /“Dentist downtown” is on .* at 4:00 PM/);

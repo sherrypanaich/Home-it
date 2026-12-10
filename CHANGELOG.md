@@ -9,6 +9,9 @@
 - **Your assistant hears the whole answer.** Some assistants, Claude among them, read only the numbers of an answer when it has numbers, and never saw the sentence that came with them (`who_is_home`, `car_report`). The sentence now comes first in the numbers too.
 - **The night check knows about tomorrow's shift in the afternoon too.** Asked before 4 PM the day before a noon shift (or late at night before an evening one), it said "No work tomorrow, no alarm", because it only looked 20 hours ahead. It now says "Work tomorrow at 12:00 PM" and the time Wake me for work will set, or offers to set an alarm when that is off.
 
+### Improved
+- **Hours by month says why there is no pay.** With no pay rate set, `hours_by_month` listed hours only, and an assistant couldn't tell why. It now says that no pay rate is set and where it goes (Settings, "Pay rate, per hour").
+
 ## v2.17.1 · December 10, 2026
 
 **Bills every 2 weeks stay on the list after you pay one.** Your car loan, paid December 7, disappeared from the bills panel, and the December 21 payment with it.
