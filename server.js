@@ -548,8 +548,10 @@ async function announce(uid, text, o = {}) {
 const alerts = require('./alerts')();
 const alertsFor = async uid => { const set = stateOf(uid).settings; return set.alerts === 'off' ? { ok: true, list: [], off: true } : alerts.forPlace(set); };
 // The day as the screen shows it, with the weather in it (so "leave by" knows about snow)
+// (with the linked calendar's rows, as on the screen: "what's on today" and the assistant's get_today said "No events
+// today" while Today showed dinner from the shared calendar)
 async function dayNow(uid) {
-  const s = stateOf(uid), w = await weatherFor(s.settings).catch(() => null), m = t => t ? H.mins(t) : null;
+  const s = withCal(uid), w = await weatherFor(s.settings).catch(() => null), m = t => t ? H.mins(t) : null;
   return H.dayView(s, new Date(), w && w.ok ? { rise: m(w.sunrise), set: m(w.sunset), wx: w } : null);
 }
 const whenWords = ms => { const d = new Date(ms), t = sayTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), day = H.ymd(d), td = today();

@@ -160,3 +160,70 @@ globalThis.Date = class extends R { constructor(...a) { if (a.length) super(...a
   }
 });
 
+
+test('next month’s bill under the same key comes back after this month’s was paid', () => {
+  const s = H.blank(), ctx = { today: '2026-12-10', now: new Date(2026, 11, 10, 10, 0).getTime(), rid: p => p + Math.random().toString(36).slice(2, 8) };
+  H.apply(s, 'inbox.add', { t: 'Pay the Rogers bill', kind: 'bill', due: '2026-12-15', amt: 95.5, key: 'rogers' }, ctx);
+  H.apply(s, 'inbox.done', { id: s.inbox[0].id }, ctx);
+  // the same bill sent again (Muse's morning brief) stays paid
+  assert.equal(H.apply(s, 'inbox.add', { t: 'Pay the Rogers bill', kind: 'bill', due: '2026-12-15', amt: 95.5, key: 'rogers' }, ctx), 'Updated in your inbox');
+  assert.ok(s.inbox[0].done);
+  // January's bill is open again, on the bill list, and still one item
+  assert.equal(H.apply(s, 'inbox.add', { t: 'Pay the Rogers bill', kind: 'bill', due: '2027-01-15', amt: 99, key: 'rogers' }, ctx), 'Back in your inbox, due Fri Jan 15');
+  assert.equal(s.inbox.length, 1); assert.equal(s.inbox[0].done, undefined);
+  assert.deepEqual(H.billList(s, [], '2026-12-10', 40).map(b => b.due + ' ' + b.a), ['2027-01-15 99']);
+});
+
+test('hours worked so far this month count a shift that ended earlier today', () => {
+  const s = H.blank();
+  s.shifts.push({ id: 'a', date: '2026-12-10', start: '22:00', end: '06:00' }, { id: 'b', date: '2026-12-11', start: '07:00', end: '15:00' });
+  assert.equal(H.months(s, '2026-12-11', 1, 20 * 60)[0].doneMins, 16 * 60, 'at 8 PM the 7 to 3 shift is worked');
+  assert.equal(H.months(s, '2026-12-11', 1, 12 * 60)[0].doneMins, 8 * 60, 'at noon it is not done yet');
+  assert.equal(H.months(s, '2026-12-11', 1)[0].doneMins, 8 * 60, 'without a time, as before');
+});
+
+// The assistant's answers about the day, against a real server with a linked calendar and a clock just after midnight
+test('get_today and list_events show the linked calendar and every shift, and an Inbox item sent twice is one', async () => {
+  const { spawn, spawnSync } = require('child_process'), http = require('http'), net = require('net');
+  const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'home-it-v2172-day-')), SERVER = path.join(__dirname, '..', 'server.js');
+  const freePort = () => new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+  const clock = path.join(DIR, 'clock.js');
+  fs.writeFileSync(clock, `const R = Date, off = ${Date.parse('2026-12-11T00:30:00-05:00')} - R.now();
+globalThis.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } };`);
+  const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a1\r\nDTSTART:20261211T120000\r\nSUMMARY:Lunch with Maya\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a2\r\nDTSTART:20261212T190000\r\nSUMMARY:Dinner with Hamza\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+  const fake = http.createServer((req, res) => { res.setHeader('Content-Type', 'text/calendar'); res.end(ics); });
+  const fp = await freePort(); await new Promise(r => fake.listen(fp, '127.0.0.1', r));
+  const PORT = await freePort(), BASE = `http://127.0.0.1:${PORT}`;
+  const env = { ...process.env, TZ: 'America/Toronto', DATA_DIR: path.join(DIR, 'data'), PORT: String(PORT), HOST: '127.0.0.1', UPDATE_CHECK: 'off', CAL_PRIVATE: 'yes', HOME_IT_QUIET: '1',
+    WEATHER_URL: 'http://127.0.0.1:1/wx', GEOCODE_URL: 'http://127.0.0.1:1/geo', RESEND_API_KEY: '', GOOGLE_CLIENT_ID: '', PUBLIC_URL: '', NODE_OPTIONS: `--require ${clock}` };
+  const cli = (args, input = '') => { const r = spawnSync(process.execPath, [SERVER, ...args], { env, input, encoding: 'utf8' }); return (r.stdout || '') + (r.stderr || ''); };
+  cli(['add-user', 'Sherry'], 'pw-12345678\npw-12345678\n');
+  const proc = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    await new Promise((res, rej) => { let out = ''; const t = setTimeout(() => rej(new Error('did not start: ' + out)), 15000);
+      const on = d => { out += d; if (/running at/i.test(out)) { clearTimeout(t); res(); } }; proc.stdout.on('data', on); proc.stderr.on('data', on); });
+    const key = (/hik_[A-Za-z0-9_-]+/.exec(cli(['mcp-key', 'Sherry'])) || [])[0];
+    const tool = async (name, args = {}) => { const j = await (await fetch(BASE + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).json(); return j.result.content[0].text; };
+    const login = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Sherry', password: 'pw-12345678' }) });
+    const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+    await fetch(BASE + '/api/op', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ op: 'settings.set', args: { key: 'calUrl', value: `http://127.0.0.1:${fp}/cal.ics` } }) });
+    for (let i = 0; i < 40 && !(await (await fetch(BASE + '/api/state', { headers: { Cookie: cookie } })).json()).state.cal; i++) await new Promise(r => setTimeout(r, 100));
+    // Thursday's night shift runs to 6 AM; Friday has two more, Saturday two
+    await tool('add_shift', { date: '2026-12-10', start: '22:00', end: '06:00' });
+    for (const [date, start, end] of [['2026-12-11', '14:00', '18:00'], ['2026-12-11', '19:00', '21:00'], ['2026-12-12', '08:00', '12:00'], ['2026-12-12', '13:00', '16:00']]) await tool('add_shift', { date, start, end });
+    const day = await tool('get_today');
+    assert.match(day, /At work now until 6:00 AM/);
+    assert.match(day, /Later today: 2:00 PM to 6:00 PM at Work \(4 h\); 7:00 PM to 9:00 PM at Work \(2 h\)\./);
+    assert.match(day, /Events today: Lunch with Maya at 12:00 PM\./);
+    assert.match(day, /Tomorrow: shift 8:00 AM to 12:00 PM at Work \(4 h\) and shift 1:00 PM to 4:00 PM at Work \(3 h\); Dinner with Hamza at 7:00 PM\./);
+    assert.match(await tool('list_events', { days: 3 }), /Friday, Dec 11 \(2026-12-11\) at 12:00 PM: Lunch with Maya\nSaturday, Dec 12 \(2026-12-12\) at 7:00 PM: Dinner with Hamza/);
+    // the same item sent twice without a key is one item
+    assert.match(await tool('add_update', { title: 'Reply to Maya', kind: 'reply' }), /^Added/);
+    assert.match(await tool('add_update', { title: 'reply to  Maya', kind: 'reply' }), /already on the Inbox.*Nothing was added/);
+    assert.equal((await tool('list_updates')).match(/Reply to Maya/g).length, 1);
+    assert.match(await tool('snooze_update', { title: 'Maya', until: 'evening' }), /Back today at 6 PM/);
+  } finally {
+    const gone = new Promise(r => proc.on('exit', r)); proc.kill(); await gone; fake.close();
+    fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

@@ -15,6 +15,11 @@
 - **"Due today" means today, even after midnight.** What is waiting in Split it and Budget it kept its words from when the app last answered, so at 12:20 AM, or all night while Split it was off, your chore read "due today" a day late. It is worded for the day you ask now ("was due Thu Dec 10").
 - **One slow answer doesn't empty a list.** When Split it or Budget it answered everything but "what needs me" or the bill list, Home it said "Nothing is waiting" and showed no bills for 5 minutes. What they said last time now stays until they answer again.
 - **Money at a glance reads cleanly before Budget it knows your pay.** Your assistant got "Budget it:  (budget it hasn’t spotted a paycheque yet (…).)." It now gets the sentence as Budget it wrote it.
+- **Next month's bill comes back after you paid this month's.** When Muse sent January's Rogers bill under the same key as December's, which you had marked paid, it stayed paid: it was on no bill list and not in "what's due". A later due day now brings it back open, as the next bill.
+- **Your assistant sees your shared calendar.** "What's on today" and the assistant's day said "No events today", and its list of what is coming up said "Nothing coming up", while Today showed dinner from the linked calendar. Both read it now, and the list names public holidays too.
+- **Every shift of the day.** With two shifts on one day the assistant's day only named the first, and at 12:30 AM, still at last night's shift, it didn't mention today's at all. It now says "Later today" for the rest, and every shift tomorrow.
+- **Hours worked so far include today's.** At 8 PM, hours by month left out the 7 to 3 shift you finished that afternoon, so it disagreed with the hours toward your next pay. A shift that has ended counts now.
+- **An Inbox item sent twice is one.** When an assistant sent "Reply to Maya" again without its own key (a retry after a slow answer), it showed twice, and snoozing it then asked "which one". The second one is now left out, and the assistant is told.
 
 ## v2.17.1 · December 10, 2026
 

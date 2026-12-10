@@ -111,8 +111,9 @@
     return { from, days, mins: total, pay: s.settings.rate ? total / 60 * s.settings.rate : null };
   }
   // Hours and pay for each month that has a shift, newest first, up to `n` months back from `date`.
-  // The month that holds `date` also says how much of it is already worked (`doneMins`).
-  function months(s, date, n = 12) {
+  // The month that holds `date` also says how much of it is already worked (`doneMins`): with `nowM`, a shift that ended
+  // earlier today counts, as in payHours (at 8 PM the 7 to 3 shift was left out of "worked so far").
+  function months(s, date, n = 12, nowM) {
     const out = [];
     let y = +date.slice(0, 4), m = +date.slice(5, 7);
     for (let i = 0; i < n; i++) {
@@ -120,7 +121,7 @@
       let total = 0, done = 0, count = 0;
       for (let d = 1; d <= last; d++) {
         const day = ym + '-' + String(d).padStart(2, '0');
-        for (const x of shiftsOn(s, day)) { total += x.real; count++; if (day < date) done += x.real; }
+        for (const x of shiftsOn(s, day)) { total += x.real; count++; if (day < date || (day === date && nowM != null && mins(x.end) <= nowM && mins(x.end) > mins(x.start))) done += x.real; }
       }
       if (count) out.push({ ym, mins: total, shifts: count, pay: s.settings.rate ? total / 60 * s.settings.rate : null, ...(i === 0 ? { doneMins: done } : {}) });
       if (--m === 0) { m = 12; y--; }
@@ -567,7 +568,7 @@
       const key = text(a.key, 100), now = this.now || Date.now();
       s.inbox = s.inbox || [];
       const old = key && s.inbox.find(x => x.key === key);
-      const x = old || { id: this.rid('i'), at: now, note: '', kind, from: '', who: '', url: '' };
+      const x = old || { id: this.rid('i'), at: now, note: '', kind, from: '', who: '', url: '' }, wasDue = old && old.due;
       // an update only changes what it was sent; anything left out stays as it was
       const f = { t, note: a.note == null ? undefined : text(a.note, 600), kind: a.kind == null || a.kind === '' ? undefined : kind,
         from: a.from == null ? undefined : text(a.from, 30), who: a.who == null ? undefined : text(a.who, 40), url: a.url == null ? undefined : url };
@@ -577,7 +578,10 @@
         if (!given && old) continue; else if (v == null || v === '') delete x[k]; else x[k] = v;
       // priority: p is low, medium or high; the older "urgent" switch (hi) still means high
       if (a.p != null && a.p !== '') setPrio(x, a.p); else if (a.hi != null) setPrio(x, a.hi ? 'high' : 'med');
-      if (old) { if (a.reopen) { delete x.done; delete x.snooze; } return 'Updated in your inbox'; }
+      // A finished one sent again with a later due day is the next one (next month's Rogers bill under the same key):
+      // it comes back. It stayed finished, so the new bill was on no list until it was too late.
+      const next = old && old.done && wasDue && x.due && x.due > wasDue;
+      if (old) { if (a.reopen || next) { delete x.done; delete x.snooze; } return next ? 'Back in your inbox, due ' + fmtDate(x.due) : 'Updated in your inbox'; }
       if (s.inbox.length >= INBOX_MAX) {   // make room by dropping the oldest finished one
         const i = s.inbox.reduce((b, y, j) => y.done && (b < 0 || y.done < s.inbox[b].done) ? j : b, -1);
         need(i >= 0, 'The inbox is full. Finish or remove some first.'); s.inbox.splice(i, 1);
