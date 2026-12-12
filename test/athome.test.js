@@ -304,10 +304,12 @@ test('the PIN on the bedroom screen: off until set up, then only the clock while
 
   // what the other apps are told, and the PIN check that only a key made on the laptop may use
   const who = (await mcp('tools/call', { name: 'who_is_home', arguments: {} })).json.result;
-  assert.deepEqual(Object.keys(who.structuredContent).sort(), ['checked_at', 'hide_money', 'level', 'me_home', 'partner_home', 'partner_name', 'rule']);
+  // (since v2.17.3 the sentence comes first in the data too, as summary, for assistants that read only the data)
+  assert.deepEqual(Object.keys(who.structuredContent).sort(), ['checked_at', 'hide_money', 'level', 'me_home', 'partner_home', 'partner_name', 'rule', 'summary']);
+  assert.equal(who.structuredContent.summary, who.content[0].text);
   assert.deepEqual([who.structuredContent.rule, who.structuredContent.me_home, who.structuredContent.level, who.structuredContent.hide_money], ['on', false, 'locked', true]);
   const pin = (await mcp('tools/call', { name: 'check_home_pin', arguments: { pin: '2580' } })).json.result;
-  assert.deepEqual(pin.structuredContent, { ok: false, wait_minutes: 15 }, 'the wait counts for everyone who asks');
+  assert.deepEqual(pin.structuredContent, { summary: pin.content[0].text, ok: false, wait_minutes: 15 }, 'the wait counts for everyone who asks');
 
   // switched off from the phone: everything is open again, and forgetting the PIN leaves nothing behind
   assert.equal((await call('/api/lock/set', { on: false })).json.lock.rule, 'off');
@@ -471,7 +473,8 @@ test('the PIN check is for a key made on the laptop, not for an assistant that s
   assert.equal((await mcp('tools/call', { name: 'check_home_pin', arguments: { pin: '2580' } }, { key: tok.access_token })).json.error.code, -32602, 'and not callable either');
   assert.equal((await mcp('tools/call', { name: 'check_home_pin', arguments: { pin: '2580' } }, { key: tok.access_token, old: true })).json.error.code, -32602);
   // the key from the laptop may ask; with no PIN chosen the answer is simply no
-  assert.deepEqual((await mcp('tools/call', { name: 'check_home_pin', arguments: { pin: '2580' } })).json.result.structuredContent, { ok: false, wait_minutes: 0 });
+  const none = (await mcp('tools/call', { name: 'check_home_pin', arguments: { pin: '2580' } })).json.result;
+  assert.deepEqual(none.structuredContent, { summary: none.content[0].text, ok: false, wait_minutes: 0 });
 });
 
 test('weather warnings reach the Weather page and the Inbox once', async () => {

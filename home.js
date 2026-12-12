@@ -73,27 +73,33 @@
   // $16.49, or $1,200 when there are no cents
   const cents = n => '$' + (+n).toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
   const shiftMins = x => { const d = mins(x.end) - mins(x.start); return d > 0 ? d : d + 1440; };   // an end at or before the start is the next day
+  // The time really worked, on the clock on the wall: the night the clocks go back (first Sunday of November) a 10 PM to
+  // 6 AM shift is 9 hours, and the night they go forward (second Sunday of March) it is 7. Hours and pay said 8 both times,
+  // an hour off the pay stub. `mins` stays the clock length, for the end time on the screen.
+  const workedMins = (date, start, m) => { const [y, mo, d] = date.split('-').map(Number), h = +start.slice(0, 2), mi = +start.slice(3, 5);
+    const r = Math.round((new Date(y, mo - 1, d, h, mi + m) - new Date(y, mo - 1, d, h, mi)) / 60e3); return r > 0 ? r : m; };
 
   // ---------- shifts ----------
   // Every shift on one day: the one-off ones plus what the weekly rules give, earliest first.
   function shiftsOn(s, date) {
     const out = [];
-    for (const x of s.shifts) if (x.date === date) out.push({ id: x.id, date, start: x.start, end: x.end, place: x.place || 'Work', mins: shiftMins(x) });
+    for (const x of s.shifts) if (x.date === date) out.push({ id: x.id, date, start: x.start, end: x.end, place: x.place || 'Work', mins: shiftMins(x), real: workedMins(date, x.start, shiftMins(x)) });
     const d = dow(date);
     for (const r of s.rules) {
       if (r.dow !== d || date < r.from || (r.until && date > r.until) || (r.skip || []).includes(date)) continue;
-      out.push({ id: r.id, rule: true, date, start: r.start, end: r.end, place: r.place || 'Work', mins: shiftMins(r) });
+      out.push({ id: r.id, rule: true, date, start: r.start, end: r.end, place: r.place || 'Work', mins: shiftMins(r), real: workedMins(date, r.start, shiftMins(r)) });
     }
     return out.sort((a, b) => a.start.localeCompare(b.start));
   }
   // The shifts that go toward your next pay: worked since the day after your last payday (or the last two weeks when
   // Budget it doesn't know it), and the ones still on the schedule before payday. Hours times your rate, before tax.
   function payHours(s, pay, today, nowM) {
-    const from = pay && okDate(pay.last) && pay.last < today ? addDays(pay.last, 1) : addDays(today, -13);
+    // (on payday itself, too: "since your last payday" said 72 hours, the two weeks just paid, the day the pay came in)
+    const from = pay && okDate(pay.last) && pay.last <= today ? addDays(pay.last, 1) : addDays(today, -13);
     const until = pay && okDate(pay.next) && pay.next > today ? pay.next : addDays(today, 1);
     let worked = 0, planned = 0;
     for (let d = from, i = 0; d < until && i < 62; d = addDays(d, 1), i++) for (const x of shiftsOn(s, d)) {
-      if (d < today || (d === today && mins(x.end) <= nowM && mins(x.end) > mins(x.start))) worked += x.mins; else planned += x.mins;
+      if (d < today || (d === today && mins(x.end) <= nowM && mins(x.end) > mins(x.start))) worked += x.real; else planned += x.real;
     }
     const rate = +s.settings.rate || 0;
     return { from, until, worked, planned, rate, gross: rate ? Math.round((worked + planned) / 60 * rate * 100) / 100 : null };
@@ -101,12 +107,13 @@
   // The seven days of the week that holds `date`, with hours and pay added up.
   function week(s, date) {
     const from = weekStart(date), days = []; let total = 0;
-    for (let i = 0; i < 7; i++) { const d = addDays(from, i), sh = shiftsOn(s, d); for (const x of sh) total += x.mins; days.push({ date: d, shifts: sh }); }
+    for (let i = 0; i < 7; i++) { const d = addDays(from, i), sh = shiftsOn(s, d); for (const x of sh) total += x.real; days.push({ date: d, shifts: sh }); }
     return { from, days, mins: total, pay: s.settings.rate ? total / 60 * s.settings.rate : null };
   }
   // Hours and pay for each month that has a shift, newest first, up to `n` months back from `date`.
-  // The month that holds `date` also says how much of it is already worked (`doneMins`).
-  function months(s, date, n = 12) {
+  // The month that holds `date` also says how much of it is already worked (`doneMins`): with `nowM`, a shift that ended
+  // earlier today counts, as in payHours (at 8 PM the 7 to 3 shift was left out of "worked so far").
+  function months(s, date, n = 12, nowM) {
     const out = [];
     let y = +date.slice(0, 4), m = +date.slice(5, 7);
     for (let i = 0; i < n; i++) {
@@ -114,7 +121,7 @@
       let total = 0, done = 0, count = 0;
       for (let d = 1; d <= last; d++) {
         const day = ym + '-' + String(d).padStart(2, '0');
-        for (const x of shiftsOn(s, day)) { total += x.mins; count++; if (day < date) done += x.mins; }
+        for (const x of shiftsOn(s, day)) { total += x.real; count++; if (day < date || (day === date && nowM != null && mins(x.end) <= nowM && mins(x.end) > mins(x.start))) done += x.real; }
       }
       if (count) out.push({ ym, mins: total, shifts: count, pay: s.settings.rate ? total / 60 * s.settings.rate : null, ...(i === 0 ? { doneMins: done } : {}) });
       if (--m === 0) { m = 12; y--; }
@@ -291,10 +298,13 @@
   function moneyCard(kind, textIn, data) {
     const t = String(textIn || '').trim(), lines = t.split('\n').map(l => l.trim()).filter(Boolean);
     const plain = { big: '', sub: (lines[0] || '').slice(0, 120), rows: [] };
-    const num = v => typeof v === 'number' && isFinite(v), list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, 3) : [];
+    const num = v => typeof v === 'number' && isFinite(v), list = (v, n = 3) => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, n) : [];
     const cash = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (data && kind === 'split' && num(data.net)) {
-      const rows = list(data.people).filter(p => num(p.amount) && Math.abs(p.amount) >= 0.005).map(p => p.amount < 0 ? 'You owe ' + text(p.name, 30) + ' ' + cash(-p.amount) : text(p.name, 30) + ' owes you ' + cash(p.amount));
+      // everyone, biggest first: only the first three were kept, so the total didn't match the people listed
+      // under it, and the one who owed the most could be left out
+      const rows = list(data.people, 12).filter(p => num(p.amount) && Math.abs(p.amount) >= 0.005).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+        .map(p => p.amount < 0 ? 'You owe ' + text(p.name, 30) + ' ' + cash(-p.amount) : text(p.name, 30) + ' owes you ' + cash(p.amount));
       if (Math.abs(data.net) < 0.005 && !rows.length) return { big: 'All square', sub: 'Nobody owes anything', rows: [] };
       return { big: cash(Math.abs(data.net)), sub: data.net < 0 ? 'you owe in total' : 'owed to you in total', owe: data.net < 0, rows };
     }
@@ -302,7 +312,12 @@
       // Budget it 1.6 also sends the payday (for "when do I get paid"): kept as numbers, not shown on the card
       const p = data.payday && typeof data.payday === 'object' ? data.payday : null;
       const payday = p && okDate(p.next) ? { next: p.next, last: okDate(p.last) ? p.last : null, amount: num(p.amount) ? p.amount : null, every: text(p.every || '', 30) } : null;
-      return { ...(payday ? { payday } : {}), big: cash(data.safe), sub: 'safe to spend' + (num(data.perDay) ? ' · ' + cash(data.perDay) + ' a day' : '') + (okDate(data.until) ? ' until ' + fmtDate(data.until) : ''), owe: data.safe < 0,
+      // below zero there is nothing to spend: "-$300.00, short of what is due before Thu Dec 17", not "safe to spend · $0.00 a day"
+      // (the number stays below zero: the screen puts it under "Safe to spend")
+      const short = data.safe < 0;
+      return { ...(payday ? { payday } : {}), big: cash(data.safe),
+        sub: short ? 'short of what is due ' + (okDate(data.until) ? 'before ' + fmtDate(data.until) : 'before payday')
+          : 'safe to spend' + (num(data.perDay) ? ' · ' + cash(data.perDay) + ' a day' : '') + (okDate(data.until) ? ' until ' + fmtDate(data.until) : ''), owe: short,
         rows: list(data.bills).filter(b => num(b.amount)).map(b => text(b.name, 30) + ' ' + cash(b.amount) + (okDate(b.date) ? ' · ' + fmtDate(b.date) : '')) };
     }
     if (kind === 'split') {
@@ -350,7 +365,9 @@
     const today = ymd(now), u = String(until || '');
     let ms = u === 'hour' ? now.getTime() + 3600e3
       : u === 'evening' ? at(now.getHours() < 17 ? today : addDays(today, 1), '18:00')
-      : u === 'tomorrow' ? at(addDays(today, 1), '08:00')
+      // in the small hours (before 4 AM, home from a late shift) tomorrow is the morning ahead: "Later" at 12:30 AM hid it
+      // until 8 the morning after, a whole day gone
+      : u === 'tomorrow' ? at(now.getHours() < 4 ? today : addDays(today, 1), '08:00')
       : u === 'week' ? at(addDays(weekStart(today), 7), '08:00')
       : okDate(u) ? at(u, '08:00')
       : /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(u) && okDate(u.slice(0, 10)) && okTime(u.slice(11)) ? at(u.slice(0, 10), u.slice(11)) : NaN;
@@ -368,14 +385,16 @@
   // How often a Budget it bill comes: month (the default), year, week or 2weeks (biweekly), and how many times a year
   const okEvery = e => ['month', 'year', 'week', '2weeks'].includes(e) ? e : 'month';
   const perYear = b => ({ year: 1, '2weeks': 26, week: 52 })[b && b.every] || 12;
+  const PAID_GAP = { week: 7, '2weeks': 14, month: 31, year: 366 };
   function billList(s, budget, today, ahead = 35) {
     const out = [], num = v => typeof v === 'number' && isFinite(v), last = addDays(today, ahead), daysTo = d => Math.round((utc(d) - utc(today)) / 864e5);
     for (const b of Array.isArray(budget) ? budget : []) {
       if (!b || !okDate(b.due) || !num(b.amount) || !text(b.name)) continue;
-      // A weekly or every-2-weeks bill marked paid is "just paid, next <due>": the paid one is the last one and the row's
-      // day is the next one, which isn't paid yet. (The car loan paid Dec 7 vanished from every bills list for 3 days,
-      // its Dec 21 payment with it.) A monthly or yearly one marked paid stays done for the month, as before.
-      const every = okEvery(b.every), last = !!b.paid && (every === 'week' || every === '2weeks');
+      // A bill marked paid is "just paid, next <due>" or "paid this month, next <due>": the paid one is the last one and
+      // the row's day is the next one, which isn't paid yet. (The car loan paid Dec 7 vanished from every bills list for
+      // 3 days, its Dec 21 payment with it. Rent paid Dec 1 was hidden all month, so on Dec 29 "what's due" and the
+      // Money page left out the rent due Jan 1.)
+      const every = okEvery(b.every), last = !!b.paid;
       out.push({ n: text(nice(b.name), 40), a: b.amount, due: b.due, paid: !!b.paid && !last, lastPaid: last, sub: !!b.sub, every, varies: !!b.varies, src: 'budget' });
     }
     const near = (a, b) => Math.abs(utc(a.due) - utc(b.due)) <= 3 * 864e5;
@@ -384,7 +403,11 @@
     for (const x of s.inbox || []) {
       if (x.kind !== 'bill' || x.done || !okDate(x.due)) continue;
       const row = { n: text(x.t, 40), a: num(x.amt) ? x.amt : null, due: x.due, paid: false, sub: false, every: '', varies: false, src: 'inbox', id: x.id };
-      if (!out.some(b => b.src === 'budget' && same(b, row) && near(b, row))) out.push(row);   // Budget it already knows this one
+      if (out.some(b => b.src === 'budget' && same(b, row) && near(b, row))) continue;   // Budget it already knows this one
+      // Budget it saw it paid: its row has moved on to the next one (Hydro paid Dec 8, next Jan 8), so the Inbox bill for
+      // Dec 8 is done. (It stayed "late" on Home's bill list until Muse or you ticked it off.)
+      if (out.some(b => b.src === 'budget' && (b.paid || b.lastPaid) && same(b, row) && row.due < b.due && utc(row.due) >= utc(b.due) - (PAID_GAP[b.every] + 3) * 864e5)) continue;
+      out.push(row);
     }
     return out.filter(b => b.due <= last).map(b => ({ ...b, days: daysTo(b.due) })).sort((a, b) => a.due.localeCompare(b.due) || a.n.localeCompare(b.n));
   }
@@ -553,7 +576,7 @@
       const key = text(a.key, 100), now = this.now || Date.now();
       s.inbox = s.inbox || [];
       const old = key && s.inbox.find(x => x.key === key);
-      const x = old || { id: this.rid('i'), at: now, note: '', kind, from: '', who: '', url: '' };
+      const x = old || { id: this.rid('i'), at: now, note: '', kind, from: '', who: '', url: '' }, wasDue = old && old.due;
       // an update only changes what it was sent; anything left out stays as it was
       const f = { t, note: a.note == null ? undefined : text(a.note, 600), kind: a.kind == null || a.kind === '' ? undefined : kind,
         from: a.from == null ? undefined : text(a.from, 30), who: a.who == null ? undefined : text(a.who, 40), url: a.url == null ? undefined : url };
@@ -563,7 +586,10 @@
         if (!given && old) continue; else if (v == null || v === '') delete x[k]; else x[k] = v;
       // priority: p is low, medium or high; the older "urgent" switch (hi) still means high
       if (a.p != null && a.p !== '') setPrio(x, a.p); else if (a.hi != null) setPrio(x, a.hi ? 'high' : 'med');
-      if (old) { if (a.reopen) { delete x.done; delete x.snooze; } return 'Updated in your inbox'; }
+      // A finished one sent again with a later due day is the next one (next month's Rogers bill under the same key):
+      // it comes back. It stayed finished, so the new bill was on no list until it was too late.
+      const next = old && old.done && wasDue && x.due && x.due > wasDue;
+      if (old) { if (a.reopen || next) { delete x.done; delete x.snooze; } return next ? 'Back in your inbox, due ' + fmtDate(x.due) : 'Updated in your inbox'; }
       if (s.inbox.length >= INBOX_MAX) {   // make room by dropping the oldest finished one
         const i = s.inbox.reduce((b, y, j) => y.done && (b < 0 || y.done < s.inbox[b].done) ? j : b, -1);
         need(i >= 0, 'The inbox is full. Finish or remove some first.'); s.inbox.splice(i, 1);
@@ -850,7 +876,7 @@
   }
 
   // ---- Names as people say them --------------------------------------------------------------------------------
-  // A bank writes "NETFLIX.COM 866-579-7172 ON" or "JANE DOE -81005"; people say "Netflix" and "Jane Doe".
+  // A bank writes "NETFLIX.COM 866-579-7172 ON" or "JANE DOE -40213"; people say "Netflix" and "Jane Doe".
   // nice() is for showing only: what is stored, matched and searched stays the bank's own text.
   // (The same block is in Budget it's budget.js, Drive it's drive.js and Home it's home.js. Change one, copy it to the others.)
   const NICE_UP = new Set(['TD', 'RBC', 'BMO', 'CIBC', 'LCBO', 'IKEA', 'ATM', 'KFC', 'UPS', 'CAA', 'TTC', 'ETR', 'CRA', 'HST', 'GST', 'NSF', 'IGA', 'BBQ', 'TV', 'USA', 'US', 'UK', 'DQ', 'BC', 'GO', 'PC', 'CN', 'CP', 'BP', 'DHL', 'EQ', 'CPP', 'EI', 'GM', 'BMW', 'VW', 'YMCA', 'TFSA', 'RRSP', 'FHSA', 'RESP', 'GIC', 'USD', 'CAD', 'II', 'III', 'A&W', 'H&M', 'M&M', 'HSBC', 'ING', 'MTO', 'OLG', 'UHAUL', 'AMC', 'CAA', 'EV', 'ID']);
@@ -902,7 +928,7 @@
     if (/\w\s*\*\s*\S/.test(s)) s = s.split(/\s*\*\s*/)[0] || s;
     s = s.replace(/[*x]{2,}\s*\d+/gi, ' ').replace(/\*+\w*/g, ' ')                               // ****0093
       .replace(/\b(?:1[- ]?)?\d{3}[- .]\d{3}[- .]?\d{4}\b/g, ' ').replace(/\b8(?:00|33|44|55|66|77|88)\d{7}\b/g, ' ')   // phone numbers
-      .replace(/#\s*[A-Za-z]?\d+\b/g, ' ').replace(/\s-\s?\d{3,}\b/g, ' ').replace(/\s_[A-Z]\b/g, ' ')          // #1520, -81005, _F
+      .replace(/#\s*[A-Za-z]?\d+\b/g, ' ').replace(/\s-\s?\d{3,}\b/g, ' ').replace(/\s_[A-Z]\b/g, ' ')          // #1520, -40213, _F
       .replace(/\bWWW\./i, '').replace(/\.(COM|CA|NET|ORG|IO|CO)(\/\S*)?(?=(?:ON|QC|BC|AB)?\b)/i, ' ')
       .replace(/\s+/g, ' ').trim();
     const prov = new RegExp('\\s(?:' + NICE_PROV + ')$'), hadProv = prov.test(s);

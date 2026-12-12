@@ -15,6 +15,37 @@
 ### Fixed
 - **Warmth and Run time in Settings, Car did nothing when tapped.** Cooler / Warmer and Shorter / Longer now save the moment you tap them. They are choices to tap, so no keyboard is needed.
 
+## v2.17.3 · December 11, 2026
+
+**Everyone who owes you, and answers your assistant can read.**
+
+### Fixed
+- **Money shows everyone who owes you, biggest first.** Only the first three people Split it named were kept, so the total above them could be more than the people listed under it, and the person who owed you the most could be the one left out. Every person now shows, the biggest amount first, on the Money page and in `money_today`.
+- **Your assistant hears the whole answer.** Some assistants, Claude among them, read only the numbers of an answer when it has numbers, and never saw the sentence that came with them (`who_is_home`, `car_report`). The sentence now comes first in the numbers too.
+- **The night check knows about tomorrow's shift in the afternoon too.** Asked before 4 PM the day before a noon shift (or late at night before an evening one), it said "No work tomorrow, no alarm", because it only looked 20 hours ahead. It now says "Work tomorrow at 12:00 PM" and the time Wake me for work will set, or offers to set an alarm when that is off.
+- **Short before payday reads as short.** When Budget it has more due before payday than is in chequing, Money said "safe to spend · $0.00 a day" under the amount below zero. It now says "short of what is due before Thu Dec 17".
+
+## v2.17.2 · December 11, 2026
+
+**The right hours, the right morning.** Night shifts when the clocks change, "tomorrow" after midnight, and calendar repeats.
+
+### Fixed
+- **Hours since payday are right on payday.** On the day your pay came in, "since your last payday" counted the two weeks just paid, and the pay looked about double.
+- **A night shift when the clocks change counts the real hours.** A 10 PM to 6 AM shift on the night the clocks go back is 9 hours, and 7 on the night they go forward. It counted 8 both times, so the month's hours and pay were an hour off.
+- **"Tomorrow" just after midnight means the morning ahead.** At 12:30 AM, "wake me up tomorrow at 9" set the alarm for the day after, 32 hours away, and Later on an Inbox item hid it for a whole day. Before 4 AM, tomorrow is the coming morning.
+- **The night check isn't fooled by an evening alarm.** An 11:30 PM alarm counted as the alarm for a 7 AM shift. Only an alarm close to the work alarm time counts now.
+- **Monthly repeats from a shared calendar land on the right day.** "First Thursday" showed on the 1st, "last Friday" on the 30th, and "last day of the month" was missing in November and February.
+- **A bill from the Inbox goes when Budget it sees it paid.** A bill Muse sent to the Inbox stayed on the bill list, late, after Budget it saw the payment and moved on to the next one.
+- **Rent is on the list before the 1st.** A monthly bill paid this month was hidden until its next due day, so on Dec 29 "what's due", the Money page and "Rent due Friday" on Home left out the rent due Jan 1. The next payment of any bill now shows, the same as a bill every 2 weeks.
+- **"Due today" means today, even after midnight.** What is waiting in Split it and Budget it kept its words from when the app last answered, so at 12:20 AM, or all night while Split it was off, your chore read "due today" a day late. It is worded for the day you ask now ("was due Thu Dec 10").
+- **One slow answer doesn't empty a list.** When Split it or Budget it answered everything but "what needs me" or the bill list, Home it said "Nothing is waiting" and showed no bills for 5 minutes. What they said last time now stays until they answer again.
+- **Money at a glance reads cleanly before Budget it knows your pay.** Your assistant got "Budget it:  (budget it hasn’t spotted a paycheque yet (…).)." It now gets the sentence as Budget it wrote it.
+- **Next month's bill comes back after you paid this month's.** When Muse sent January's Rogers bill under the same key as December's, which you had marked paid, it stayed paid: it was on no bill list and not in "what's due". A later due day now brings it back open, as the next bill.
+- **Your assistant sees your shared calendar.** "What's on today" and the assistant's day said "No events today", and its list of what is coming up said "Nothing coming up", while Today showed dinner from the linked calendar. Both read it now, and the list names public holidays too.
+- **Every shift of the day.** With two shifts on one day the assistant's day only named the first, and at 12:30 AM, still at last night's shift, it didn't mention today's at all. It now says "Later today" for the rest, and every shift tomorrow.
+- **Hours worked so far include today's.** At 8 PM, hours by month left out the 7 to 3 shift you finished that afternoon, so it disagreed with the hours toward your next pay. A shift that has ended counts now.
+- **An Inbox item sent twice is one.** When an assistant sent "Reply to Maya" again without its own key (a retry after a slow answer), it showed twice, and snoozing it then asked "which one". The second one is now left out, and the assistant is told.
+
 ## v2.17.1 · December 10, 2026
 
 **Bills every 2 weeks stay on the list after you pay one.** Your car loan, paid December 7, disappeared from the bills panel, and the December 21 payment with it.
@@ -218,6 +249,7 @@
 - **A quieter log.** The speech model no longer complains every five minutes about spellings it doesn't know.
 
 For anyone running their own: `VOICE_MIC_VOLUME`, `VOICE_GAIN_MOST` and `VOICE_WAKE_LEVEL` in home-it.env change the microphone level, the most speech is turned up, and how sure the “Hey Jarvis” listener must be.
+
 ## v2.12.1 · December 5, 2026
 
 **Plain names, nothing overlapping.** Bills read the way you’d say them instead of the way your bank prints them, and nothing on the bedroom screen is cut short or runs into the row below.

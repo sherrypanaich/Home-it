@@ -366,18 +366,24 @@ async function moneyFor(uid) {
   await Promise.all(Object.keys(APPS).map(async kind => {
     const link = links[kind]; if (!link) return;
     const key = uid + ':' + kind, hit = moneyCache.get(key);
-    if (hit && Date.now() - hit.at < 5 * 60e3) return void (res[kind] = hit.card);
+    // What is waiting is worded for the day it is read ("due today", "paid you today"): a card kept from before
+    // midnight, or kept while the app is down, said "due today" for a chore that was due yesterday.
+    const fresh = c => c.needsFrom ? { ...c, needs: H.appNeeds(kind, c.needsFrom.text, c.needsFrom.data, today()) } : c;
+    const out = c => { const { needsFrom, ...shown } = fresh(c); return shown; };
+    if (hit && Date.now() - hit.at < 5 * 60e3) return void (res[kind] = out(hit.card));
     try {
       const ans = await askApp(link, APPS[kind].tool);
       const card = { ok: true, at: Date.now(), ...H.moneyCard(kind, ans.text, ans.data) }, [tool, args, title] = APPS[kind].more;
       // Budget it's bills and subscriptions, for the Inbox page and the "Rent due Friday" line on Home
-      if (kind === 'budget') try { const b = await askApp(link, 'list_bills'); card.bills = H.parseBills(b.text, b.data); } catch {}
+      // (Its last list stays when only this question fails: the bills used to vanish from "what's due" for 5 minutes.)
+      if (kind === 'budget') try { const b = await askApp(link, 'list_bills'); card.bills = H.parseBills(b.text, b.data); } catch { if (hit && hit.card.bills) card.bills = hit.card.bills; }
       try { card.more = { title, lines: (await askApp(link, tool, args)).text.split('\n').map(l => l.replace(/^[-•]\s*/, '').trim()).filter(Boolean).slice(0, 8).map(l => l.slice(0, 140)) }; } catch {}
       // What's waiting on you in that app (a payment to confirm, a bill amount, your chore, new charges), for the Inbox.
       // An older app without that question just leaves the list empty.
-      try { const n = await askApp(link, 'what_needs_me'); card.needs = H.appNeeds(kind, n.text, n.data, today()); } catch { card.needs = []; }
-      moneyCache.set(key, { at: Date.now(), card }); res[kind] = card;
-    } catch (e) { res[kind] = hit ? { ...hit.card, stale: true } : { ok: false }; }
+      // (When only this question fails, what it said last time stays: it isn't "nothing is waiting".)
+      try { const n = await askApp(link, 'what_needs_me'); card.needsFrom = { text: n.text, data: n.data }; } catch { if (hit && hit.card.needsFrom) card.needsFrom = hit.card.needsFrom; else card.needs = []; }
+      moneyCache.set(key, { at: Date.now(), card }); res[kind] = out(card);
+    } catch (e) { res[kind] = hit ? { ...out(hit.card), stale: true } : { ok: false }; }
   }));
   return res;
 }
@@ -542,8 +548,10 @@ async function announce(uid, text, o = {}) {
 const alerts = require('./alerts')();
 const alertsFor = async uid => { const set = stateOf(uid).settings; return set.alerts === 'off' ? { ok: true, list: [], off: true } : alerts.forPlace(set); };
 // The day as the screen shows it, with the weather in it (so "leave by" knows about snow)
+// (with the linked calendar's rows, as on the screen: "what's on today" and the assistant's get_today said "No events
+// today" while Today showed dinner from the shared calendar)
 async function dayNow(uid) {
-  const s = stateOf(uid), w = await weatherFor(s.settings).catch(() => null), m = t => t ? H.mins(t) : null;
+  const s = withCal(uid), w = await weatherFor(s.settings).catch(() => null), m = t => t ? H.mins(t) : null;
   return H.dayView(s, new Date(), w && w.ok ? { rise: m(w.sunrise), set: m(w.sunset), wx: w } : null);
 }
 const whenWords = ms => { const d = new Date(ms), t = sayTime(H.hhmm(d.getHours() * 60 + d.getMinutes())), day = H.ymd(d), td = today();
@@ -1013,7 +1021,7 @@ async function runVoice(uid, words, free, o = {}) {
         return { say: v.phase === 'working' ? 'You finish at ' + sayTime(sh.end) : v.phase === 'before' || v.phase === 'soon' ? 'You finish at ' + sayTime(sh.end) + ' today' : v.phase === 'done' ? 'You finished at ' + sayTime(sh.end) : 'No work today' };
       }
       if (c.what === 'hours' && c.day) {   // "how long is my shift", "how many hours do I work tomorrow"
-        const sh = H.shiftsOn(s, H.addDays(today(), c.day === 'tomorrow' ? 1 : 0)), h = Math.round(sh.reduce((n, x) => n + x.mins, 0) / 6) / 10;
+        const sh = H.shiftsOn(s, H.addDays(today(), c.day === 'tomorrow' ? 1 : 0)), h = Math.round(sh.reduce((n, x) => n + (x.real || x.mins), 0) / 6) / 10;
         return { say: sh.length ? h + ' hour' + (h === 1 ? '' : 's') + ' ' + c.day + ', ' + sh.map(x => sayTime(x.start) + ' to ' + sayTime(x.end)).join(' and ') : 'No work ' + c.day };
       }
       if (c.what === 'weekend') {   // "do I work this weekend": the coming Saturday and Sunday (today, on a weekend)
@@ -1876,7 +1884,7 @@ async function handle(req, res) {
     if (act === 'del') { alarms.remove(uid, a => a.id === b.id); return done('Removed'); }
     // the work alarm for the next shift: back after it was removed for that morning, or set by hand from the night check
     if (act === 'work') {
-      const p = plans.nextWork(uid); if (!p) return send(res, 400, { error: 'No shift in the next 20 hours.' });
+      const p = plans.nextWork(uid) || plans.laterWork(uid); if (!p) return send(res, 400, { error: 'No shift coming up by tomorrow.' });
       if (stateOf(uid).settings.wakeWork === 'on') { applyOp(uid, 'plan.skip', { on: false }); changed(uid); return done('The work alarm is back'); }
       if (p.at <= Date.now() + 60e3) return send(res, 400, { error: 'That time has already passed.' });
       try { const a = alarms.add(uid, 'alarm', { when: p.at, t: 'Time to get up. Work at ' + H.fmtTime(p.start) }); return done('Alarm set for ' + whenWords(a.at)); }

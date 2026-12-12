@@ -311,7 +311,7 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
   const H = h.H;
   const tm = (t, short) => H.fmtTime(t, short);
   const endOf = x => H.hhmm(H.mins(x.start) + x.mins);
-  const shiftText = x => `${tm(x.start)} to ${tm(endOf(x))} at ${x.place} (${H.fmtHours(x.mins)}${x.rule ? ', repeats weekly' : ''})`;
+  const shiftText = x => `${tm(x.start)} to ${tm(endOf(x))} at ${x.place} (${H.fmtHours(x.real || x.mins)}${x.rule ? ', repeats weekly' : ''})`;
   const LIST_HELP = 'todo (the to-do list), shop (the shopping list), or the name of a list the person made. Default todo.';
   const listArg = (v, s) => { const x = String(v || 'today').toLowerCase().trim();
     const mine = s && (s.myLists || []).find(l => l.name.toLowerCase() === x); if (mine) return mine.id;
@@ -369,10 +369,13 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         else if (v.phase === 'done') out.push(`Today’s shift is finished (${shiftText(x)}).`);
         else if (v.phase === 'working') out.push(`At work now until ${tm(H.hhmm(v.endM))} at ${x.place}.`);
         else out.push(`Shift today: ${shiftText(x)}. Leave by ${tm(H.hhmm(v.leaveM))} (${s.settings.travel} min to get there${v.extra ? ', plus ' + v.extra + ' for snow or ice' : ''})${v.toLeave > 0 ? ', which is in ' + H.fmtDur(v.toLeave) : ', which is now'}.${v.scrape ? ' It froze overnight: the windshield needs scraping.' : ''}`);
+        // a second shift that day (or the day's shifts while still at last night's): only the first was said
+        const later = H.shiftsOn(s, v.date).filter(y => H.mins(y.start) > v.nowM && !(x && y.date === x.date && y.start === x.start));
+        if (later.length) out.push('Later today: ' + later.map(shiftText).join('; ') + '.');
         out.push(v.events.length ? 'Events today: ' + v.events.map(e => `${e.t}${e.time ? ' at ' + tm(e.time) : ''}${e.d ? ' (done)' : ''}`).join('; ') + '.' : 'No events today.');
         out.push(s.lists.today.length ? 'To do today:\n' + H.byPrio(s.lists.today).map(todoLine).join('\n') : 'Nothing on the Today list.');
-        const ts = v.tomorrow.shifts[0];
-        out.push('Tomorrow: ' + (ts ? 'shift ' + shiftText(ts) : 'no shift') + (v.tomorrow.events.length ? '; ' + v.tomorrow.events.map(e => e.t + (e.time ? ' at ' + tm(e.time) : '')).join('; ') : '') + '.');
+        const ts = v.tomorrow.shifts;
+        out.push('Tomorrow: ' + (ts.length ? 'shift ' + ts.map(shiftText).join(' and shift ') : 'no shift') + (v.tomorrow.events.length ? '; ' + v.tomorrow.events.map(e => e.t + (e.time ? ' at ' + tm(e.time) : '')).join('; ') : '') + '.');
         if (v.next && v.next.date > v.tomorrow.date) out.push(`Next shift: ${H.fmtDate(v.next.date, true)}, ${shiftText(v.next)}.`);
         try { const al = h.alerts ? (await h.alerts(uid)).list : []; if (al.length) out.push('Weather warnings in effect: ' + al.map(x => x.name + (x.area ? ' (' + x.area + ')' : '')).join('; ') + '.'); } catch {}
         try { const w = await h.weather(uid); if (w.ok) out.push(`Weather in ${w.city}: ${w.temp}°C (feels ${w.feels}°), high ${w.hi}°, low ${w.lo}°${w.rain != null ? ', ' + w.rain + '% chance of rain or snow' : ''}. Sunset ${tm(w.sunset)}.`); } catch {}
@@ -470,8 +473,10 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       description: 'Hours worked and estimated pay for each month with a shift, newest first (default the last 12 months). Good for checking a pay stub.',
       inputSchema: { type: 'object', properties: { months: { type: 'integer', minimum: 1, maximum: 24, default: 12 } } },
       run(uid, a) {
-        const l = H.months(h.stateOf(uid), h.today(), Math.min(24, Math.max(1, a.months | 0 || 12)));
-        return l.map(m => `${m.ym}: ${H.fmtHours(m.mins)} over ${m.shifts} shift${m.shifts === 1 ? '' : 's'}${m.pay != null ? ', about ' + H.money(m.pay) + ' before tax' : ''}${m.doneMins != null ? ` (${H.fmtHours(m.doneMins)} worked so far)` : ''}`).join('\n') || 'No shifts in that time.';
+        const now = new Date(), l = H.months(h.stateOf(uid), h.today(), Math.min(24, Math.max(1, a.months | 0 || 12)), now.getHours() * 60 + now.getMinutes());
+        // No pay rate set: say why there is no pay, or the hours read as unpaid with no reason
+        const noRate = l.length && !(+h.stateOf(uid).settings.rate > 0) ? '\nPay isn’t estimated: no pay rate is set. It goes in Home it’s Settings, “Pay rate, per hour”.' : '';
+        return (l.map(m => `${m.ym}: ${H.fmtHours(m.mins)} over ${m.shifts} shift${m.shifts === 1 ? '' : 's'}${m.pay != null ? ', about ' + H.money(m.pay) + ' before tax' : ''}${m.doneMins != null ? ` (${H.fmtHours(m.doneMins)} worked so far)` : ''}`).join('\n') + noRate) || 'No shifts in that time.';
       } },
     { name: 'remove_shift', title: 'Remove a work shift', annotations: { destructiveHint: true },
       description: 'Removes the shift on a day. For a weekly shift this skips just that day, unless stop_repeating=true, which ends it from that day on. Confirm with the user first.',
@@ -488,8 +493,11 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       inputSchema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: 365, default: 30 } } },
       run(uid, a) {
         const s = h.stateOf(uid), t = h.today(), to = H.addDays(t, Math.min(365, Math.max(1, a.days | 0 || 30)));
-        const l = H.eventList(s, t).filter(e => e.date <= to);
-        return l.map(e => `${H.fmtDate(e.date, true)} (${e.date})${e.time ? ' at ' + tm(e.time) : ''}: ${e.t}${e.rep ? ' (repeats ' + e.rep + ')' : ''}${e.d ? ' (done)' : ''}`).join('\n') || 'Nothing coming up.';
+        // the linked calendar's rows and public holidays too, as Today, the week and whats_due show them (it said
+        // "Nothing coming up" with dinner from the shared calendar on the screen)
+        const cal = []; for (let d = t; d <= to; d = H.addDays(d, 1)) cal.push(...H.eventsOn(s, d).filter(e => e.cal));
+        const l = H.eventList(s, t).filter(e => e.date <= to).concat(cal).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+        return l.map(e => `${H.fmtDate(e.date, true)} (${e.date})${e.time ? ' at ' + tm(e.time) : ''}: ${e.t}${e.rep ? ' (repeats ' + e.rep + ')' : ''}${e.d ? ' (done)' : ''}${e.cal && e.from ? ' (' + e.from + ')' : ''}`).join('\n') || 'Nothing coming up.';
       } },
     { name: 'add_event', title: 'Add an event', annotations: { destructiveHint: false },
       description: 'Adds an event or appointment on a day, with an optional time (24-hour). It shows on Today and in the week.',
@@ -615,6 +623,11 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         key: { type: 'string', description: 'Your own id for this item (up to 100 characters); the same key updates it' },
         reopen: { type: 'boolean', description: 'With a key: bring it back if the person already finished it (for example a new reply arrived)' } }, required: ['title'] },
       run(uid, a) {
+        // The same item sent again without a key (an assistant retries when an answer is slow) is not added twice:
+        // "Reply to Maya" showed two times on the Inbox, and snoozing it then asked "Say which".
+        const same = v => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const have = !a.key && same(a.title) && (h.stateOf(uid).inbox || []).find(x => !x.done && !x.key && same(x.t) === same(H.text(a.title, 140)) && x.kind === (a.kind || 'todo') && (x.due || '') === (a.due || ''));
+        if (have) return `“${have.t}” is already on the Inbox (id ${have.id}). Nothing was added. Give a key to update an item.`;
         const msg = h.applyOp(uid, 'inbox.add', { t: a.title, kind: a.kind, note: a.note, from: a.from, who: a.person, url: a.link, due: a.due, time: a.time, amt: a.amount, p: prioArg(a.priority), hi: a.urgent == null ? undefined : a.urgent === true, key: a.key, reopen: a.reopen === true });
         const x = a.key ? h.stateOf(uid).inbox.find(y => y.key === H.text(a.key, 100)) : h.stateOf(uid).inbox[0];
         return `${msg}: “${x.t}” (id ${x.id}${x.done ? ', already done' : ''}).`;
@@ -687,7 +700,9 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       async run(uid) {
         const m = await h.money(uid).catch(() => ({}));
         if (m.hidden) return 'Money is hidden while company mode is on.';
-        const s = h.stateOf(uid), t = h.today(), out = [], card = (c, name) => c && c.ok ? `${name}: ${c.big}${c.sub ? ' (' + c.sub.charAt(0).toLowerCase() + c.sub.slice(1) + ')' : ''}${c.stale ? ', from the last time it answered' : ''}.` + (c.rows && c.rows.length ? '\n' + c.rows.map(r => '- ' + r).join('\n') : '') : c ? `${name} is linked but isn’t answering right now.` : `${name} isn’t linked to Home it.`;
+        // A card with no headline (Budget it before it has seen two paydays) is its sentence as it is: it read
+        // "Budget it:  (budget it hasn’t spotted a paycheque yet (...).)."
+        const s = h.stateOf(uid), t = h.today(), out = [], card = (c, name) => c && c.ok ? `${name}: ${c.big ? c.big + (c.sub ? ' (' + c.sub.charAt(0).toLowerCase() + c.sub.slice(1) + ')' : '') : c.sub.replace(/\.$/, '')}${c.stale ? ', from the last time it answered' : ''}.` + (c.rows && c.rows.length ? '\n' + c.rows.map(r => '- ' + r).join('\n') : '') : c ? `${name} is linked but isn’t answering right now.` : `${name} isn’t linked to Home it.`;
         out.push(card(m.budget, 'Budget it'), card(m.split, 'Split it'));
         // the next pay: Budget it's payday, and the shifts since the last one times their hourly rate (before tax)
         const pay = m.budget && m.budget.payday, now = new Date(), ph = H.payHours(s, pay, t, now.getHours() * 60 + now.getMinutes());
@@ -787,8 +802,15 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
         }
       }
       const out = await t.run(who.uid, args), text = typeof out === 'string' ? out : out.text;
-      return { content: [{ type: 'text', text }], ...(out && typeof out === 'object' && out.data ? { structuredContent: out.data } : {}) };
+      return { content: [{ type: 'text', text }], ...(out && typeof out === 'object' && out.data ? { structuredContent: withSummary(text, out.data) } : {}) };
     } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; }
+  }
+  // Some assistants (Claude among them) read only structuredContent when a tool sends it, and never see the sentence.
+  // The sentence carries what the numbers don't, so it goes first in the data too, as summary. Apps that read the
+  // numbers are unaffected.
+  function withSummary(text, data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data) || 'summary' in data) return data;
+    return { summary: text, ...data };
   }
   async function rpc(who, msg) {
     const { id, method } = msg || {}, params = msg && msg.params && typeof msg.params === 'object' ? msg.params : {};
