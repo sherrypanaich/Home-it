@@ -1,5 +1,12 @@
 # What's new in Home it
 
+## v2.19.0 · December 12, 2026
+
+**A darker screen at bedtime.**
+
+### Improved
+- **Darker at bedtime when the lights are off.** When the night clock is up and every light and the TV are off, the laptop screen goes lower than the usual night glow (3% of your usual brightness instead of 8%) and the clock itself is darker, so the room stays dark. Turn a light on and it goes back to the night glow; a tap brings the screen right back as always. Settings, Dim the screen turns it all off.
+
 ## v2.18.0 · December 11, 2026
 
 **Warmth and Run time work, and the Inbox is messages beside your lists.**
