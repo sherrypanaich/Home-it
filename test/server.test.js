@@ -266,7 +266,7 @@ test('after the wake word, whisper’s whole sentence is the command', async () 
   r = await heard({ text: 'in 20 minutes' }); assert.equal(r.say, 'Okay, I’ll remind you in 20 minutes to call mom');
   // a day but no time: the day is kept for the answer, and stays out of what the reminder says
   r = await heard({ text: 'Jar remind me tomorrow morning to take out the trash', woke: true }); assert.equal(r.say, 'What time tomorrow morning?');
-  r = await heard({ text: '9' }); assert.equal(r.say, 'Okay, I’ll remind you at 9 AM tomorrow to take out the trash');
+  r = await heard({ text: '9' }); assert.equal(r.say, `Okay, I’ll remind you at 9 AM${new Date().getHours() < 4 ? '' : ' tomorrow'} to take out the trash`);   // before 4 AM, "tomorrow" is the coming morning
   r = await heard({ text: 'Jar set alarm', woke: true }); r = await heard({ text: 'never mind' }); assert.equal(r.say, 'Okay');
   // not understood: says what it heard and the closest command; "yes" runs it
   r = await heard({ text: 'Jar the bill stuff', woke: true }); assert.match(r.say, /^I heard “the bill stuff”\. Did you mean “What bills are due”\?/);
@@ -445,7 +445,7 @@ test('an assistant can read the day and add, tick and remove things', async () =
   assert.match((await tool('add_update', { title: 'Hydro bill', kind: 'bill', amount: 84.12, due: '2099-01-05' })).content[0].text, /Added/);
   let lu = (await tool('list_updates')).content[0].text;
   assert.match(lu, /\[Reply\] Reply to Maya about Saturday \(Maya\).*key mail-1/); assert.match(lu, /\[Bill\] Hydro bill \$84\.12 · due 2099-01-05/);
-  assert.match((await tool('snooze_update', { id: 'mail-1', until: 'tomorrow' })).content[0].text, /Back tomorrow at 8 AM/);
+  assert.match((await tool('snooze_update', { id: 'mail-1', until: 'tomorrow' })).content[0].text, new Date().getHours() < 4 ? /Back today at 8 AM/ : /Back tomorrow at 8 AM/);   // before 4 AM, "tomorrow" is the coming morning
   assert.match((await tool('list_updates')).content[0].text, /Snoozed \(1\)/);
   assert.match((await tool('finish_update', { title: 'maya' })).content[0].text, /Done: “Reply to Maya about Saturday”/);
   assert.match((await tool('finish_update', { id: 'mail-1' })).content[0].text, /already done/);

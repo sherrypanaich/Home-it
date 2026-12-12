@@ -21,7 +21,8 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped =
   const ringing = new Map();   // uid -> { a, since, last, count }
   const bad = msg => { throw Object.assign(new Error(msg), { status: 400 }); };
   let n = 0;
-  const rid = () => now().toString(36) + (n++).toString(36);
+  const SMALL_HOURS = 4;   // before 4 AM it is still "tonight": tomorrow means the morning ahead
+  const rid =() => now().toString(36) + (n++).toString(36);
 
   // The next time a clock time comes round: { h, m, ampm } -> ms. Without am or pm, whichever comes first.
   function nextAt(c, tomorrow) {
@@ -32,7 +33,9 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped =
       if (t > now() + 30e3) cands.push({ t, h });
     }
     cands.sort((a, b) => a.t - b.t);
-    const tm = tomorrow ? new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1).getTime() : 0;
+    // "Tomorrow" said in the small hours (home from a late shift at 12:30) is the coming morning: "wake me up tomorrow at 9"
+    // was set for 9 the morning after, 32 hours away, and she slept through the 9 she meant.
+    const tm = tomorrow ? new Date(base.getFullYear(), base.getMonth(), base.getDate() + (base.getHours() < SMALL_HOURS ? 0 : 1)).getTime() : 0;
     const pick = (tomorrow && cands.find(x => x.t >= tm)) || cands[0];
     nextAt.hm = pick ? [pick.h, c.m || 0] : null;   // the clock time that was asked for (on the night the clocks go forward, 2:30 comes out as 3:30)
     return pick && pick.t;
