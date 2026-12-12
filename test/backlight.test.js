@@ -57,3 +57,24 @@ test('a computer with no backlight just says so', async () => {
   const b = B({ DATA_DIR: os.tmpdir(), SYS: path.join(os.tmpdir(), 'no-such-backlight'), exec: async () => null });
   const r = await b.set('idle'); assert.equal(r.ok, false); assert.match(r.why, /no screen brightness/);
 });
+
+test('bedtime with the lights off goes darker than the night glow', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bl-')), data = fs.mkdtempSync(path.join(os.tmpdir(), 'bl-data-'));
+  const level = fakePanel(root, 'intel_backlight', 87272, 13000);
+  const b = B({ DATA_DIR: data, SYS: root, exec: async () => null });
+  await b.set('sleep'); assert.equal(level(), 1040);   // 8% of her usual 13000
+  await b.set('dark'); assert.equal(level(), 390);     // 3%: darker than the night glow
+  assert.equal(b.level(), 'dark');
+  await b.set('full'); assert.equal(level(), 13000);
+  fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(data, { recursive: true, force: true });
+});
+
+test('the screen asks for the dark level only at bedtime with every light and the TV off', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'screen.js'), 'utf8');
+  assert.match(src, /var dark = asleep && S\.settings\.dimScreen !== 'off' && onCount\(\) === 0;/);
+  assert.match(src, /dark \? 'dark' : asleep \? 'sleep'/);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'screen.css'), 'utf8');
+  assert.match(css, /html\[data-dark\] body::before \{[^}]*pointer-events: none/);
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /\['full', 'idle', 'sleep', 'dark'\]\.includes\(b\.level\)/);
+});

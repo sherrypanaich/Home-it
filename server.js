@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.18.0';
+const VERSION = '2.19.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -1912,7 +1912,7 @@ async function handle(req, res) {
   // The laptop's own screen dims its backlight on the idle clock and the night clock, and comes back on a tap
   if (p === '/api/screen/backlight' && m === 'POST') {
     if (!isDirect(req)) return send(res, 403, { error: 'Only the Home it laptop’s own screen can change its brightness.' });
-    const b = await readBody(req), level = ['full', 'idle', 'sleep'].includes(b.level) ? b.level : 'full';
+    const b = await readBody(req), level = ['full', 'idle', 'sleep', 'dark'].includes(b.level) ? b.level : 'full';
     return send(res, 200, await backlight.set(stateOf(uid).settings.dimScreen === 'off' ? 'full' : level));
   }
   if (p === '/api/voice/train' && m === 'POST') {   // Settings, Voice: start or stop voice training

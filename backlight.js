@@ -51,14 +51,15 @@ module.exports = function backlight({ DATA_DIR, SYS = process.env.BACKLIGHT_DIR 
     return rows[0] ? rows[0][0].replace(/[^\w.-]/g, '') : null;
   }
 
-  // level: 'full' (your usual), 'idle' (pct of usual) or 'sleep' (pct of usual, a glow for the night clock)
-  function set(level, { idle = 40, sleep = 8 } = {}) {
+  // level: 'full' (your usual), 'idle' (pct of usual), 'sleep' (pct of usual, a glow for the night clock)
+  // or 'dark' (bedtime with the lights off: lower still, just enough to read the time)
+  function set(level, { idle = 40, sleep = 8, dark = 3 } = {}) {
     busy = busy.then(async () => {
       const p = panel(); if (!p) return { ok: false, why: 'This computer has no screen brightness Home it can set.' };
       if (level === now) return { ok: true, level, same: true };
       if (now === 'full') { const c = p.cur(); if (c > 0) { saved.usual = c; saved.max = p.max; keep(); } }
       const usual = saved.usual && saved.max === p.max ? saved.usual : p.max;
-      const value = level === 'full' ? usual : usual * (level === 'sleep' ? sleep : idle) / 100;
+      const value = level === 'full' ? usual : usual * (level === 'dark' ? dark : level === 'sleep' ? sleep : idle) / 100;
       const how = await write(p, value);
       if (!how) return { ok: false, why: 'The screen brightness can’t be changed from here.' };
       now = level; saved.dim = level !== 'full'; keep(); return { ok: true, level, how, value: Math.max(1, Math.round(value)) };

@@ -1023,7 +1023,7 @@
       + setting('Wakes at', 'Back to Today', '<input class="hi-field__input hi-field__input--time pg__time" type="time" data-setting="nightTo" value="' + esc(S.settings.nightTo) + '" aria-label="Wakes at">')
       + setting('Big clock when idle', idle ? 'After ' + idle + ' minutes without a touch' : 'Off', swHtml(idle > 0, 'Big clock when idle', 'data-act="idle"'))
       + (idle ? setting('Show it after', '', stepperHtml('idle', idle, 'min', 1, 60, idle < 5 ? 1 : 5, 'Show the big clock after', 'idlestep')) : '')
-      + (DEMO || (ME && ME.laptop) ? setting('Dim the screen', 'Lower brightness on the idle clock and at night. A tap brings it back', swHtml(S.settings.dimScreen !== 'off', 'Dim the screen', 'data-dimscreen')) : '')
+      + (DEMO || (ME && ME.laptop) ? setting('Dim the screen', 'Lower brightness on the idle clock and at night, darker still when the lights are off. A tap brings it back', swHtml(S.settings.dimScreen !== 'off', 'Dim the screen', 'data-dimscreen')) : '')
       + setting('This is the bedroom laptop', 'Stays signed in and goes dark at night', swHtml(ME.kiosk, 'This is the bedroom laptop', 'data-act="kiosk"'))
       + (MODE === 'display' ? setting('Keyboard on the screen', 'Keys to tap when you touch a typing box', swHtml(ui.osk, 'Keyboard on the screen', 'data-act="osk"')) : ''), '', 'sn');
     return cols('1fr 1fr', c1 + c2);
@@ -1695,8 +1695,11 @@
     var held = lv === 'house' && (ui.page ? !!HELD[ui.page] : ui.screen === 'money');
     if (asleep) ui.sheet = null;   // a sheet nobody touched for a while closes when the night clock comes up
     // the laptop's own screen: its backlight goes down on the idle and night clocks and back up on a tap
-    if (MODE === 'display' && ME && ME.laptop && !DEMO){ var lit = S.settings.dimScreen === 'off' ? 'full' : asleep ? 'sleep' : idle ? 'idle' : 'full'; if (lit !== ui.lit){ ui.lit = lit; api('api/screen/backlight', { level: lit }).catch(function(){}); } }
+    // At bedtime with every light (and the TV) off, it goes darker still: lower backlight and a darker night clock
+    var dark = asleep && S.settings.dimScreen !== 'off' && onCount() === 0;
+    if (MODE === 'display' && ME && ME.laptop && !DEMO){ var lit = S.settings.dimScreen === 'off' ? 'full' : dark ? 'dark' : asleep ? 'sleep' : idle ? 'idle' : 'full'; if (lit !== ui.lit){ ui.lit = lit; api('api/screen/backlight', { level: lit }).catch(function(){}); } }
     root.setAttribute('data-theme', asleep ? 'sleep' : themeFor());
+    if (dark) root.setAttribute('data-dark', ''); else root.removeAttribute('data-dark');
     // remember focus, caret and scroll positions, so a redraw never takes away what the person is doing
     var a = document.activeElement, fk = a && a.dataset && a.tagName === 'INPUT' ? (a.dataset.f ? '[data-f="' + a.dataset.f + '"]' : a.dataset.setting ? '[data-setting="' + a.dataset.setting + '"]' : a.name ? '[name="' + a.name + '"]' : null) : null, sel = null;
     try { if (fk) sel = [a.selectionStart, a.selectionEnd]; } catch(e){}
