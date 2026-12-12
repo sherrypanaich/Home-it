@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.17.2 · December 10, 2026
+## v2.17.2 · December 11, 2026
 
 **The right hours, the right morning.** Night shifts when the clocks change, "tomorrow" after midnight, and calendar repeats.
 
