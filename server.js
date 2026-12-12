@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.17.2';
+const VERSION = '2.17.3';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -1884,7 +1884,7 @@ async function handle(req, res) {
     if (act === 'del') { alarms.remove(uid, a => a.id === b.id); return done('Removed'); }
     // the work alarm for the next shift: back after it was removed for that morning, or set by hand from the night check
     if (act === 'work') {
-      const p = plans.nextWork(uid); if (!p) return send(res, 400, { error: 'No shift in the next 20 hours.' });
+      const p = plans.nextWork(uid) || plans.laterWork(uid); if (!p) return send(res, 400, { error: 'No shift coming up by tomorrow.' });
       if (stateOf(uid).settings.wakeWork === 'on') { applyOp(uid, 'plan.skip', { on: false }); changed(uid); return done('The work alarm is back'); }
       if (p.at <= Date.now() + 60e3) return send(res, 400, { error: 'That time has already passed.' });
       try { const a = alarms.add(uid, 'alarm', { when: p.at, t: 'Time to get up. Work at ' + H.fmtTime(p.start) }); return done('Alarm set for ' + whenWords(a.at)); }

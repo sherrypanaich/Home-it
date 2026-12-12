@@ -298,10 +298,13 @@
   function moneyCard(kind, textIn, data) {
     const t = String(textIn || '').trim(), lines = t.split('\n').map(l => l.trim()).filter(Boolean);
     const plain = { big: '', sub: (lines[0] || '').slice(0, 120), rows: [] };
-    const num = v => typeof v === 'number' && isFinite(v), list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, 3) : [];
+    const num = v => typeof v === 'number' && isFinite(v), list = (v, n = 3) => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, n) : [];
     const cash = v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (data && kind === 'split' && num(data.net)) {
-      const rows = list(data.people).filter(p => num(p.amount) && Math.abs(p.amount) >= 0.005).map(p => p.amount < 0 ? 'You owe ' + text(p.name, 30) + ' ' + cash(-p.amount) : text(p.name, 30) + ' owes you ' + cash(p.amount));
+      // everyone, biggest first: only the first three were kept, so the total didn't match the people listed
+      // under it, and the one who owed the most could be left out
+      const rows = list(data.people, 12).filter(p => num(p.amount) && Math.abs(p.amount) >= 0.005).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+        .map(p => p.amount < 0 ? 'You owe ' + text(p.name, 30) + ' ' + cash(-p.amount) : text(p.name, 30) + ' owes you ' + cash(p.amount));
       if (Math.abs(data.net) < 0.005 && !rows.length) return { big: 'All square', sub: 'Nobody owes anything', rows: [] };
       return { big: cash(Math.abs(data.net)), sub: data.net < 0 ? 'you owe in total' : 'owed to you in total', owe: data.net < 0, rows };
     }
@@ -309,7 +312,12 @@
       // Budget it 1.6 also sends the payday (for "when do I get paid"): kept as numbers, not shown on the card
       const p = data.payday && typeof data.payday === 'object' ? data.payday : null;
       const payday = p && okDate(p.next) ? { next: p.next, last: okDate(p.last) ? p.last : null, amount: num(p.amount) ? p.amount : null, every: text(p.every || '', 30) } : null;
-      return { ...(payday ? { payday } : {}), big: cash(data.safe), sub: 'safe to spend' + (num(data.perDay) ? ' · ' + cash(data.perDay) + ' a day' : '') + (okDate(data.until) ? ' until ' + fmtDate(data.until) : ''), owe: data.safe < 0,
+      // below zero there is nothing to spend: "-$300.00, short of what is due before Thu Dec 17", not "safe to spend · $0.00 a day"
+      // (the number stays below zero: the screen puts it under "Safe to spend")
+      const short = data.safe < 0;
+      return { ...(payday ? { payday } : {}), big: cash(data.safe),
+        sub: short ? 'short of what is due ' + (okDate(data.until) ? 'before ' + fmtDate(data.until) : 'before payday')
+          : 'safe to spend' + (num(data.perDay) ? ' · ' + cash(data.perDay) + ' a day' : '') + (okDate(data.until) ? ' until ' + fmtDate(data.until) : ''), owe: short,
         rows: list(data.bills).filter(b => num(b.amount)).map(b => text(b.name, 30) + ' ' + cash(b.amount) + (okDate(b.date) ? ' · ' + fmtDate(b.date) : '')) };
     }
     if (kind === 'split') {
@@ -868,7 +876,7 @@
   }
 
   // ---- Names as people say them --------------------------------------------------------------------------------
-  // A bank writes "NETFLIX.COM 866-579-7172 ON" or "JANE DOE -81005"; people say "Netflix" and "Jane Doe".
+  // A bank writes "NETFLIX.COM 866-579-7172 ON" or "JANE DOE -40213"; people say "Netflix" and "Jane Doe".
   // nice() is for showing only: what is stored, matched and searched stays the bank's own text.
   // (The same block is in Budget it's budget.js, Drive it's drive.js and Home it's home.js. Change one, copy it to the others.)
   const NICE_UP = new Set(['TD', 'RBC', 'BMO', 'CIBC', 'LCBO', 'IKEA', 'ATM', 'KFC', 'UPS', 'CAA', 'TTC', 'ETR', 'CRA', 'HST', 'GST', 'NSF', 'IGA', 'BBQ', 'TV', 'USA', 'US', 'UK', 'DQ', 'BC', 'GO', 'PC', 'CN', 'CP', 'BP', 'DHL', 'EQ', 'CPP', 'EI', 'GM', 'BMW', 'VW', 'YMCA', 'TFSA', 'RRSP', 'FHSA', 'RESP', 'GIC', 'USD', 'CAD', 'II', 'III', 'A&W', 'H&M', 'M&M', 'HSBC', 'ING', 'MTO', 'OLG', 'UHAUL', 'AMC', 'CAA', 'EV', 'ID']);
@@ -920,7 +928,7 @@
     if (/\w\s*\*\s*\S/.test(s)) s = s.split(/\s*\*\s*/)[0] || s;
     s = s.replace(/[*x]{2,}\s*\d+/gi, ' ').replace(/\*+\w*/g, ' ')                               // ****0093
       .replace(/\b(?:1[- ]?)?\d{3}[- .]\d{3}[- .]?\d{4}\b/g, ' ').replace(/\b8(?:00|33|44|55|66|77|88)\d{7}\b/g, ' ')   // phone numbers
-      .replace(/#\s*[A-Za-z]?\d+\b/g, ' ').replace(/\s-\s?\d{3,}\b/g, ' ').replace(/\s_[A-Z]\b/g, ' ')          // #1520, -81005, _F
+      .replace(/#\s*[A-Za-z]?\d+\b/g, ' ').replace(/\s-\s?\d{3,}\b/g, ' ').replace(/\s_[A-Z]\b/g, ' ')          // #1520, -40213, _F
       .replace(/\bWWW\./i, '').replace(/\.(COM|CA|NET|ORG|IO|CO)(\/\S*)?(?=(?:ON|QC|BC|AB)?\b)/i, ' ')
       .replace(/\s+/g, ' ').trim();
     const prov = new RegExp('\\s(?:' + NICE_PROV + ')$'), hadProv = prov.test(s);

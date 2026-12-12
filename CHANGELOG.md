@@ -1,5 +1,15 @@
 # What's new in Home it
 
+## v2.17.3 · December 11, 2026
+
+**Everyone who owes you, and answers your assistant can read.**
+
+### Fixed
+- **Money shows everyone who owes you, biggest first.** Only the first three people Split it named were kept, so the total above them could be more than the people listed under it, and the person who owed you the most could be the one left out. Every person now shows, the biggest amount first, on the Money page and in `money_today`.
+- **Your assistant hears the whole answer.** Some assistants, Claude among them, read only the numbers of an answer when it has numbers, and never saw the sentence that came with them (`who_is_home`, `car_report`). The sentence now comes first in the numbers too.
+- **The night check knows about tomorrow's shift in the afternoon too.** Asked before 4 PM the day before a noon shift (or late at night before an evening one), it said "No work tomorrow, no alarm", because it only looked 20 hours ahead. It now says "Work tomorrow at 12:00 PM" and the time Wake me for work will set, or offers to set an alarm when that is off.
+- **Short before payday reads as short.** When Budget it has more due before payday than is in chequing, Money said "safe to spend · $0.00 a day" under the amount below zero. It now says "short of what is due before Thu Dec 17".
+
 ## v2.17.2 · December 11, 2026
 
 **The right hours, the right morning.** Night shifts when the clocks change, "tomorrow" after midnight, and calendar repeats.
@@ -224,6 +234,7 @@
 - **A quieter log.** The speech model no longer complains every five minutes about spellings it doesn't know.
 
 For anyone running their own: `VOICE_MIC_VOLUME`, `VOICE_GAIN_MOST` and `VOICE_WAKE_LEVEL` in home-it.env change the microphone level, the most speech is turned up, and how sure the “Hey Jarvis” listener must be.
+
 ## v2.12.1 · December 5, 2026
 
 **Plain names, nothing overlapping.** Bills read the way you’d say them instead of the way your bank prints them, and nothing on the bedroom screen is cut short or runs into the row below.

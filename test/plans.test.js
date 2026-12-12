@@ -184,6 +184,41 @@ test('night check: car, lights, TV, alarm, fuel and the weather on one card', as
   h.done(); g.done();
 });
 
+test('night check: a shift more than 20 hours away is still tomorrow\'s work, not "No work tomorrow"', async () => {
+  const h = home();
+  h.at(at(10, 15, 45));   // Thursday 3:45 PM, work Friday at noon: 20 h 15 min away
+  h.applyOp('u', 'shift.add', { date: '2026-12-11', start: '12:00', end: '21:00' });
+  let c = await h.P.nightCheck('u');
+  const row = k => c.rows.find(r => r.k === k);
+  assert.equal(row('alarm').ok, false, 'no alarm for it yet');
+  assert.equal(row('alarm').t, 'No alarm for work tomorrow at 12:00 PM');
+  assert.equal(row('alarm').fix, 'alarm'); assert.match(row('alarm').sub, /10:50 AM/, 'noon minus 25 travel minus 45 to get ready');
+  // Wake me for work sets it when the shift is 20 hours away: the night check says so instead of asking
+  h.s.settings.wakeWork = 'on';
+  c = await h.P.nightCheck('u');
+  assert.equal(row('alarm').ok, true); assert.equal(row('alarm').t, 'Work tomorrow at 12:00 PM');
+  assert.match(row('alarm').sub, /sets the alarm for 10:50 AM/);
+  assert.equal(c.say, 'All set.');
+  // an alarm she set herself for that morning counts
+  h.s.settings.wakeWork = 'off';
+  h.alarms.add('u', 'alarm', { when: at(11, 10, 30), t: 'Up' });
+  c = await h.P.nightCheck('u');
+  assert.equal(row('alarm').ok, true); assert.equal(row('alarm').t, 'Alarm at 10:30 AM'); assert.equal(row('alarm').sub, 'Work tomorrow at 12:00 PM');
+  // at 1 AM Saturday's shift is not "tomorrow" yet: the person hasn't slept
+  const g = home();
+  g.at(at(11, 1, 0));
+  g.applyOp('u', 'shift.add', { date: '2026-12-12', start: '12:30', end: '21:00' });
+  c = await g.P.nightCheck('u');
+  assert.equal(row('alarm').t, 'No alarm for work Saturday at 12:30 PM');
+  // more than a day and a half away: no work tomorrow
+  g.at(at(10, 20, 0)); c = await g.P.nightCheck('u');
+  assert.equal(row('alarm').t, 'No work tomorrow, no alarm');
+  // within 20 hours nothing changed
+  g.at(at(11, 22, 0)); c = await g.P.nightCheck('u');
+  assert.equal(row('alarm').t, 'No alarm for work at 12:30 PM');
+  h.done(); g.done();
+});
+
 test('spoken heads-ups: "Leave in ten minutes" once, and the morning summary when the alarm is stopped', async () => {
   const h = home();
   h.applyOp('u', 'shift.add', { date: '2026-12-08', start: '07:00', end: '15:00' });
