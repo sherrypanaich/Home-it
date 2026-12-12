@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.17.3 · December 10, 2026
+## v2.17.3 · December 11, 2026
 
 **Everyone who owes you, and answers your assistant can read.**
 
