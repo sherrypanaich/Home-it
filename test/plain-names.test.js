@@ -88,7 +88,7 @@ test('with bank-style bill names the display shows plain names, no row runs into
     for (const tab of ['money', 'inbox', 'week', 'today']) {
       await go('.hi-nav__item[data-go="' + tab + '"]');
       for (const x of await leaks()) bad.push(tab + ': ' + x);
-      if (tab === 'money' || tab === 'inbox') {
+      if (tab === 'money') {   // bills are on Money only since v2.18.0
         const names = await page.$$eval('#stage .hi-money__name', els => els.map(e => e.textContent));
         assert.ok(names.includes('Netflix') && names.includes('Fido Mobile') && names.includes('Jane Doe'), tab + ' shows plain bill names: ' + names.join(' | '));
       }

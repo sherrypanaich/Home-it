@@ -70,7 +70,7 @@ test('Forget shares a line with Save, and lower Settings cards do not pin a butt
 
 test('Car settings: short labels, one note, and the car named once', () => {
   assert.match(JS, /<span class="hi-field__label">Warmth<\/span>/);
-  assert.match(JS, /Both are compared with what the weather picks/);
+  assert.match(JS, /The weather picks, these nudge it by 2° or a minute\./);
   assert.doesNotMatch(JS, /\[c\.year, c\.name, c\.model\]\.filter/);
 });
 

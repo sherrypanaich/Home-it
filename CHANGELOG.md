@@ -1,5 +1,20 @@
 # What's new in Home it
 
+## v2.18.0 · December 11, 2026
+
+**Warmth and Run time work, and the Inbox is messages beside your lists.**
+
+### Improved
+- **Inbox.** Messages from your assistants on the left, your lists on the right with a switch between To-do and Shopping (and any list of your own). The number on each is what is left. Tick, change the priority, edit and add right there.
+- **Bills stay on Money.** The Inbox no longer repeats the bills panel.
+- **One place to add.** The Inbox's own typing box is gone: what you add yourself goes on the To-do list beside the messages.
+- **Add an event shows the day you picked.** Beside the form: that day's weather, your shift with when you leave and get home, what is already planned and any bill due. If the time you type lands inside a shift it says so right away ("You are at work at 2:30 PM"). The events coming up sit under it.
+- **Money details, Recent in Split it.** Each line is a proper row: what it was and how much, then the day, who paid, your share and the group. It used to show the raw text, like `2026-12-09: "Walmart" $7.44, paid by you…`.
+- **Car settings say what a start does right now**, for example “Right now: 6 min to 22°”, under Warmth and Run time.
+
+### Fixed
+- **Warmth and Run time in Settings, Car did nothing when tapped.** Cooler / Warmer and Shorter / Longer now save the moment you tap them. They are choices to tap, so no keyboard is needed.
+
 ## v2.17.3 · December 11, 2026
 
 **Everyone who owes you, and answers your assistant can read.**
