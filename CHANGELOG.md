@@ -1,6 +1,6 @@
 # What's new in Home it
 
-## v2.18.0 · December 10, 2026
+## v2.18.0 · December 11, 2026
 
 **Warmth and Run time work, and the Inbox is messages beside your lists.**
 
