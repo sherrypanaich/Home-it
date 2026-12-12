@@ -124,7 +124,8 @@ test('a bill every 2 weeks that was just paid still shows its next payment (car 
   const budget = H.parseBills('', { bills: [{ name: 'Car loan', amount: 232.66, due: '2026-12-21', paid: true, every: '2weeks' }, { name: 'Daycare', amount: 100, due: '2026-12-14', paid: true, every: 'week' },
     { name: 'Rent', amount: 1200, due: '2027-01-01', paid: true }, { name: 'Fido', amount: 53.11, due: '2026-12-20' }] });
   const rows = H.billList(s, budget, t, 30).filter(b => !b.paid);
-  assert.deepEqual(rows.map(b => [b.n, b.due, b.lastPaid]), [['Daycare', '2026-12-14', true], ['Fido', '2026-12-20', false], ['Car loan', '2026-12-21', true]]);
+  // rent paid this month is due again Jan 1, which isn't paid yet (it used to stay hidden until the 1st)
+  assert.deepEqual(rows.map(b => [b.n, b.due, b.lastPaid]), [['Daycare', '2026-12-14', true], ['Fido', '2026-12-20', false], ['Car loan', '2026-12-21', true], ['Rent', '2027-01-01', true]]);
   // the same from the older sentence answer
   const said = H.billList(s, H.parseBills('"Car loan": $232.66 every 2 weeks, just paid, next 2026-12-21'), t, 14).filter(b => !b.paid);
   assert.deepEqual(said.map(b => [b.n, b.a, b.days]), [['Car loan', 232.66, 11]]);
