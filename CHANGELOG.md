@@ -1,5 +1,13 @@
 # What's new in Home it
 
+## v2.19.1 · December 13, 2026
+
+**Lights stay off in the morning when nobody's home.**
+
+### Fixed
+- **Light schedules no longer switch lights on in an empty house.** A schedule that turns lights on (or fades them up for a wake-up) is skipped while Away mode says you're out. Schedules that turn lights off always run.
+- **Every schedule run is written to Home it's log**, with its time, what it did and which lights, so a light that comes on by itself can be traced to the schedule that did it.
+
 ## v2.19.0 · December 12, 2026
 
 **A darker screen at bedtime.**
