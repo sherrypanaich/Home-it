@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.19.0';
+const VERSION = '2.19.1';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -475,6 +475,7 @@ async function isDark(uid) {
 const devices = require('./devices')({ DATA_DIR, readBody, send, changed, lights, isDark,
   passengerOf: uid => { const p = car.passengerOf(uid); return p && p.mac ? p : null; },
   onAway: (uid, k) => { routines.fire(uid, k).catch(() => {}); }, onWho: uid => changed(uid) });
+lights.skipWhen(uid => devices.awayState(uid) === 'away');   // light schedules don't switch lights on in an empty house
 // The at-home rule (lock.js): open when your phone is home, a PIN when it isn't, a little lighter when your partner is home
 const LOCK = require('./lock');
 const lock = LOCK({ DATA_DIR, who: uid => devices.who(uid), changed: uid => changed(uid),

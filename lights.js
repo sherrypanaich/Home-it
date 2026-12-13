@@ -12,7 +12,7 @@ const COLORS = { red: [255, 0, 0], orange: [255, 110, 0], yellow: [255, 200, 0],
 const WHITES = { candle: 2200, warm: 2700, soft: 3000, neutral: 4000, cool: 5000, daylight: 6500 };
 const ROOM_MAX = 12, BULB_MAX = 40, SCHED_MAX = 20, SAVED_MAX = 12;
 
-module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = require('./wiz'), now = () => new Date(), extras = async () => [], tvApps = () => [] }) {
+module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = require('./wiz'), now = () => new Date(), extras = async () => [], tvApps = () => [], log = m => console.log(m) }) {
   const FILE = path.join(DATA_DIR, 'lights.json');
   let all = {};
   all = require('./sidefile').readJson(FILE, () => ({}));   // a damaged file is kept aside and its copy put back
@@ -188,6 +188,9 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
   }
 
   // Schedules: { id, at: 'HH:MM', days: [0..6] (Sunday = 0), target, act: 'on' | 'off' | 'wake' | want, fade }
+  // A schedule that turns lights on is skipped while Away mode says nobody is home (there is no one to wake, and lights
+  // coming on in an empty house every morning looked like a fault). Turning lights off always runs.
+  let nobodyHome = () => false;
   const ran = new Set();
   function runSchedules() {
     const d = now(), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), day = d.getDay(), key = d.toDateString() + ' ' + hm;
@@ -196,6 +199,9 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
       for (const s of me.schedules || []) {
         if (s.off || s.at !== hm || !(s.days || []).includes(day) || ran.has(uid + s.id + key)) continue;
         ran.add(uid + s.id + key);
+        const what = 'Light schedule ' + s.at + ' (' + (typeof s.act === 'string' ? s.act : 'set') + ', ' + (s.target || 'all') + ')';
+        if (s.act !== 'off' && nobodyHome(uid)) { log(what + ': skipped, Away mode says nobody is home'); continue; }
+        log(what + ': ran');
         if (s.act === 'wake') fade(uid, s.target, s.fade || 15);
         else apply(uid, s.target, s.act === 'off' ? { on: false } : s.act === 'on' ? { on: true } : s.act).catch(() => {});
       }
@@ -272,7 +278,7 @@ module.exports = function lights({ DATA_DIR, readBody, send, changed, wiz = requ
     return false;
   }
 
-  return { handle, apply, saveScene, runScene, sceneAlso, savedNames: uid => mine(uid).saved.map(x => ({ id: x.id, name: x.name })), want: cleanWant, sleepIn, fade, view, words, find, has: uid => mine(uid).bulbs.length > 0, COLORS, WHITES, SCENES: wiz.SCENES, runSchedules, stop: () => { clearInterval(timer); for (const f of fades.values()) clearInterval(f.timer); fades.clear(); } };
+  return { handle, apply, saveScene, runScene, sceneAlso, savedNames: uid => mine(uid).saved.map(x => ({ id: x.id, name: x.name })), want: cleanWant, sleepIn, fade, view, words, find, has: uid => mine(uid).bulbs.length > 0, COLORS, WHITES, SCENES: wiz.SCENES, runSchedules, skipWhen: fn => { nobodyHome = uid => { try { return !!fn(uid); } catch { return false; } }; }, stop: () => { clearInterval(timer); for (const f of fades.values()) clearInterval(f.timer); fades.clear(); } };
 };
 module.exports.COLORS = COLORS;
 module.exports.WHITES = WHITES;
