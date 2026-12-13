@@ -172,6 +172,7 @@ const NEEDS_PHONE = [
   ...['skill', 'link', 'code', 'money', 'car', 'forget', 'devices'].map(x => ['/api/alexa/' + x, {}]),
   ...['start', 'link', 'code-send', 'code', 'pick', 'forget', 'passenger'].map(x => ['/api/car/' + x, {}]),
   ...['password', 'email', 'code/start', 'code/confirm', 'code/off', 'code/backup', 'signout-all'].map(x => ['/api/account/' + x, {}]),
+  ['/api/apps/link', {}], ['/api/keys', { kind: 'glance' }], ['/api/partner', { with: '' }], ['/api/push/subscribe', {}],
 ];
 // Everything else the bedroom screen may do (the at-home PIN may still hold some back). A new route has to be put
 // on one list or the other before this test passes.
@@ -182,7 +183,10 @@ const ALLOWED = new Set(['/api/account', '/api/alexa', '/api/account/google', '/
   '/api/lights/schedule-del', '/api/lights/schedule-toggle', '/api/lights/set', '/api/lights/sleep', '/api/lights/sleep-cancel', '/api/lock', '/api/lock/now', '/api/lock/unlock',
   '/api/login', '/api/login/code', '/api/logout', '/api/money', '/api/music', '/api/music/do', '/api/music/setup', '/api/music/spotify/back', '/api/music/spotify/start',
   '/api/nightcheck', '/api/op', '/api/ps5', '/api/reset', '/api/routines', '/api/screen/backlight', '/api/sound', '/api/state', '/api/tv', '/api/voice', '/api/voice/say',
-  '/api/voice/train', '/api/voice/wake', '/api/voice/words', '/api/weather', '/api/local/cli']);
+  '/api/voice/train', '/api/voice/wake', '/api/voice/words', '/api/weather', '/api/local/cli',
+  // v2.20.0
+  '/api/push', '/api/push/unsubscribe', '/api/push/kind', '/api/push/test', '/api/laptop', '/api/laptop/restore-test', '/api/points', '/api/chores', '/api/whatsnew',
+  '/api/pay/budget', '/api/photos', '/api/photos/del', '/api/sleep', '/api/glance', '/api/quick']);
 
 test('the bedroom screen, with no phone home, is refused everything on the phone list, and every route is on a list', async () => {
   const bed = await bedroom();

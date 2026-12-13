@@ -69,7 +69,7 @@
   function take(j){
     if (VERSION && j.version !== VERSION) return location.reload();   // the laptop updated itself
     var was = level();
-    S = j.state; ME = j.me; VERSION = j.version; LK = j.lock || null; CALS = j.cals || []; ui.calState = j.cal || ''; ui.lastOk = Date.now();
+    S = j.state; ME = j.me; VERSION = j.version; LK = j.lock || null; CALS = j.cals || []; ui.calState = j.cal || ''; ui.lastOk = Date.now(); PARTNER = j.partner || null;
     var lv = level();
     // the at-home rule is holding things back on this screen: what it may not show is dropped, not left over from before
     if (lv !== 'open'){ MONEY = {}; CAR = null; CHECK = lv === 'locked' ? null : CHECK; if (lv === 'locked'){ ui.page = null; ui.stack = []; if (ui.sheet !== 'pin' && ui.sheet !== 'ring') ui.sheet = null; } }
@@ -95,7 +95,7 @@
   function loadBattery(){ return api('api/battery').then(function(x){ BATT = x; render(); }, function(){}); }
   function loadRoutines(){ return api('api/routines').then(function(x){ ROUT = x; render(); }, function(){}); }
   function loadAssist(){ api('api/alexa').then(function(x){ ALEXA = x; render(); }, function(){}); return api('api/assistant').then(function(x){ ASSIST = x; render(); }, function(){}); }
-  function loadRest(){ loadWeather(); loadMoney(); loadLights(); loadDevices(); loadCar(); loadMusic(); loadAlarms(); loadSound(); }
+  function loadRest(){ loadWeather(); loadMoney(); loadLights(); loadDevices(); loadCar(); loadMusic(); loadAlarms(); loadSound(); if (level() === 'open'){ loadPoints(); if (MODE === 'display') loadPhotos(); } }
   function loadAll(){ return loadState().then(loadRest); }
 
   // ---------- what is true right now ----------
@@ -261,6 +261,9 @@
     var run = CAR.run, busy = run && (run.state === 'sending' || run.state === 'waiting'), on = run && run.state === 'on';
     var armed = Date.now() - ui.carArm < 5000;
     var label = busy ? 'Starting…' : on ? 'Car is warming up' : armed ? 'Tap again to start' : 'Start car';
+    // A calmer Today: the big button only close to leave time (45 minutes before), a small one the rest of the day
+    var near = V && V.shift && (V.phase === 'before' || V.phase === 'soon') && V.toLeave <= 45;
+    if (S.settings.calm !== 'off' && !near && !busy && !on && !armed && cls === 'door') return '<div class="' + cls + '__start ' + cls + '__start--calm">' + '<button class="hi-btn hi-btn--secondary hi-btn--sm" data-car="start">' + ico('car-profile') + '<span>Start car</span></button></div>';
     var note = run && run.msg && (busy || on || run.state === 'failed') ? run.msg : CAR.plan ? 'Warms up for ' + CAR.plan.minutes + ' min to ' + CAR.plan.temp + '°, then shuts off' : 'Warms up, then shuts off';
     var btn = on ? '<button class="hi-btn hi-btn--secondary hi-btn--lg hi-btn--block" data-car="stop">' + ico('power', '', 'hi-ico--lg') + '<span>Turn car off</span></button>'
       : '<button class="hi-btn hi-btn--primary hi-btn--lg hi-btn--block" data-car="start" aria-pressed="' + (armed || busy) + '"' + (busy ? ' disabled' : '') + '>' + ico('car-profile', armed || busy ? 'fill' : '', 'hi-ico--lg') + '<span>' + label + '</span></button>';
@@ -435,6 +438,7 @@
     if (TM) pills.unshift(tmPill());
     if (alertPill()) pills.unshift(alertPill());
     if (housePill()) pills.push(housePill());
+    if (weekAheadTime() && level() === 'open') pills.push(pill('glow', 'briefcase', 'Your week').replace('<span class="hi-pill', '<span data-page="weekahead" role="button" tabindex="0" class="pg__ppill hi-pill'));
     var showAg = shown('today'), showTodo = shown('todo'), showWx = shown('forecast'), showOn = shown('room') && hasHome(), showComing = shown('coming');
     if (!showAg) rows = [];
     // the card holds about seven rows: plans first, then what needs you, then the to-dos still open
@@ -454,7 +458,7 @@
     if (fresh && todos.indexOf(fresh) < 0) todos[todos.length - 1] = fresh;   // the one just added is always in sight
     var still = litLights().slice(0, 4).map(function(b){ return bulbTile(b, true); }).join('') + (tvOn() ? tvTile(true) : '');
     return '<div class="door">' + nav(true)
-      + '<section class="door__now"><p class="hi-caption">' + esc(dayCaption()) + '</p><p class="door__clock">' + c[0] + '<small>' + c[1] + '</small></p><h1 class="door__hello">' + esc(hello()) + '</h1>'
+      + '<section class="door__now"><p class="hi-caption">' + esc(dayCaption()) + '</p><p class="door__clock">' + c[0] + '<small>' + c[1] + '</small></p><h1 class="door__hello">' + esc(hello()) + '</h1>' + ptsLine()
       + (pills.length ? '<div class="door__pills">' + pills.join('') + '</div>' : '') + (showWx ? dayArc() : '')
       + (w && showWx ? '<div class="door__weather pg__tap" role="button" tabindex="0" data-page="weather" aria-label="Weather, tap for more">' + reading('Outside', deg(w.temp), s[1] + ', feels ' + deg(w.feels)) + reading('Today', deg(w.hi) + '<span class="hi-reading__unit">/ ' + deg(w.lo) + '</span>', w.rain != null ? w.rain + '% chance of rain' : '') + '</div>' : '<div class="door__weather"></div>')
       + '<div class="door__voice">' + voiceHint(lights().length ? 'lights off' : 'set a timer for ten minutes') + '</div></section>'
@@ -474,7 +478,8 @@
   function dRoom(){
     var b = lights(), on = litLights();
     var sub = (onCount() ? onCount() + ' on' : 'Everything off') + (WX && WX.ok ? ' · ' + deg(WX.temp) + ' outside' : '');
-    var tiles = b.map(function(x){ return bulbTile(x, b.length > 4); }).join('') + ps5Tile(b.length > 4);   // the TV has its own card on the right
+    var calmB = S.settings.calm !== 'off' ? b.filter(function(x){ return !x.gone; }) : b;   // a calmer Today: an offline light is said once, in the notice below, not also as a tile
+    var tiles = calmB.map(function(x){ return bulbTile(x, calmB.length > 4); }).join('') + ps5Tile(calmB.length > 4);   // the TV has its own card on the right
     var gone = bulbs().filter(function(x){ return x.gone; });
     var auto = DEV && DEV.away;
     return '<div class="room">' + nav(true)
@@ -581,7 +586,8 @@
       + '<button class="hi-btn hi-btn--quiet hi-btn--block" type="button" data-sheet="todo">' + ico('plus', 'bold') + 'Add a to-do</button></div>';
   }
   function pFoot(){ return '<button class="ps__foot" type="button" data-page="phone">' + ico('sliders-horizontal', '', 'hi-ico--sm') + 'This phone · PIN · Sign out</button>'; }
-  function pHello(title){ var al = alertsNow().filter(function(x){ return x.kind !== 'statement'; })[0]; return '<div><h1 class="p__title">' + esc(title) + '</h1><p class="p__sub">' + esc(pDayLine()) + '</p></div>' + (TM || al ? '<div class="p__pills">' + (TM ? tmPill() : '') + (al ? pill('alert', 'warning', al.name) : '') + '</div>' : ''); }
+  function pHello(title){ var al = alertsNow().filter(function(x){ return x.kind !== 'statement'; })[0]; return '<div><h1 class="p__title">' + esc(title) + '</h1><p class="p__sub">' + esc(pDayLine()) + '</p>' + ptsLine() + '</div>'
+      + (weekAheadTime() && level() === 'open' ? weekAheadHtml(true).replace(' data-page="weekahead" role="button" tabindex="0"', '') : '') + (TM || al ? '<div class="p__pills">' + (TM ? tmPill() : '') + (al ? pill('alert', 'warning', al.name) : '') + '</div>' : ''); }
   // A: everything on one screen, no tabs
   function pOne(){
     return '<div class="p p--one">' + pTop(needPill() || (onCount() ? pill('glow', 'lightbulb', onCount() + ' on') : ''))
@@ -611,7 +617,7 @@
       + btn('secondary hi-btn--block', a.hasPhone ? 'Use this phone instead' : 'Use this phone', 'data-act="thisphone"', 'device-mobile'));
     var c3 = '<div class="more__foot"><a class="hi-btn hi-btn--secondary" href="api/logout">' + ico('sign-out') + 'Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div>'
       + '<p class="pg__quiet">Money, the week, weather, light colours, the TV remote, music and the other settings are on the bedroom screen.</p>';
-    return pageFrame('This phone', '', '', c0 + c1 + c2 + pinCard() + c3);
+    return pageFrame('This phone', '', '', c0 + c1 + pushCard() + c2 + photosCard() + shareCard() + pinCard() + c3);
   }
   // More: every other place in the app, and the settings people reach for most
   function moreHtml(){
@@ -630,10 +636,10 @@
 
   // ---------- detail pages: everything else the app does opens from a card, with the rail kept and a back button ----------
   // ui.page names the page, ui.stack the pages behind it, ui.f holds what the person has typed or picked on it so far.
-  var PAGES = { lists: 'Lists', week: 'Week', pay: 'Hours and pay', event: 'Add an event', inbox: 'Inbox', weather: 'Weather', car: 'Car', carlink: 'Connect the car', phone: 'This phone', money2: 'Money details', settings: 'Settings', timer: 'Kitchen timer' };
-  function openPage(p, f){ if (ui.page && ui.page !== p) ui.stack.push(ui.page); ui.page = p; ui.f = f || {}; ui.sheet = null; ui.arm = ''; render(); if (MODE === 'phone') window.scrollTo(0, 0); if (p === 'car' && CAR && CAR.linked) carStatus(false); if (p === 'settings') { loadLights(); loadDevices(); loadSet(ui.set); } if (p === 'phone'){ loadDevices(); loadSet('who'); } }
+  var PAGES = { points: 'Points', weekahead: 'Your week', sleep: 'Sleep', laptop: 'Laptop', whatsnew: 'What’s new', lists: 'Lists', week: 'Week', pay: 'Hours and pay', event: 'Add an event', inbox: 'Inbox', weather: 'Weather', car: 'Car', carlink: 'Connect the car', phone: 'This phone', money2: 'Money details', settings: 'Settings', timer: 'Kitchen timer' };
+  function openPage(p, f){ if (ui.page && ui.page !== p) ui.stack.push(ui.page); ui.page = p; ui.f = f || {}; ui.sheet = null; ui.arm = ''; render(); if (MODE === 'phone') window.scrollTo(0, 0); if (p === 'car' && CAR && CAR.linked) carStatus(false); if (p === 'settings') { loadLights(); loadDevices(); loadSet(ui.set); } if (p === 'phone'){ loadDevices(); loadSet('who'); loadPush(); loadPhotos(); loadPeople(); checkPushHere(); } if (p === 'points') loadPoints(); if (p === 'laptop') loadLaptop(); if (p === 'whatsnew') loadNews(); if (p === 'sleep') loadSleep(); if (p === 'week') loadChores(); if (p === 'pay') loadX3(); }
   // what a settings page needs that the rest of the app doesn't keep fresh
-  function loadSet(k){ if (k === 'health') loadBattery(); if (k === 'routines') loadRoutines(); if (k === 'assist') loadAssist(); if (k === 'alarms') loadAlarms(); if (k === 'who') api('api/lock').then(function(l){ LK = l; render(); }, function(){}); }
+  function loadSet(k){ if (k === 'phoneset'){ loadPush(); loadKeys(); } if (k === 'home') loadPhotos(); if (k === 'general') loadX3(); if (k === 'who') loadPeople(); if (k === 'health') loadBattery(); if (k === 'routines') loadRoutines(); if (k === 'assist') loadAssist(); if (k === 'alarms') loadAlarms(); if (k === 'who') api('api/lock').then(function(l){ LK = l; render(); }, function(){}); }
   function back(){ ui.page = ui.stack.pop() || null; ui.f = {}; ui.sheet = null; ui.arm = ''; render(); }
   function placeName(){ if (MODE === 'phone') return PLAY === 'a' ? 'Home' : ui.screen === 'house' ? 'House' : 'Today'; return { today: 'Today', room: 'Room', money: 'Money', more: 'More' }[ui.screen] || 'Today'; }
   function pageFrame(title, sub, keys, body){
@@ -707,6 +713,17 @@
   // Week: shifts with a leave-by time and events, day by day; back and next; copy last week; add a shift
   function weekDate(){ return H.addDays(V.date, 7 * (ui.week || 0)); }
   function shiftText(x){ return hm(x.start)[0] + ' – ' + hm(H.hhmm(H.mins(x.start) + x.mins))[0]; }
+  // Your partner's shifts and plans (H6) and this week's chores from Split it (X7), on each day of Week
+  function partnerDay(date){
+    if (!PARTNER) return '';
+    var ps = { shifts: PARTNER.shifts || [], rules: PARTNER.rules || [], events: PARTNER.events || [] }, nm = PARTNER.name || 'Partner';
+    return H.shiftsOn(ps, date).map(function(x){ return '<div class="hi-shift hi-shift--partner"><span>' + esc(nm) + ' · ' + shiftText(x) + '</span><small>' + esc(x.place) + '</small></div>'; }).join('')
+      + H.eventsOn(ps, date).map(function(e){ return '<div class="hi-shift hi-shift--partner hi-shift--event"><span>' + esc(nm) + ': ' + esc(e.t) + '</span><small>' + esc(e.time ? H.fmtTime(e.time) : 'Any time') + '</small></div>'; }).join('');
+  }
+  function choresOn(date){
+    if (!CHORES || !CHORES.list) return '';
+    return CHORES.list.filter(function(c){ return c.due === date; }).map(function(c){ return '<div class="hi-shift hi-shift--chore"><span>' + esc(c.t) + '</span><small>' + esc(c.mine ? 'Your turn' : (c.who || 'Chore')) + (c.group ? ' · ' + esc(c.group) : '') + '</small></div>'; }).join('');
+  }
   function pWeek(){
     var w = H.week(S, weekDate()), shifts = 0, travel = S.settings.travel || 0;
     var days = w.days.map(function(d, i){
@@ -715,7 +732,8 @@
       var f = isToday && WX && WX.ok !== false && WX.hi != null ? { code: WX.code, hi: WX.hi, lo: WX.lo } : (WX && WX.days || []).filter(function(x){ return x.date === d.date; })[0];
       var wx = f && !past ? '<span class="wk__wx" aria-label="' + esc(sky(f.code, true)[1] + ', high ' + deg(f.hi) + ', low ' + deg(f.lo)) + '">' + ico(sky(f.code, true)[0], '', 'hi-ico--sm') + '<b>' + deg(f.hi) + '</b> ' + deg(f.lo) + '</span>' : '';
       var inner = d.shifts.map(function(x){ shifts++; return '<button class="hi-shift" type="button" data-act="shift" data-v="' + esc(x.id) + '" data-d="' + d.date + '"><span>' + shiftText(x) + '</span><small>' + esc(x.place) + ' · ' + H.fmtHours(x.real || x.mins) + (x.rule ? ' · every week' : '') + '</small>' + (past ? '' : '<span class="hi-shift__leave">Leave by ' + hm(H.hhmm(H.mins(x.start) - travel))[0] + '</span>') + '</button>'; }).join('')
-        + evs.map(function(e){ return '<' + (e.cal ? 'div' : 'button type="button" data-act="ev" data-v="' + esc(e.id) + '"') + ' class="hi-shift hi-shift--event' + (e.d ? ' is-done' : '') + '"><span>' + esc(e.t) + '</span><small>' + esc(e.time ? H.fmtTime(e.time) : 'Any time') + (e.cal ? ' · ' + esc(e.from || 'calendar') : '') + '</small></' + (e.cal ? 'div' : 'button') + '>'; }).join('');
+        + evs.map(function(e){ return '<' + (e.cal ? 'div' : 'button type="button" data-act="ev" data-v="' + esc(e.id) + '"') + ' class="hi-shift hi-shift--event' + (e.d ? ' is-done' : '') + '"><span>' + esc(e.t) + '</span><small>' + esc(e.time ? H.fmtTime(e.time) : 'Any time') + (e.cal ? ' · ' + esc(e.from || 'calendar') : '') + '</small></' + (e.cal ? 'div' : 'button') + '>'; }).join('')
+        + partnerDay(d.date) + choresOn(d.date);
       return '<div class="hi-week__day' + (isToday ? ' is-today' : past ? ' is-past' : '') + '"><p class="hi-caption">' + (isToday ? 'Today' : H.DAYS[i]) + '</p><p class="hi-week__date">' + +d.date.slice(8) + wx + '</p>' + (inner || '<p class="wk__off">' + (past ? 'Off' : 'Day off') + '</p>')
         + (past ? '' : '<button class="pg__dayadd" type="button" data-act="addshift" data-d="' + d.date + '" aria-label="Add a shift on ' + esc(H.fmtDate(d.date, true)) + '">' + ico('plus') + '</button>') + '</div>';
     }).join('');
@@ -723,11 +741,25 @@
     var sub = H.MONTHS[+from.slice(5, 7) - 1] + ' ' + +from.slice(8) + ' – ' + (same ? '' : H.MONTHS[+to.slice(5, 7) - 1] + ' ') + +to.slice(8);
     var hours = H.fmtHours(w.mins).replace(' h', ''), pay = w.pay != null && !company() && !ui.priv ? 'About ' + H.money(w.pay) + ' before tax · ' : '';
     var keys = iconBtn('caret-left', 'Last week', 'data-act="wk" data-d="-1"') + (ui.week ? btn('quiet', 'This week', 'data-act="wk" data-d="0"') : '') + iconBtn('caret-right', 'Next week', 'data-act="wk" data-d="1"')
+      + btn('quiet', 'Sleep', 'data-page="sleep"', 'moon')
       + btn('secondary', 'Copy last week', 'data-act="copyweek"', 'copy') + btn('primary', 'Add shift', 'data-act="addshift" data-d="' + (from <= V.date && V.date <= to ? V.date : from) + '"', 'plus');
     var foot = notice('briefcase', '', (w.mins ? hours + ' hours ' : 'No shifts ') + (ui.week ? (ui.week < 0 ? 'that week' : 'that week') : 'this week'), w.mins ? pay + shifts + ' shift' + (shifts === 1 ? '' : 's') : 'Copy last week fills it in one tap', btn('secondary', 'Hours and pay', 'data-page="pay"', 'chart-bar') + btn('quiet', 'Add an event', 'data-page="event"', 'calendar-blank'));
-    return pageFrame('Week', sub, keys, '<div class="hi-page__col"><div class="hi-week">' + days + '</div>' + foot + '</div>');
+    if (PARTNER) sub += ' · ' + esc(PARTNER.name) + '’s in blue';
+    var undated = CHORES && CHORES.list ? CHORES.list.filter(function(c){ return !c.due; }) : [];
+    return pageFrame('Week', sub, keys, '<div class="hi-page__col"><div class="hi-week">' + days + '</div>' + foot + (undated.length ? '<p class="pg__quiet wk__chores">Chores any day: ' + esc(undated.map(function(c){ return c.t + (c.mine ? ' (you)' : ''); }).join(', ')) + '</p>' : '') + '</div>');
   }
 
+  // This pay period, counted the way the pay stub does (H3): breaks off, overtime, public holidays; and what Budget it expects (X3)
+  function payPeriodHtml(rate, hide){
+    var pp = H.payHours(S, MONEY && MONEY.budget && MONEY.budget.payday, V.date, V.nowM), bits = [];
+    if (pp.ot) bits.push(H.fmtHours(pp.ot) + ' overtime');
+    if (pp.hol) bits.push(H.fmtHours(pp.hol) + ' on a holiday');
+    if (pp.holPay && rate && !hide) bits.push(H.money(pp.holPay) + ' holiday pay');
+    if (pp.breaks) bits.push(H.fmtHours(pp.breaks) + ' unpaid breaks off');
+    var X = X3 && X3.ok && X3.data && X3.data.expected && !hide ? 'Budget it expects about ' + H.money(X3.data.expected) + (X3.data.payday ? ' on ' + H.fmtDate(X3.data.payday) : '') : '';
+    return reading('This pay period', rate && !hide ? H.money(pp.gross) : H.fmtHours(pp.paid), H.fmtHours(pp.paid) + ' paid · ' + H.fmtDate(pp.from) + ' to ' + H.fmtDate(H.addDays(pp.until, -1)))
+      + (bits.length ? '<p class="pg__quiet">' + esc(bits.join(' · ')) + '</p>' : '') + (X ? '<p class="pg__quiet">' + esc(X) + '</p>' : '');
+  }
   // Hours and pay: this year, this week, week by week, month by month
   function pPay(){
     var rate = S.settings.rate, hide = company() || ui.priv, months = H.months(S, V.date, 12), year = V.date.slice(0, 4);
@@ -737,7 +769,8 @@
     var cash = function(n){ return rate && !hide ? money(H.money(n)) : ''; };
     var left = '<section class="hi-card pg__stack">' + reading('This year', rate && !hide ? H.money(yr / 60 * rate) : H.fmtHours(yr), (rate && !hide ? H.fmtHours(yr) + ' since January' : 'Since January'), true)
       + reading('This week', rate && !hide ? H.money(tw.pay) : H.fmtHours(tw.mins), H.fmtHours(tw.mins) + ' · ' + tw.days.reduce(function(a, d){ return a + d.shifts.length; }, 0) + ' shifts')
-      + (rate ? '' : '<p class="pg__quiet">Add your pay rate in Settings to see pay as well as hours.</p>' + btn('secondary', 'Pay rate', 'data-act="set" data-v="general"', 'sliders-horizontal'))
+      + payPeriodHtml(rate, hide)
+      + (rate ? '' : '<p class="pg__quiet">Add your pay rate in Settings to see pay as well as hours.</p>') + btn('secondary', rate ? 'Pay rules' : 'Pay rate and rules', 'data-act="set" data-v="general"', 'sliders-horizontal')
       + (hide ? '<p class="pg__quiet">' + (company() ? 'Pay is hidden while you have company.' : 'Pay is hidden. Turn off Hide amounts under Money to see it.') + '</p>' : '') + '</section>';
     var wk = weeks.map(function(w, i){
       var f = w.days[0].date, t = w.days[6].date;
@@ -955,12 +988,12 @@
   }
 
   // Settings: a menu on the left, one group of settings at a time on the right
-  var SETS = [['lights', 'lightbulb', 'Lights'], ['devices', 'television-simple', 'TV, PS5 and away'], ['health', 'wifi-high', 'Device health'], ['home', 'squares-four', 'Home and night'], ['car', 'car-profile', 'Car'], ['voice', 'microphone', 'Voice and look'], ['music', 'speaker-high', 'Music'], ['alarms', 'alarm', 'Alarms and reminders'], ['routines', 'repeat', 'Scenes and routines'], ['cals', 'calendar-blank', 'Calendars'], ['who', 'lock-key', 'Who’s home and PIN'], ['assist', 'sparkle', 'Assistant'], ['general', 'sliders-horizontal', 'General']];
+  var SETS = [['lights', 'lightbulb', 'Lights'], ['devices', 'television-simple', 'TV, PS5 and away'], ['health', 'wifi-high', 'Device health'], ['home', 'squares-four', 'Home and night'], ['car', 'car-profile', 'Car'], ['voice', 'microphone', 'Voice and look'], ['music', 'speaker-high', 'Music'], ['alarms', 'alarm', 'Alarms and reminders'], ['routines', 'repeat', 'Scenes and routines'], ['cals', 'calendar-blank', 'Calendars'], ['who', 'lock-key', 'Who’s home and PIN'], ['phoneset', 'bell-ringing', 'Notifications and iPhone'], ['assist', 'sparkle', 'Assistant'], ['general', 'sliders-horizontal', 'General']];
   function pSettings(){
     var cur = ui.set || 'lights';
     var pick = '<nav class="hi-card pg__pick" aria-label="Settings">' + SETS.map(function(s){ var on = s[0] === cur; return '<button class="hi-pick' + (on ? ' is-current' : '') + '" type="button" data-act="set" data-v="' + s[0] + '"' + (on ? ' aria-current="page"' : '') + '>' + ico(s[1], on ? 'fill' : '') + esc(s[2]) + '</button>'; }).join('')
       + '<div class="pg__pickfoot"><a class="hi-btn hi-btn--quiet hi-btn--sm" href="api/logout">Sign out</a><p class="hi-caption">Home it ' + esc(VERSION) + '</p></div></nav>';
-    var body = cur === 'lights' ? setLights() : cur === 'devices' ? setDevices() : cur === 'health' ? setHealth() : cur === 'home' ? setHome() : cur === 'car' ? setCar() : cur === 'voice' ? setVoice() : cur === 'music' ? setMusic() : cur === 'alarms' ? setAlarms() : cur === 'routines' ? setRoutines() : cur === 'cals' ? setCals() : cur === 'who' ? setWho() : cur === 'assist' ? setAssist() : setGeneral();
+    var body = cur === 'lights' ? setLights() : cur === 'devices' ? setDevices() : cur === 'health' ? setHealth() : cur === 'home' ? setHome() : cur === 'car' ? setCar() : cur === 'voice' ? setVoice() : cur === 'music' ? setMusic() : cur === 'alarms' ? setAlarms() : cur === 'routines' ? setRoutines() : cur === 'cals' ? setCals() : cur === 'who' ? setWho() : cur === 'assist' ? setAssist() : cur === 'phoneset' ? setPhoneSet() : setGeneral();
     return pageFrame('Settings', ME.name ? 'Signed in as ' + esc(ME.name) : '', '', cols('260px 1fr', pick + body, 'pg__set'));
   }
   function setLights(){
@@ -995,7 +1028,7 @@
       + setting('Go away automatically', w.hasPhone ? 'When your phone has been gone this long' : 'Add your phone first', swHtml(w.auto, 'Automatic away', 'data-awayauto'))
       + (w.auto ? setting('Away after', '', stepperHtml('after', w.after || 20, 'min', 5, 120, 5, 'Away after', 'awayafter')) : '')
       + setting('Welcome home light', 'Lights come on when you’re back after dark', swHtml(w.welcome, 'Welcome home light', 'data-act="welcome"')), '', 'sa');
-    return cols('1fr 1fr', c1 + c2);
+    return cols('1fr 1fr 1fr', c1 + c2 + awayDaysCard());
   }
   // Device health: every light, the TV and the PS5, whether it answers right now, when it last did, and where it is on the Wi-Fi
   function setHealth(){
@@ -1014,7 +1047,7 @@
     var c2 = card('If addresses keep changing', '', '<p class="pg__quiet">Your router hands each device an address and can change it. Home it finds a device again when that happens, but it takes a moment and a light can look offline meanwhile.</p><p class="pg__quiet">To stop it for good, open the router’s page and reserve an address for each device listed here (often called “DHCP reservation” or “static lease”), and for this laptop.</p>');
     return cols('1fr 1fr', c1 + '<div class="set__col">' + batteryCard() + c2 + '</div>');
   }
-  var TODAY_CARDS = [['today', 'calendar-blank', 'Agenda', 'Today’s shifts and plans'], ['todo', 'check-circle', 'To-do', 'Your to-dos for today'], ['forecast', 'sun', 'Weather and daylight', ''], ['coming', 'clock', 'Coming up', 'The next few days'], ['room', 'lightbulb', 'Still on', 'Lights and devices left on'], ['split', 'wallet', 'Money', 'On the phone’s Today']];
+  var TODAY_CARDS = [['points', 'sparkle', 'Points', 'One line with this week’s points from your apps'], ['weekahead', 'briefcase', 'Your week', 'Sunday evening: shifts, pay, bills and weather'], ['today', 'calendar-blank', 'Agenda', 'Today’s shifts and plans'], ['todo', 'check-circle', 'To-do', 'Your to-dos for today'], ['forecast', 'sun', 'Weather and daylight', ''], ['coming', 'clock', 'Coming up', 'The next few days'], ['room', 'lightbulb', 'Still on', 'Lights and devices left on'], ['split', 'wallet', 'Money', 'On the phone’s Today']];
   function shown(k){ return (S.settings.hide || []).indexOf(k) < 0; }
   function setHome(){
     var c1 = card('Cards on Today', '', TODAY_CARDS.map(function(c){ return '<div class="hi-setting"><span class="pg__sico">' + ico(c[1]) + '</span><span>' + esc(c[2]) + (c[3] ? '<span class="hi-setting__note">' + esc(c[3]) + '</span>' : '') + '</span>' + swHtml(shown(c[0]), 'Show ' + c[2], 'data-act="card" data-v="' + c[0] + '"') + '</div>'; }).join(''), '', 'sc');
@@ -1025,8 +1058,10 @@
       + (idle ? setting('Show it after', '', stepperHtml('idle', idle, 'min', 1, 60, idle < 5 ? 1 : 5, 'Show the big clock after', 'idlestep')) : '')
       + (DEMO || (ME && ME.laptop) ? setting('Dim the screen', 'Lower brightness on the idle clock and at night, darker still when the lights are off. A tap brings it back', swHtml(S.settings.dimScreen !== 'off', 'Dim the screen', 'data-dimscreen')) : '')
       + setting('This is the bedroom laptop', 'Stays signed in and goes dark at night', swHtml(ME.kiosk, 'This is the bedroom laptop', 'data-act="kiosk"'))
-      + (MODE === 'display' ? setting('Keyboard on the screen', 'Keys to tap when you touch a typing box', swHtml(ui.osk, 'Keyboard on the screen', 'data-act="osk"')) : ''), '', 'sn');
-    return cols('1fr 1fr', c1 + c2);
+      + (MODE === 'display' ? setting('Keyboard on the screen', 'Keys to tap when you touch a typing box', swHtml(ui.osk, 'Keyboard on the screen', 'data-act="osk"')) : '')
+      + setting('A calmer Today', 'The big Start car button only close to leave time', swHtml(S.settings.calm !== 'off', 'A calmer Today', 'data-act="tog" data-k="calm"'))
+      + setting('Home it points', 'Off hides Home it’s own points everywhere', swHtml(S.settings.points !== 'off', 'Home it points', 'data-act="tog" data-k="points"')), '', 'sn');
+    return cols('1fr 1fr 1fr', c1 + c2 + photosCard());
   }
   function setCar(){
     if (!CAR || !CAR.linked) return '<section class="hi-card">' + empty('car-profile', '', 'No car yet', 'Connect a Hyundai with Bluelink to start, lock and check it from here.', btn('primary', 'Connect the car', 'data-page="carlink"', 'car-profile')) + '</section>';
@@ -1243,7 +1278,7 @@
       + '<div class="bedside__bottom"><button class="hi-btn hi-btn--secondary" type="button" data-act="pinask">' + ico('lock-key-open') + 'Enter PIN</button></div></div>';
   }
   // While only your partner is home: these pages stay closed on the bedroom screen until the PIN
-  var HELD = { inbox: 1, car: 1, carlink: 1, money2: 1, settings: 1, pay: 1, event: 1 };
+  var HELD = { inbox: 1, car: 1, carlink: 1, money2: 1, settings: 1, pay: 1, event: 1, weekahead: 1, sleep: 1, laptop: 1, points: 1 };
   function heldHtml(){
     var title = ui.page ? PAGES[ui.page] || 'This' : 'Money';
     var body = empty('lock-key', '', title + ' needs your PIN', 'Your phone isn’t home, so private things stay closed on this screen. Lights, the TV, music, timers and lists work as usual.', btn('primary', 'Enter PIN', 'data-act="pinask"', 'lock-key-open'));
@@ -1284,7 +1319,7 @@
       // Forget sits beside Save, so neither hides the other and the card needs no scrolling.
       + (pt && !pt.fromCar ? '<div class="set__pair">' + btn('quiet', 'Forget this phone', 'data-act="ptoff" aria-label="Forget ' + esc(pt.name) + '’s phone"', 'trash') + '<button class="hi-btn hi-btn--secondary">Save</button></div>' : '<button class="hi-btn hi-btn--secondary">Save</button>') + '</form>'
       + '<p class="pg__quiet">Home it only sees whether a phone is on the home Wi-Fi. Nothing switches on or off for your partner’s phone.</p>', '', 'sw');
-    return cols('1fr 1fr', c1 + pinCard());
+    return cols('1fr 1fr', c1 + '<div class="set__col">' + pinCard() + shareCard() + '</div>');
   }
   function pinCard(){
     var a = (DEV || {}).away || {}, L = LK || {};
@@ -1389,13 +1424,13 @@
   function setGeneral(){
     var s = S.settings;
     var c = '<section class="hi-card pg__general">' + '<form class="pg__inline" data-act-form="city">' + input('city', 'Weather city', fv('city', s.city), 'maxlength="60" placeholder="Belleville, Ontario"') + '<button class="hi-btn hi-btn--secondary">Save</button></form>'
-      + '<label class="hi-field"><span class="hi-field__label">Pay rate, per hour</span><input class="hi-field__input" type="number" min="0" max="1000" step="0.25" inputmode="decimal" data-setting="rate" value="' + esc(s.rate || '') + '" placeholder="18.00"><span class="hi-field__hint">Before tax. Leave empty to see hours only</span></label>'
       + '<div class="hi-field"><span class="hi-field__label">Travel time to work</span>' + stepperHtml('travel', s.travel, 'min', 0, 240, 5, 'Travel time to work', 'travel') + '<span class="hi-field__hint">Sets “leave by” on every shift</span></div>'
       + '<div class="hi-field pg__wide"><span class="hi-field__label">Calendars</span>' + btn('secondary', 'Calendar links and holidays', 'data-act="set" data-v="cals"', 'calendar-blank') + '</div>'
       + '<label class="hi-field"><span class="hi-field__label">Split it address</span><input class="hi-field__input" type="url" data-setting="splitUrl" value="' + esc(s.splitUrl) + '" placeholder="https://" maxlength="200"></label>'
       + '<label class="hi-field"><span class="hi-field__label">Budget it address</span><input class="hi-field__input" type="url" data-setting="budgetUrl" value="' + esc(s.budgetUrl) + '" placeholder="https://" maxlength="200"></label>'
+      + '<div class="hi-field pg__wide"><span class="hi-field__label">The laptop and your apps</span><span class="pg__ctl">' + btn('secondary', 'Laptop and backups', 'data-page="laptop"', 'hard-drives') + btn('quiet', 'What’s new', 'data-page="whatsnew"', 'sparkle') + '</span></div>'
       + '</section>';
-    return c;
+    return cols('1fr 1fr', c + payCard());
   }
 
   // The kitchen timer: set, count down, ring. It lives in this browser, like the old one did.
@@ -1455,7 +1490,8 @@
   }
   function dDayClock(){
     var c = clockText(), rows = agenda().filter(function(r){ return !r.done && r.time && H.mins(r.time) >= V.nowM; }), nx = rows[0], w = WX && WX.ok ? WX : null, s = w ? sky(w.code, w.day) : null, on = litLights();
-    return '<div class="dayclock"><div class="dayclock__top"><p class="hi-caption">' + esc(dayCaption()) + '</p>' + tmPill() + '</div>'
+    var ph = photoNow();
+    return '<div class="dayclock' + (ph ? ' dayclock--photo' : '') + '"' + (ph ? ' style="--photo:url(\'photo/' + esc(ph) + '\')"' : '') + '><div class="dayclock__top"><p class="hi-caption">' + esc(dayCaption()) + '</p>' + tmPill() + '</div>'
       + '<p class="dayclock__time">' + c[0] + '<span>' + c[1] + '</span></p>'
       + '<div class="dayclock__row">' + (nx ? reading('Next', timeHtml(nx.time).replace('<small>', '<span class="hi-reading__unit">').replace('</small>', '</span>'), nx.title, true) : reading('Next', 'Nothing', 'No more plans today', true))
       + (w ? reading('Outside', deg(w.temp), s[1] + (w.sunset ? ' · sunset at ' + H.fmtTime(w.sunset) : '')) : '')
@@ -1506,6 +1542,183 @@
     try { if (key === 'del'){ if (s === e && s > 0) s--; t.value = v.slice(0, s) + v.slice(e); t.setSelectionRange(s, s); } else { t.value = v.slice(0, s) + key + v.slice(e); t.setSelectionRange(s + 1, s + 1); if (OSK.shift){ OSK.shift = false; oskShow(); } } }
     catch(x){ t.value = key === 'del' ? v.slice(0, -1) : v + key; }
     t.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // ---------- v2.20.0: the December 13 ideas ----------
+  var PUSH = null, KEYS = null, PTS = null, LAPTOP = null, PHOTOS = null, CHORES = null, NEWS = null, SLEEPV = null, PARTNER = null, PEOPLE = null, X3 = null;
+  function loadPoints(){ return api('api/points').then(function(x){ PTS = x; render(); }, function(){}); }
+  function loadPush(){ return api('api/push').then(function(x){ PUSH = x; render(); }, function(){}); }
+  function loadKeys(){ return api('api/keys').then(function(x){ KEYS = x; render(); }, function(){}); }
+  function loadLaptop(){ return api('api/laptop').then(function(x){ LAPTOP = x; render(); }, function(){}); }
+  function loadPhotos(){ return api('api/photos').then(function(x){ PHOTOS = x.photos || []; render(); }, function(){}); }
+  function loadChores(){ return api('api/chores').then(function(x){ CHORES = x; render(); }, function(){}); }
+  function loadNews(){ return api('api/whatsnew').then(function(x){ NEWS = x.apps || []; render(); }, function(){ NEWS = []; render(); }); }
+  function loadSleep(){ return api('api/sleep').then(function(x){ SLEEPV = x; render(); }, function(){}); }
+  function loadPeople(){ return api('api/partner').then(function(x){ PEOPLE = x; render(); }, function(){}); }
+  function loadX3(){ return api('api/pay/budget').then(function(x){ X3 = x; render(); }, function(){}); }
+  function hmOf(ms){ var d = new Date(ms); return H.hhmm(d.getHours() * 60 + d.getMinutes()); }
+
+  // Points: one small line on Today, the totals from every app (X9)
+  function ptsLine(){
+    if (!PTS || !shown('points') || !PTS.apps || !PTS.apps.length || company()) return '';
+    var b = PTS.best, txt = PTS.week + ' point' + (PTS.week === 1 ? '' : 's') + ' this week' + (b ? ' · ' + b.count + '-' + b.unit + ' streak' : '');
+    if (MODE === 'phone') return '<p class="pts__line">' + ico('sparkle', 'fill', 'hi-ico--sm') + esc(txt) + '</p>';
+    return '<button class="pts__line" type="button" data-page="points" aria-label="' + esc(txt + ', open points') + '">' + ico('sparkle', 'fill', 'hi-ico--sm') + esc(txt) + '</button>';
+  }
+  function pPoints(){
+    var P = PTS || { apps: [], week: 0, total: 0 };
+    var rows = (P.apps || []).map(function(a){
+      var st = (a.streaks || []).map(function(x){ return '<li>' + esc(x.name) + ': <b>' + x.count + ' ' + x.unit + (x.count === 1 ? '' : 's') + '</b></li>'; }).join('');
+      return card(a.app, cap(a.week.points + ' this week'), '<p class="pts__big">' + a.week.points + '<span class="hi-reading__unit"> points</span></p><p class="pg__quiet">' + esc(a.total + ' in all') + '</p>' + (st ? '<ul class="pts__list">' + st + '</ul>' : '<p class="pg__quiet">No streaks yet.</p>'));
+    }).join('');
+    var how = card('How Home it counts', '', '<ul class="pts__list"><li>5 for each to-do you tick (once a day each)</li><li>5 for each Inbox item you finish</li><li>10 for an alarm stopped without a snooze</li><li>10 for a day that ends with the to-do list cleared</li><li>10 for a night in bed by your lights-out time</li></ul><p class="pg__quiet">Plain numbers, counted by each app. Each app has its own switch to hide its points; Home it’s is under Settings, Home and night.</p>');
+    return pageFrame('Points', P.week + ' this week · ' + (P.apps || []).length + ' app' + ((P.apps || []).length === 1 ? '' : 's'), btn('quiet', 'Refresh', 'data-act="ptsload"', 'arrows-clockwise'),
+      '<div class="hi-page__cols pts__cols">' + (rows || card('Points', '', '<p class="pg__quiet">Points are turned off in every app.</p>')) + how + '</div>');
+  }
+
+  // Your week on Sunday evening (H5): Sunday from 4 PM, and Monday until 10 AM
+  function weekAheadTime(){ var d = now(), dd = d.getDay(), h = d.getHours(); return shown('weekahead') && ((dd === 0 && h >= 16) || (dd === 1 && h < 10)); }
+  function weekAheadData(){ return H.weekAhead(S, V.date, MONEY && MONEY.budget && MONEY.budget.bills, (WX && WX.days) || []); }
+  function weekAheadHtml(compact){
+    var w = weekAheadData(), hide = company() || ui.priv;
+    var rows = w.shifts.map(function(x){ var wd = w.work.filter(function(y){ return y.date === x.date; })[0], wx = wd && wd.wx;
+      return moneyRow('briefcase', wd && wd.snow ? 'alert' : '', H.DAYS_LONG[H.dow(x.date)] + ' ' + shiftText(x), (x.place && x.place !== 'Work' ? x.place + ' · ' : '') + H.fmtHours(x.real || x.mins) + (wx ? ' · ' + sky(wx.code, true)[1] + ', ' + deg(wx.hi) + ' / ' + deg(wx.lo) : ''), ''); }).join('') || '<p class="pg__quiet">No shifts booked for the week.</p>';
+    var bl = w.bills.map(function(b){ return billRow(b, true); }).join('');
+    var head = reading('Your week', H.fmtHours(w.mins), (w.shifts.length ? w.shifts.length + ' shift' + (w.shifts.length === 1 ? '' : 's') : 'No shifts') + (w.pay != null && !hide ? ' · about ' + H.money(w.pay) + ' before tax' : ''), true);
+    if (compact) return '<div class="hi-card wk__ahead" data-page="weekahead" role="button" tabindex="0">' + head + '<p class="pg__quiet">' + esc(dots(w.lines.slice(1).join(' '))) + '</p></div>';
+    return cols('1fr 1fr', card('Shifts', cap(H.fmtDate(w.from) + ' – ' + H.fmtDate(w.to)), head + rows, '', 'wa1') + card('Bills due that week', '', hide ? '<p class="pg__quiet">Hidden.</p>' : bl || '<p class="pg__quiet">No bills due that week.</p>', '', 'wa2'));
+  }
+  function pWeekAhead(){ var w = weekAheadData(); return pageFrame('Your week', H.fmtDate(w.from, true) + ' to ' + H.fmtDate(w.to, true), btn('secondary', 'Week', 'data-page="week"', 'calendar-blank'), weekAheadHtml(false)); }
+
+  // Sleep (H7): the last two weeks of nights, and tonight's lights-out
+  function pSleep(){
+    var X = SLEEPV || { nights: [], goal: S.settings.sleepGoal }, goal = +S.settings.sleepGoal || 450;
+    var rows = (X.nights || []).map(function(n){ var bedT = H.fmtTime(hmOf(n.bed)), up = n.up ? H.fmtTime(hmOf(n.up)) : '';
+      var dayShift = H.shiftsOn(S, H.addDays(n.d, 1))[0];
+      return meter(H.fmtDate(n.d) + ' · ' + bedT + (up ? ' to ' + up : ''), (n.mins ? minsWords(n.mins) : 'No alarm stopped') + (n.onTime === false ? ' · late' : ''), n.mins ? n.mins / goal * 100 : 0, n.onTime === false ? 'alert' : n.mins && n.mins >= goal ? 'glow' : '') + (dayShift ? '<p class="pg__quiet sl__shift">Then work at ' + esc(H.fmtTime(dayShift.start)) + '</p>' : ''); }).join('') || '<p class="pg__quiet">No nights yet. A night starts with Goodnight (or the bedroom screen going dark with everything off) and ends when you stop the alarm.</p>';
+    var nx = X.next;
+    var left = '<section class="hi-card pg__stack">' + reading('Lights out tonight', nx && nx.lightsOut ? timeHtml(nx.lightsOut).replace('<small>', '<span class="hi-reading__unit">').replace('</small>', '</span>') : '–', nx ? 'For your ' + H.fmtTime(hmOf(nx.at)) + ' alarm' : 'No alarm set for tomorrow', true)
+      + setting('Hours of sleep', '', stepperHtml('sleepGoal', goal / 60, 'h', 5, 11, 0.5, 'Hours of sleep', 'sleepgoal'))
+      + setting('Say it once in the evening', 'Half an hour before lights out, when you’re home', swHtml(S.settings.bedNudge !== 'off', 'Bedtime nudge', 'data-act="tog" data-k="bedNudge"')) + '</section>';
+    return pageFrame('Sleep', 'Goodnight to the alarm, the last two weeks', btn('secondary', 'Week', 'data-back', 'calendar-blank'), cols('320px 1fr', '<div class="hi-page__col">' + left + '</div>' + card('Nights', cap('Goal ' + minsWords(goal)), '<div class="pg__meters">' + rows + '</div>', '', 'sl')));
+  }
+
+  // The laptop (H2) and its backups (X1)
+  function gb(n){ return (n / 1e9).toFixed(n < 10e9 ? 1 : 0) + ' GB'; }
+  function pLaptop(){
+    var L = LAPTOP; if (!L) return pageFrame('Laptop', 'Checking…', '', '<section class="hi-card">' + empty('hard-drives', '', 'Asking the laptop…', '') + '</section>');
+    var d = L.disk, word = { ok: 'Running', down: 'Not answering', key: 'Not taking Home it’s key', unlinked: 'Not linked', checking: 'Being checked' };
+    var c1 = card('This laptop', cap(L.host || ''), (d ? meter('Disk', gb(d.free) + ' free of ' + gb(d.total), d.used * 100, d.used >= 0.9 ? 'alert' : '') : '')
+      + (L.mem ? meter('Memory in use', gb(L.mem.total - L.mem.free) + ' of ' + gb(L.mem.total), (1 - L.mem.free / L.mem.total) * 100, '') : '')
+      + ready(L.temp == null || L.temp < 85, L.temp == null ? 'Temperature unknown' : 'Temperature ' + L.temp + '°C', L.temp != null && L.temp >= 85 ? 'Running hot. Check that the fan isn’t blocked' : 'Fine')
+      + ready(true, 'On for ' + minsWords(Math.round(L.uptime / 60)), 'Since it last started'), '', 'lp1');
+    var c2 = card('Your apps', btn('quiet', 'What’s new', 'data-page="whatsnew"', 'sparkle', true), L.apps.map(function(a){ return ready(a.state === 'ok', a.name + (a.version ? ' ' + a.version : ''), (word[a.state] || a.state) + (a.since && a.state !== 'ok' ? ' since ' + at12(a.since) : ''), a.state === 'unlinked' || a.state === 'checking' ? 'is-waiting' : ''); }).join('')
+      + (ME && ME.owner ? '<div class="hi-card__foot">' + btn('secondary hi-btn--block', armed('applink') ? 'Tap again to link them' : 'Link my apps', 'data-act="applink"', 'link') + '<p class="pg__quiet">Makes the keys Home it, Split it, Budget it and Drive it use to talk to each other, the same as ./apps link on the laptop. Run it again after a password reset.</p></div>' : ''), '', 'lp2');
+    var b = L.backup, t = b.test;
+    var c3 = card('Backups', '', ready(!!b.last, b.last ? 'Daily copy ' + H.fmtDate(b.last) : 'No daily copy yet', 'Kept on the laptop, 30 days')
+      + ready(b.copyDir && b.copy === 'ok', b.copyDir ? (b.copy === 'ok' ? 'Copy off the laptop' + (b.newest && b.newest.copy ? ' ' + H.fmtDate(b.newest.copy) : '') : b.copy === 'fail' ? 'The copy off the laptop failed' : 'Copy off the laptop waiting') : 'No copy off the laptop', b.copyDir ? 'BACKUP_COPY_DIR' : 'Set BACKUP_COPY_DIR in home-it.env to a USB stick or a synced folder, so a dead disk doesn’t take the copies with it', b.copyDir ? '' : 'is-wrong')
+      + ready(!!(t && t.ok), t ? (t.ok ? 'Restore test ' + H.fmtDate(H.ymd(new Date(t.at))) : 'Restore test failed') : 'Not tested yet', t ? (t.ok ? 'The ' + (t.from === 'copy' ? 'copy off the laptop' : 'daily copy') + ' from ' + H.fmtDate(t.day) + ' reads back: ' + t.people + (t.people === 1 ? ' person, ' : ' people, ') + t.items + ' things' : t.why) : 'Home it reads the newest copy back every morning', t ? '' : 'is-waiting')
+      + '<div class="hi-card__foot">' + btn('secondary hi-btn--block', 'Test a restore now', 'data-act="restoretest"', 'arrows-clockwise') + '<p class="pg__quiet">Reads the copy the way a restore would and changes nothing. When the whole laptop is off, Cloudflare can email you: in its dashboard, Notifications, add “Tunnel health” for your tunnel.</p></div>', '', 'lp3');
+    return pageFrame('Laptop', 'Checked ' + at12(L.at), btn('quiet', 'Check again', 'data-act="laptopload"', 'arrows-clockwise'), cols('1fr 1fr 1fr', c1 + c2 + c3));
+  }
+  // What's new in all four apps (X7)
+  function pWhatsNew(){
+    var A = NEWS; if (!A) return pageFrame('What’s new', '', '', '<section class="hi-card">' + empty('sparkle', '', 'Reading the notes…', '') + '</section>');
+    var cards = A.map(function(a){ var n = a.notes[0]; return card(a.name, cap(a.installed ? 'You have ' + a.installed : ''), n ? '<p class="hi-caption">' + esc('v' + n.version + ' · ' + n.date) + '</p><p class="wn__lead">' + esc(n.lead) + '</p><ul class="pts__list">' + n.items.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'
+      + (a.installed && n.version !== a.installed ? '<p class="pg__quiet">Newer than yours. The laptop updates by itself when a release is out.</p>' : '') : '<p class="pg__quiet">No notes found.</p>', '', 'wn' + a.id); }).join('');
+    return pageFrame('What’s new', 'Home it, Split it, Budget it and Drive it', '', '<div class="hi-page__cols wn__cols">' + cards + '</div>');
+  }
+
+  // Settings: notifications, the iPhone glance and share sheet (H1, X4, X5)
+  function pushSupported(){ return 'serviceWorker' in navigator && 'PushManager' in window; }
+  function b64bytes(s){ var p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+  function pushOn(){
+    if (!pushSupported()) return Promise.reject(new Error(/iPhone|iPad/.test(navigator.userAgent) ? 'On an iPhone, add Home it to the Home Screen first (Share, Add to Home Screen), open it from there, then turn this on.' : 'This browser can’t show notifications.'));
+    return Notification.requestPermission().then(function(ok){
+      if (ok !== 'granted') throw new Error('Notifications are blocked for Home it. Allow them in the phone’s settings.');
+      return navigator.serviceWorker.register('sw.js').then(function(){ return navigator.serviceWorker.ready; }).then(function(reg){
+        return reg.pushManager.getSubscription().then(function(sub){ return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64bytes(PUSH.key) }); });
+      }).then(function(sub){ return api('api/push/subscribe', sub.toJSON()); }).then(function(j){ PUSH = j; ui.pushHere = true; toast(j.msg); render(); });
+    });
+  }
+  function pushOff(){ return navigator.serviceWorker.ready.then(function(reg){ return reg.pushManager.getSubscription(); }).then(function(sub){ if (!sub) return; return api('api/push/unsubscribe', { endpoint: sub.endpoint }).then(function(j){ PUSH = j; return sub.unsubscribe(); }); }).then(function(){ ui.pushHere = false; render(); }); }
+  function checkPushHere(){ if (!pushSupported() || DEMO) return; navigator.serviceWorker.getRegistration().then(function(reg){ return reg && reg.pushManager.getSubscription(); }).then(function(sub){ var v = !!sub; if (v !== ui.pushHere){ ui.pushHere = v; render(); } }, function(){}); }
+  function pushCard(){
+    var P = PUSH; if (!P) return card('Notifications', '', '<p class="pg__quiet">Loading…</p>');
+    var here = MODE === 'phone' ? (ui.pushHere ? setting('This phone', 'Gets Home it’s notifications', swHtml(true, 'Notifications on this phone', 'data-act="pushoff"')) : setting('This phone', pushSupported() ? 'Turn on to get them here' : 'Add Home it to the Home Screen first', swHtml(false, 'Notifications on this phone', 'data-act="pushon"')))
+      : '<p class="pg__quiet">' + (P.phones ? P.phones + (P.phones === 1 ? ' phone gets' : ' phones get') + ' them.' : 'No phone gets them yet.') + ' Turn them on from your phone: open Home it there, This phone, Notifications. On an iPhone, add Home it to the Home Screen first.</p>';
+    return card('Notifications', P.phones ? btn('quiet', 'Send a test', 'data-act="pushtest"', 'bell-ringing', true) : '', here
+      + P.kinds.map(function(k){ return setting(k.name, k.k === 'start' ? 'A few minutes before you leave: one tap opens Start car' : '', swHtml(k.on, k.name, 'data-act="pushkind" data-k="' + k.k + '" data-on="' + (k.on ? 0 : 1) + '"')); }).join(''), '', 'np');
+  }
+  function glanceScript(){
+    var base = location.origin;
+    return '// Home it glance for Scriptable (a free iPhone app). Paste your key below.\nconst KEY = "PASTE-YOUR-GLANCE-KEY";\nconst r = new Request("' + base + '/api/glance");\nr.headers = { Authorization: "Bearer " + KEY };\nconst g = await r.loadJSON();\nconst w = new ListWidget();\nw.backgroundColor = new Color("#12100e");\nconst line = (t, size, op) => { const x = w.addText(t); x.font = Font.semiboldSystemFont(size); x.textColor = new Color("#f5f1e8", op || 1); };\nif (g.hidden) line("Hidden: company mode", 14);\nelse {\n  if (g.safe) line(g.safe, 22); if (g.safe) line("safe to spend", 11, 0.6);\n  if (g.nextBill) line(g.nextBill.text, 12);\n  if (g.owed) line((g.owe ? "You owe " : "Owed ") + g.owed, 12);\n}\nif (g.nextShift) line("Work " + g.nextShift.text, 12);\nif (g.points != null) line(g.points + " points this week", 11, 0.6);\nw.refreshAfterDate = new Date(Date.now() + 15 * 60e3);\nScript.setWidget(w); Script.complete();';
+  }
+  function keysCard(){
+    var K = KEYS || {}, nk = ui.newKey;
+    var row = function(kind, name, note){ var x = K[kind]; return setting(name, x ? 'Made ' + H.fmtDate(H.ymd(new Date(x.at))) + (x.used ? ' · last used ' + H.fmtDate(H.ymd(new Date(x.used))) : ' · not used yet') : note,
+      '<span class="pg__ctl">' + btn('secondary', x ? 'New key' : 'Make a key', 'data-act="keymake" data-k="' + kind + '"', '', true) + (x ? iconBtn('trash', 'Remove the ' + name + ' key', 'data-act="keydrop" data-k="' + kind + '"', true) : '') + '</span>'); };
+    var shown1 = nk ? '<div class="hi-notice"><div class="hi-notice__text"><p class="hi-notice__title">Your new ' + (nk.kind === 'glance' ? 'glance' : 'add') + ' key. Copy it now: it isn’t shown again.</p><code class="mu__code">' + esc(nk.key) + '</code></div>' + btn('secondary', 'Copy', 'data-act="copy" data-v="' + esc(nk.key) + '"', 'copy', true) + '</div>' : '';
+    return card('iPhone', '', shown1
+      + row('glance', 'Home Screen glance', 'Safe to spend, the next bill, your next shift, who owes you. Read only')
+      + '<p class="pg__quiet">In the free Scriptable app, make a script, paste this in, put your key in it, then add a Scriptable widget to the Home Screen and pick the script.</p>' + btn('quiet', 'Copy the script', 'data-act="copy" data-v="' + esc(glanceScript()) + '"', 'copy', true)
+      + row('add', 'Add from the Share sheet', 'Adds a to-do, a shopping item or an Inbox note. Can’t read or change anything else')
+      + '<p class="pg__quiet">In Shortcuts: new shortcut, Show in Share Sheet on, receive Text. Add “Get Contents of URL”: ' + esc(location.origin) + '/api/quick, Method POST, header Authorization = Bearer and your key, Request Body JSON with t = Shortcut Input and list = todo (or shop, or inbox). Name it “Add to Home it”. Split it and Budget it have their own.</p>', '', 'ik');
+  }
+  function setPhoneSet(){ return cols('1fr 1fr', pushCard() + keysCard()); }
+
+  // Settings, Pay: the rules that make the pay match the stub (H3)
+  function payCard(){
+    var s = S.settings, X = X3 || {};
+    return card('Pay rules', '', '<label class="hi-field"><span class="hi-field__label">Pay rate, per hour</span><input class="hi-field__input" type="number" min="0" max="1000" step="0.25" inputmode="decimal" data-setting="rate" value="' + esc(s.rate || '') + '" placeholder="18.00"><span class="hi-field__hint">Before tax. Pay shows once it’s set</span></label>'
+      + setting('Unpaid break', 'Taken off each long shift', stepperHtml('brk', +s.brk || 0, 'min', 0, 120, 15, 'Unpaid break', 'paystep'))
+      + setting('On shifts longer than', '', stepperHtml('brkAfter', s.brkAfter == null ? 5 : +s.brkAfter, 'h', 0, 12, 0.5, 'On shifts longer than', 'paystep'))
+      + setting('Overtime after', 'Time and a half past this many hours a week. 0 is off', stepperHtml('otAfter', +s.otAfter || 0, 'h', 0, 80, 1, 'Overtime after', 'paystep'))
+      + setting('Ontario public holidays', 'Time and a half for hours worked, plus public holiday pay', swHtml(s.holPay !== 'off', 'Public holiday pay', 'data-act="tog" data-k="holPay"'))
+      + '<label class="hi-field"><span class="hi-field__label">A payday</span><input class="hi-field__input" type="date" data-setting="payDay" value="' + esc(s.payDay || '') + '"><span class="hi-field__hint">Any one, past or coming. Budget it’s payday wins when it knows one</span></label>'
+      + '<div class="hi-field"><span class="hi-field__label">Pay comes</span>' + segHtml('payEvery', [['week', 'Weekly'], ['2weeks', 'Every 2 weeks'], ['semi', 'Twice a month'], ['month', 'Monthly']], s.payEvery || '2weeks', 'Pay comes') + '</div>'
+      + (X.at ? '<p class="pg__quiet">' + esc(X.ok ? 'Budget it: ' + X.text : 'Budget it didn’t take your hours: ' + X.why) + '</p>' : ''), '', 'pr');
+  }
+
+  // Photos behind the idle clock (H12)
+  function photoNow(){
+    if (!PHOTOS || !PHOTOS.length || S.settings.photos === 'off' || level() !== 'open' || company()) return '';
+    var each = (+S.settings.photoMins || 5) * 60e3; return PHOTOS[Math.floor(Date.now() / each) % PHOTOS.length];
+  }
+  function photosCard(){
+    var list = PHOTOS || [];
+    var grid = list.length ? '<div class="ph__grid">' + list.slice(-12).reverse().map(function(id){ return '<div class="ph__item"><img src="photo/' + esc(id) + '" alt="" loading="lazy">' + iconBtn(armed('phdel' + id) ? 'warning' : 'trash', armed('phdel' + id) ? 'Tap again to remove' : 'Remove this photo', 'data-act="phdel" data-v="' + esc(id) + '"', true) + '</div>'; }).join('') + '</div>' : '<p class="pg__quiet">No photos yet.</p>';
+    return card('Photos on the bedroom screen', cap(list.length ? list.length + ' photo' + (list.length === 1 ? '' : 's') : ''), setting('Behind the idle clock', 'Never at night or while the screen is held back', swHtml(S.settings.photos !== 'off', 'Photos on the idle clock', 'data-act="tog" data-k="photos"'))
+      + setting('Each photo stays', '', stepperHtml('photoMins', +S.settings.photoMins || 5, 'min', 1, 60, 1, 'Each photo stays', 'photostep'))
+      + '<label class="hi-btn hi-btn--secondary hi-btn--block ph__add">' + ico('folder-simple') + 'Add photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-photos hidden></label>' + grid, '', 'ph');
+  }
+  // Share my week (H6)
+  function shareCard(){
+    var X = PEOPLE; if (!X) return '';
+    if (!X.people.length) return card('Share my week', '', '<p class="pg__quiet">Once someone else has their own Home it sign-in here (Settings, Who’s home, Invite), you can show your shifts and plans beside theirs on Week.</p>');
+    return card('Share my week', '', '<div class="hi-field"><span class="hi-field__label">Show my shifts and plans on</span>' + chipsHtml('share', [['', 'Nobody']].concat(X.people.map(function(p){ return [p.id, p.name + '’s Week']; })), X.shareWith || '', 'Share my week with') + '</div>'
+      + (X.mine ? '<p class="pg__quiet">' + esc(X.mine) + ' shares their week with you: it shows on your Week in a second colour.</p>' : '<p class="pg__quiet">Only your shifts and your own events are shown, never your money or lists.</p>'), '', 'sw');
+  }
+  // Away for days (H11), under Settings, TV, PS5 and away
+  function awayDaysCard(){
+    return card('Away for days', '', '<p class="pg__quiet">After a whole day away:</p>'
+      + setting('Lights that look lived-in', 'All lights on soon after sunset, off around 10:30, a little different each night', swHtml(S.settings.awayLights === 'on', 'Lights that look lived-in', 'data-act="tog" data-k="awayLights"'))
+      + setting('All fine at home', 'A note on your phone at 6 PM: lights, weather warnings, your apps', swHtml(S.settings.awayNote !== 'off', 'All fine at home note', 'data-act="tog" data-k="awayNote"'))
+      + setting('Quiet alarms', 'Alarms and reminders don’t ring in the empty house. Timers still do', swHtml(S.settings.awayQuiet !== 'off', 'Quiet alarms while away', 'data-act="tog" data-k="awayQuiet"')), '', 'ad');
+  }
+  // The phone: "Start the car?" from the notification (H4). Two taps, as always: nothing starts by itself.
+  function carAskSheet(){
+    var sh = V && V.shift && (V.phase === 'before' || V.phase === 'soon') ? V.shift : null, plan = CAR && CAR.plan;
+    return sheetWrap('ca', 'Start the car?', (sh ? 'Leave at ' + H.fmtTime(H.hhmm(V.leaveM)) + ' for your ' + H.fmtTime(sh.start) + ' shift. ' : '') + (plan ? 'It warms up for ' + plan.minutes + ' min to ' + plan.temp + '°, then shuts off.' : 'It warms up, then shuts off.'),
+      '', btn('secondary', 'Not now', 'data-close') + btn('primary', 'Start car', 'data-act="cstart"', 'car-profile'));
+  }
+
+  function upPhotos(files){
+    if (!files.length) return;
+    toast('Adding ' + files.length + ' photo' + (files.length === 1 ? '' : 's') + '…');
+    files.reduce(function(p, f){ return p.then(function(){ return fetch('api/photos', { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream' }, body: f, credentials: 'same-origin' })
+      .then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j.error || 'That photo didn’t go'); PHOTOS = j.photos; }); }); }); }, Promise.resolve())
+      .then(function(){ toast('Added to the bedroom screen'); render(); }, oops);
   }
 
   // ---------- sheets: one small job over the screen ----------
@@ -1608,6 +1821,7 @@
           : btn(armed('sdel1') ? 'danger' : 'quiet', armed('sdel1') ? 'Tap again' : 'Remove', 'data-act="sdel1"', 'trash')) : btn('secondary', 'Cancel', 'data-close'))
         + btn('primary', shs ? 'Save' : 'Add shift', 'data-act="ssave2"', shs ? 'check' : 'plus'), 'pg__wsheet');
     }
+    if (sh === 'carask') return CAR && CAR.linked ? carAskSheet() : '';
     if (sh === 'carstart'){
       var plan = Object.assign({}, CAR && CAR.plan || {}), p = CAR && CAR.prefs || {};
       var v = function(k){ return fv('c_' + k, plan[k]); };
@@ -1657,7 +1871,7 @@
   }
 
   // ---------- draw ----------
-  var PAGEFN = { lists: pLists, week: pWeek, pay: pPay, event: pEvent, inbox: pInbox, weather: pWeather, car: pCar, carlink: pCarLink, money2: pMoney2, settings: pSettings, phone: pPhone };
+  var PAGEFN = { points: pPoints, weekahead: pWeekAhead, sleep: pSleep, laptop: pLaptop, whatsnew: pWhatsNew, lists: pLists, week: pWeek, pay: pPay, event: pEvent, inbox: pInbox, weather: pWeather, car: pCar, carlink: pCarLink, money2: pMoney2, settings: pSettings, phone: pPhone };
   // The " · " between details never ends a line or starts the next one: each detail becomes a piece that wraps whole.
   function wholeDetails(rootEl){
     var els = rootEl.querySelectorAll('.hi-money__note, .hi-notice__note, .hi-shift small, .hi-setting__note, .pg__quiet');
@@ -1734,12 +1948,33 @@
   function refreshCar(j){ if (j && 'linked' in j) { CAR = j; render(); } else loadCar(); return j; }
   function setSetting(key, value){ return op('settings.set', { key: key, value: value }); }
   var ACT = {
+    // v2.20.0
+    tog: function(t, d){ setSetting(d.k, S.settings[d.k] === 'off' ? 'on' : 'off').then(function(){ if (d.k === 'points') loadPoints(); }); },
+    ptsload: function(){ loadPoints(); },
+    pushon: function(){ pushOn().catch(oops); },
+    pushoff: function(){ pushOff().then(function(){ toast('Notifications off for this phone'); }, oops); },
+    pushkind: function(t, d){ post('api/push/kind', { k: d.k, on: d.on === '1' }).then(function(j){ PUSH = j; render(); }, oops); },
+    pushtest: function(){ post('api/push/test', {}).catch(oops); },
+    keymake: function(t, d){ if (KEYS && KEYS[d.k] && !armed('key' + d.k)) return arm('key' + d.k); ui.arm = ''; post('api/keys', { kind: d.k }).then(function(j){ ui.newKey = { kind: d.k, key: j.key }; KEYS = j; render(); }, oops); },
+    keydrop: function(t, d){ if (!armed('kdrop' + d.k)) return arm('kdrop' + d.k); ui.arm = ''; post('api/keys', { kind: d.k, off: true }).then(function(j){ ui.newKey = null; KEYS = j; render(); }, oops); },
+    copy: function(t, d){ copyText(d.v); },
+    laptopload: function(){ loadLaptop(); },
+    restoretest: function(){ post('api/laptop/restore-test', {}).then(loadLaptop, oops); },
+    applink: function(){ if (!armed('applink')) return arm('applink'); ui.arm = ''; toast('Linking your apps… this takes up to a minute.'); post('api/apps/link', {}).then(function(){ loadLaptop(); loadMoney(); }, oops); },
+    phdel: function(t, d){ if (!armed('phdel' + d.v)) return arm('phdel' + d.v); ui.arm = ''; post('api/photos/del', { id: d.v }).then(function(j){ PHOTOS = j.photos; render(); }, oops); },
+    photostep: function(t, d){ var n = Math.max(+d.min, Math.min(+d.max, (+S.settings.photoMins || 5) + +d.d)); S.settings.photoMins = n; render(); clearTimeout(ACT.phT); ACT.phT = setTimeout(function(){ setSetting('photoMins', n); }, 700); },
+    paystep: function(t, d){ var cur = S.settings[d.k] == null ? (d.k === 'brkAfter' ? 5 : 0) : +S.settings[d.k], n = Math.max(+d.min, Math.min(+d.max, Math.round((cur + +d.d) * 2) / 2));
+      if (d.k === 'otAfter' && n > 0 && n < 30) n = +d.d > 0 ? 30 : 0;   // overtime is off (0) or 30 to 80 hours
+      S.settings[d.k] = n; render(); clearTimeout(ACT['pt' + d.k]); ACT['pt' + d.k] = setTimeout(function(){ setSetting(d.k, n).then(loadX3); }, 700); },
+    sleepgoal: function(t, d){ var n = Math.max(300, Math.min(660, (+S.settings.sleepGoal || 450) + +d.d * 60)); S.settings.sleepGoal = n; render(); clearTimeout(ACT.slT); ACT.slT = setTimeout(function(){ setSetting('sleepGoal', n).then(loadSleep); }, 700); },
     vtrain: function(){ post('api/voice/train', { act: 'start' }).then(function(){ toast('Voice training started. Read the sentence at the bottom.'); }, oops); },
     wskip: function(t, d){ op('words.skip', { w: d.v }); },
     wyes: function(t, d){ teachWord(d.v, d.g, 'auto'); },
     wforget: function(t, d){ op('words.forget', { id: d.v }); },
     f: function(t, d){
       if (d.k === 'wake') return setSetting('wake', d.v);   // settings that save as soon as they're picked
+      if (d.k === 'payEvery') return setSetting('payEvery', d.v);
+      if (d.k === 'share') return post('api/partner', { with: d.v }).then(function(j){ PEOPLE = Object.assign({}, PEOPLE, j); render(); }, oops);
       if (d.k === 'mudev') return post('api/music/setup', { device: d.v }).then(function(j){ MUSIC = j; render(); }, oops);
       // Warmth and Run time on Settings > Car save as soon as they are picked (they only changed a draft that nothing read, so a tap did nothing)
       if (d.k === 'cwarm' || d.k === 'cextra'){ var cb = {}; cb[d.k === 'cwarm' ? 'warmer' : 'extra'] = +d.v; if (CAR && CAR.prefs) CAR.prefs[d.k === 'cwarm' ? 'warmer' : 'extra'] = +d.v; render(); return post('api/car/prefs', cb).then(refreshCar, function(e){ loadCar(); oops(e); }); }
@@ -2077,6 +2312,7 @@
     if (f === 'time' && ui.page === 'event' && ui.evDay){ var dc = document.querySelector('.ev__day'); if (dc) dc.outerHTML = dayCard(ui.evDay[0], e.target.value, ui.evDay[1]); }
   });
   document.addEventListener('change', function(e){
+    if (e.target.hasAttribute && e.target.hasAttribute('data-photos')){ upPhotos(Array.prototype.slice.call(e.target.files || [])); e.target.value = ''; return; }
     var s = e.target.closest('.hi-slider');
     if (s){ ui.dragging = false; busy('dim', function(){ return lightsSet(s.dataset.level, { on: true, dimming: +e.target.value }); }); return; }
     var k = e.target.dataset && e.target.dataset.setting;
@@ -2172,7 +2408,10 @@
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
     }
     setInterval(tick, 1000);
-    window.addEventListener('hashchange', function(){ var h = location.hash.slice(1); if (h && h !== ui.screen && (MODE === 'phone' ? ['today', 'house'] : ['today', 'room', 'money', 'inbox', 'week']).indexOf(h) >= 0) go(h); });
+    // "Start the car?" from a phone notification opens Home it at #carstart: the sheet asks, and you tap (H4)
+    var carHash = function(){ if (MODE === 'phone' && location.hash === '#carstart'){ ui.sheet = 'carask'; loadCar(); try { history.replaceState(null, '', location.pathname); } catch(e){} render(); return true; } return false; };
+    carHash(); setInterval(function(){ if (!DEMO && level() === 'open') loadPoints(); }, 10 * 60e3);
+    window.addEventListener('hashchange', function(){ if (carHash()) return; var h = location.hash.slice(1); if (h && h !== ui.screen && (MODE === 'phone' ? ['today', 'house'] : ['today', 'room', 'money', 'inbox', 'week']).indexOf(h) >= 0) go(h); });
   }
   start();
 })();

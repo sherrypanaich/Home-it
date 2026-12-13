@@ -96,7 +96,7 @@ module.exports.heldBack = function heldBack(level, p, m, body) {
 module.exports.strip = function strip(H, s, level) {
   if (level === 'open') return s;
   const set = { ...s.settings, rate: 0, splitUrl: '', budgetUrl: '', calUrl: s.settings.calUrl ? 'set' : '' };
-  if (level === 'house') return { ...s, settings: set, inbox: [], cals: (s.cals || []).map(c => ({ id: c.id, name: c.name, color: c.color, url: '' })) };
+  if (level === 'house') return { ...s, settings: set, inbox: [], sleep: [], cals: (s.cals || []).map(c => ({ id: c.id, name: c.name, color: c.color, url: '' })) };
   const b = H.blank();
   return { ...b, settings: { ...b.settings, look: set.look, nightFrom: set.nightFrom, nightTo: set.nightTo, idle: set.idle, dimScreen: set.dimScreen, city: set.city, lat: set.lat, lon: set.lon, holidays: 'off', voice: set.voice, wake: set.wake } };
 };

@@ -42,7 +42,8 @@ test('the shifts toward the next pay', () => {
   s.shifts.push({ id: 'a', date: '2026-11-27', start: '09:00', end: '17:00' }, { id: 'b', date: '2026-11-30', start: '09:00', end: '17:00' },
     { id: 'c', date: '2026-12-05', start: '09:00', end: '13:00' }, { id: 'd', date: '2026-12-08', start: '09:00', end: '15:00' }, { id: 'e', date: '2026-12-11', start: '09:00', end: '17:00' });
   // paid Nov 27, next Dec 11: Nov 30 worked, Dec 5 still to come at 10 AM, Dec 8 scheduled, the 27th and the 11th not in it
-  assert.deepEqual(H.payHours(s, { last: '2026-11-27', next: '2026-12-11' }, '2026-12-05', 10 * 60), { from: '2026-11-28', until: '2026-12-11', worked: 480, planned: 600, rate: 20, gross: 360 });
+  const ph = H.payHours(s, { last: '2026-11-27', next: '2026-12-11' }, '2026-12-05', 10 * 60);
+  assert.deepEqual({ from: ph.from, until: ph.until, worked: ph.worked, planned: ph.planned, rate: ph.rate, gross: ph.gross }, { from: '2026-11-28', until: '2026-12-11', worked: 480, planned: 600, rate: 20, gross: 360 });
   assert.equal(H.payHours(s, { last: '2026-11-27', next: '2026-12-11' }, '2026-12-05', 14 * 60).worked, 720);
   s.settings.rate = 0; assert.equal(H.payHours(s, null, '2026-12-05', 600).gross, null);
 });

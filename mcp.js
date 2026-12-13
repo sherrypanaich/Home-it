@@ -758,6 +758,8 @@ button{width:100%;margin-top:18px;font:inherit;font-weight:800;font-size:1rem;pa
       } }
   ];
 
+  if (h.moreTools) tools.push(...h.moreTools());   // v2.20.0: points, the week ahead, pay period, sleep, laptop health (tools-more.js)
+
   // ---------- ready-made routines (MCP prompts): wording that works with the tools above ----------
   // Each is one message, as the person would say it. The same six names are used across Home it, Split it and Budget it;
   // each app offers the ones that use its own tools. Home it's settings page shows them with a Copy button too.
