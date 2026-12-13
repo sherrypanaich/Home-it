@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 
-module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped = () => {}, removed = () => {}, now = () => Date.now(), tickMs = 5000 }) {
+module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped = () => {}, removed = () => {}, skip = () => false, skipped = () => {}, now = () => Date.now(), tickMs = 5000 }) {
   const FILE = path.join(DATA_DIR, 'alarms.json');
   let all = {};
   all = require('./sidefile').readJson(FILE, () => ({}));   // a damaged file is kept aside and its copy put back
@@ -87,7 +87,7 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped =
   function snooze(uid, mins = 9) {
     const r = ringing.get(uid); if (!r) return null;
     ringing.delete(uid); ring(uid, { stop: true, id: r.a.id });
-    const a = Object.assign({}, r.a, { id: rid(), at: now() + mins * 60e3, music: false });
+    const a = Object.assign({}, r.a, { id: rid(), at: now() + mins * 60e3, music: false, snoozed: true });
     delete a.days; delete a.auto; delete a.for; delete a.light;   // the snooze rings once; the repeat is already set for its next day
     mine(uid).push(a); mine(uid).sort((x, y) => x.at - y.at); save(); changed(uid);
     return a;
@@ -105,6 +105,9 @@ module.exports = function alarms({ DATA_DIR, changed, ring = () => {}, stopped =
         // One rings at a time, so each can be stopped or snoozed: the earliest rings, and the others (two in the same
         // minute, or one that comes while another is ringing) wait a minute and ring after it.
         const live = due.filter(a => t - a.at <= 30 * 60e3);   // the laptop was off: don't ring for something long gone
+        // Away for days with quiet alarms on (Home it v2.20.0): an alarm due in the empty house is let go without ringing
+        let quietNow = []; try { quietNow = live.filter(a => skip(uid, a)); } catch {}
+        for (const a of quietNow) { live.splice(live.indexOf(a), 1); try { skipped(uid, a); } catch {} }
         const first = ringing.has(uid) ? null : live[0];
         for (const a of live) if (a !== first) {
           const later = Object.assign({}, a, { at: t + 60e3 }); delete later.days;   // its repeat is already set for its next day

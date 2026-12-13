@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const readline = require('readline');
 const zlib = require('zlib');
 
-const VERSION = '2.19.0';
+const VERSION = '2.20.0';
 // Optional settings file next to this one: KEY=value per line (see home-it.env.example).
 try {
   for (const line of fs.readFileSync(path.join(__dirname, 'home-it.env'), 'utf8').split(/\r?\n/)) {
@@ -69,7 +69,7 @@ function load(file, empty, fallbacks = []) {
 // The smaller files: a daily .bak next to each (put back by sidefile.js when one is damaged) and a dated copy of all of
 // them in data/backups (side-YYYY-MM-DD.json), 30 kept, like db.json's
 const SIDE = require('./sidefile');
-const SIDE_FILES = ['lock.json', 'devices.json', 'lights.json', 'routines.json', 'alarms.json', 'spotify.json', 'car.json', 'oauth.json', 'backlight.json', 'voice-print.json'];
+const SIDE_FILES = ['lock.json', 'devices.json', 'lights.json', 'routines.json', 'alarms.json', 'spotify.json', 'car.json', 'oauth.json', 'backlight.json', 'voice-print.json', 'push.json'];
 const sideBackups = () => { try { return fs.readdirSync(BACKUP_DIR).filter(f => /^side-\d{4}-\d\d-\d\d\.json$/.test(f)).sort().reverse().map(f => path.join(BACKUP_DIR, f)); } catch { return []; } };
 function backupSide() {
   const day = H.ymd(new Date()), f = path.join(BACKUP_DIR, `side-${day}.json`), all = {};
@@ -141,13 +141,16 @@ const withCal = uid => { const s = stateOf(uid), c = calFor(uid); return c.rows.
 const levelFor = (uid, req) => sessionOf(req)?.kiosk ? lock.level(uid) : 'open';
 const viewFor = (uid, req) => {
   const c = calFor(uid), lv = levelFor(uid, req), open = lv === 'open';
-  return { me: { name: nameFor(uid), kiosk: !!sessionOf(req)?.kiosk, laptop: isDirect(req) }, version: VERSION, today: today(), state: LOCK.strip(H, withCal(uid), lv), cal: open ? c.state : '', cals: open ? c.cals : [], lock: { ...lock.view(uid), level: lv } };
+  return { me: { name: nameFor(uid), kiosk: !!sessionOf(req)?.kiosk, laptop: isDirect(req), owner: !!users.users[uid]?.owner || ownerUid() === uid }, version: VERSION, today: today(), state: LOCK.strip(H, withCal(uid), lv), cal: open ? c.state : '', cals: open ? c.cals : [], lock: { ...lock.view(uid), level: lv },
+    partner: open && extras ? extras.partnerOf(uid) : null };
 };
+let extras = null;  // extras.js (v2.20.0): notifications, laptop health, the glance, points... made further down
 let plans = null;   // plans.js, made further down: the work alarm follows the shifts and settings as they change
 function applyOp(uid, op, args) {
   const s = stateOf(uid), msg = H.apply(s, op, args, { today: today(), rid, now: Date.now() });
   saveDb();
   if (plans && /^(shift|settings|plan)\./.test(op)) { try { plans.planWake(uid); } catch {} }
+  if (extras && (/^shift\./.test(op) || (op === 'settings.set' && /^(rate|brk|brkAfter|otAfter|holPay)$/.test(String(args && args.key))))) extras.shiftsChanged(uid);   // Budget it hears the new hours (X3)
   return msg;
 }
 
@@ -250,7 +253,8 @@ async function kioskNeedsPhone(req, p, m, url) {
   if (p === '/api/away/settings') return (await readBody(req)).mac != null;
   if (p === '/api/lock/set' || p === '/api/away/partner') return true;   // the PIN and whose phones count: changed from your phone, or here while it is home
   if (p === '/api/kiosk') return !(await readBody(req)).on;   // turning the bedroom-screen mark off would drop every check on this list
-  if (p === '/api/assistant/signout') return true;   // signing your assistants out is done from your phone, or here while it is home
+  if (p === '/api/assistant/signout') return true;
+  if (m === 'POST' && (p === '/api/apps/link' || p === '/api/keys' || p === '/api/partner' || p === '/api/push/subscribe')) return true;   // keys, linking and sharing are done from your phone, or here while it is home
   if (p.startsWith('/api/alexa/')) return true;   // Alexa: the skill, linking, the voice code and the money switch, the same way
   if (p === '/api/car/lock') return (await readBody(req)).on === false;
   return /^\/api\/car\/(start|link|code-send|code|pick|forget|passenger)$/.test(p);
@@ -329,7 +333,8 @@ const mcp = require('./mcp')({ DATA_DIR, users: () => users, findUser, checkLogi
   weather: uid => weatherFor(stateOf(uid).settings), money: uid => moneyFor(uid),
   lights: new Proxy({}, { get: (_, k) => lights[k] }), devices: new Proxy({}, { get: (_, k) => devices[k] }), voice: (uid, t) => runVoice(uid, t),
   needsCode: uid => accounts.needsCode(uid), checkCode: (uid, code) => accounts.checkCode(uid, code),
-  dayNow: uid => dayNow(uid), alerts: uid => alertsFor(uid), nightCheck: uid => plans.nightCheck(uid), carReading: (uid, fresh) => car.reading(uid, fresh), lock: new Proxy({}, { get: (_, k) => lock[k] }) });
+  dayNow: uid => dayNow(uid), alerts: uid => alertsFor(uid), nightCheck: uid => plans.nightCheck(uid), carReading: (uid, fresh) => car.reading(uid, fresh), lock: new Proxy({}, { get: (_, k) => lock[k] }),
+  moreTools: () => require('./tools-more')({ H, stateOf: uid => withCal(uid), today, money: uid => moneyFor(uid), extras: new Proxy({}, { get: (_, k) => extras[k] }) })() });
 const accounts = require('./accounts')({ appName: 'Home it', envFile: 'home-it.env', cookieName: 'hi', tagline: '',
   users: () => users, saveUsers, endSessions, docs: () => ({}), saveDb: () => {}, broadcast: () => {}, hashPw, findUser, setCookie, cookies, clientIp, misses,
   noteMiss, tooManyTries, slowDown, signedIn, codeMiss: TRIES.codeMiss, codesBlocked: TRIES.codesBlocked, nameFor, readBody, send, file, secure, SESSION_DAYS });
@@ -406,6 +411,7 @@ function headsUp(uid, kind, state, since) {
     ? { t: name + ' stopped accepting Home it’s key', kind: 'todo', p: 'med', note: `This happens after a password reset in ${name}, or when the key is removed there. Your money cards and voice use it. To link again, run ./apps link YOURNAME on the laptop (or node server.js link-${kind} YOURNAME in the Home it folder).` }
     : { t: name + ' isn’t answering', kind: 'info', note: `Home it hasn’t reached it since ${at}. The laptop may be busy, or the app stopped. ./apps status on the laptop shows it, and ./apps start starts it again.` };
   try { applyOp(uid, 'inbox.add', Object.assign(card, { from: 'Home it', key, reopen: true })); changed(uid); } catch (e) { console.error('App heads-up:', e.message); }
+  if (extras) extras.appDown(uid, name, state);   // and the phone, when notifications are on
 }
 async function watchApps() {
   for (const [uid, u] of Object.entries(users.users)) for (const kind of Object.keys(APPS)) {
@@ -474,7 +480,8 @@ async function isDark(uid) {
 }
 const devices = require('./devices')({ DATA_DIR, readBody, send, changed, lights, isDark,
   passengerOf: uid => { const p = car.passengerOf(uid); return p && p.mac ? p : null; },
-  onAway: (uid, k) => { routines.fire(uid, k).catch(() => {}); }, onWho: uid => changed(uid) });
+  onAway: (uid, k) => { routines.fire(uid, k).catch(() => {}); if (k === 'leave' && extras) extras.left(uid); }, onWho: uid => changed(uid) });
+lights.skipWhen(uid => devices.awayState(uid) === 'away');   // light schedules don't switch lights on in an empty house
 // The at-home rule (lock.js): open when your phone is home, a PIN when it isn't, a little lighter when your partner is home
 const LOCK = require('./lock');
 const lock = LOCK({ DATA_DIR, who: uid => devices.who(uid), changed: uid => changed(uid),
@@ -534,7 +541,9 @@ const alarms = require('./alarms')({ DATA_DIR, changed: uid => changed(uid), tic
   if (!d.stop && !screensOf(uid)) sayAloud(d.say, { chime: true });
   if (d.first && d.music && spotify.linked(uid)) spotify.act(uid, { act: 'resume' }).catch(() => {});
   if (d.first && d.kind === 'alarm') routines.fire(uid, 'alarm').catch(() => {});
-}, stopped: (uid, a) => plans && plans.stopped(uid, a), removed: (uid, a) => plans && plans.removed(uid, a) });
+  if (extras) extras.rang(uid, d);
+}, stopped: (uid, a) => { if (extras) extras.stopped(uid, a); return plans && plans.stopped(uid, a); }, removed: (uid, a) => plans && plans.removed(uid, a),
+  skip: (uid, a) => !!(extras && extras.skipAlarm(uid, a)), skipped: (uid, a) => console.log(`Away for days: the ${new Date(a.at).toTimeString().slice(0, 5)} ${a.kind} didn’t ring in the empty house`) });
 // Something Home it says by itself (a heads-up, the morning summary): spoken like a voice answer and shown on open screens.
 async function announce(uid, text, o = {}) {
   if (!text) return;
@@ -583,6 +592,12 @@ const routines = require('./routines')({ DATA_DIR, readBody, send, changed, isHo
     if (a.k === 'inbox') { applyOp(uid, 'inbox.add', { t: a.t, kind: 'info', from: r.name, key: 'routine:' + r.id + ':' + today() }); changed(uid); return 'Added to your inbox'; }
     return '';
   } });
+// v2.20.0 (extras.js): phone notifications, laptop health and the backup check, the iPhone glance and share sheet,
+// shifts to Budget it, bedtime, Away for days, photos, your partner's week, points from all four apps, chores and What's new
+extras = require('./extras')({ DATA_DIR, H, stateOf, applyOp, changed, today, send, users: () => users, saveUsers, version: VERSION, nameFor,
+  appHealth, lastBackup: () => lastBackup, copyDir: COPY_DIR, money: uid => moneyFor(uid), askApp: (l, t, a) => askApp(l, t, a), linkOf: (u, k) => linkOf(u, k),
+  devices, lights, alarms, car, lock, announce: (uid, t) => announce(uid, t), alertsFor: uid => alertsFor(uid), weatherFor: set => weatherFor(set),
+  awaySince: uid => devices.awaySince(uid), quiet: () => QUIET && !process.env.PUSH_ALLOW, log: t => console.log(t) });
 async function routineTick(uid) {
   const s = stateOf(uid), w = await weatherFor(s.settings).catch(() => null), t = today(), shifts = [];
   for (const d of [t, H.addDays(t, 1)]) for (const x of H.shiftsOn(s, d)) { const [y, mo, da] = d.split('-').map(Number); shifts.push(new Date(y, mo - 1, da, +x.start.slice(0, 2), +x.start.slice(3, 5)).getTime()); }
@@ -592,6 +607,7 @@ let lastLevel = new Map();
 function planTick() {
   for (const uid of Object.keys(users.users)) {
     plans.tick(uid).catch(e => console.error('plans:', e.message));
+    if (extras) extras.tick(uid).catch(e => console.error('extras:', e.message));
     if (routines.list(uid).length) routineTick(uid).catch(e => console.error('routines:', e.message));
     const lv = lock.level(uid); if (lastLevel.get(uid) !== lv) { if (lastLevel.has(uid)) changed(uid); lastLevel.set(uid, lv); }   // the PIN window ran out, or someone came or went
   }
@@ -600,6 +616,7 @@ function planTick() {
 // Goodnight: lights off and the TV off (the screen itself goes dark on its own)
 async function goodnight(uid) {
   const did = [];
+  if (extras) extras.bed(uid, 'goodnight');   // the sleep log: in bed now
   if (lights.has(uid)) { try { await lights.apply(uid, 'all', { on: false }); did.push('lights off'); } catch {} }
   if (devices.has(uid)) { try { await devices.tvDo(uid, 'off'); did.push('TV off'); } catch {} }
   return did.length ? 'Goodnight: ' + did.join(', ') : 'Goodnight';
@@ -1763,6 +1780,7 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;
   if (fromElsewhere(req, p)) return send(res, 403, { error: 'That came from another website, so it was stopped. Open Home it itself and try again.' });
   if (await mcp.handle(req, res)) return;   // AI assistants (mcp.js)
+  if (await extras.handleKeyed(req, res, p, m, url, readBody)) return;   // the iPhone glance and share sheet, each with its own key (extras.js)
   const ses = sessionOf(req), uid = ses ? ses.uid : null;
   // Tells the updater (and anyone checking on the laptop) that the app is up and can read its data.
   // The version and backup details are for this computer only: the internet just hears that it's up.
@@ -1913,6 +1931,9 @@ async function handle(req, res) {
   if (p === '/api/screen/backlight' && m === 'POST') {
     if (!isDirect(req)) return send(res, 403, { error: 'Only the Home it laptop’s own screen can change its brightness.' });
     const b = await readBody(req), level = ['full', 'idle', 'sleep', 'dark'].includes(b.level) ? b.level : 'full';
+    // the sleep log: dark at bedtime with everything off is in bed; the screen back to full in the morning is up
+    if (level === 'dark') extras.bed(uid, 'dark');
+    else if (level === 'full') { const hr = new Date().getHours(); if (hr >= 4 && hr < 12) { try { applyOp(uid, 'sleep.up', {}); } catch {} } }
     return send(res, 200, await backlight.set(stateOf(uid).settings.dimScreen === 'off' ? 'full' : level));
   }
   if (p === '/api/voice/train' && m === 'POST') {   // Settings, Voice: start or stop voice training
@@ -1989,6 +2010,7 @@ async function handle(req, res) {
     req.on('close', () => { clearInterval(ping); listeners.delete(res); streamToken.delete(res); });
     return;
   }
+  if (await extras.handle(req, res, p, m, uid, url, readBody, ses)) return;   // v2.20.0: notifications, laptop health, keys, photos, points (extras.js)
   send(res, 404, { error: 'not found' });
 }
 

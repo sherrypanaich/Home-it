@@ -287,5 +287,5 @@ module.exports = function devices({ DATA_DIR, readBody, send, changed, lights, i
   }
 
   const tvPower = async uid => { const tv = mine(uid).tv; return tv ? TV.power(tv.ip).catch(() => null) : null; };   // 'on' | 'off' | null
-  return { handle, view, tvDo, tvPower, psDo, goAway, comeHome, watch, findAll, phoneNear, macNear, who, partnerOf, awayState: uid => mine(uid).away.state, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
+  return { handle, view, tvDo, tvPower, psDo, goAway, comeHome, watch, findAll, phoneNear, macNear, who, partnerOf, awayState: uid => mine(uid).away.state, awaySince: uid => mine(uid).away.since, has: uid => !!mine(uid).tv, APPS: TV.APPS, stop: () => clearInterval(timer) };
 };

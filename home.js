@@ -23,7 +23,7 @@
   const listKeys = s => LISTS.concat((s.myLists || []).map(l => l.id));
   const listName = (s, k) => LIST_NAMES[k] || ((s.myLists || []).find(l => l.id === k) || {}).name || '';
   const KEEP_DAYS = 730;   // how long past shifts and plans stay
-  const CARDS = ['today', 'todo', 'week', 'coming', 'forecast', 'split', 'budget', 'room'];
+  const CARDS = ['today', 'todo', 'week', 'coming', 'forecast', 'split', 'budget', 'room', 'points', 'weekahead'];
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const DAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -39,11 +39,17 @@
       city: 'Belleville, Ontario', lat: 44.1628, lon: -77.3832, splitUrl: '', budgetUrl: '', calUrl: '', company: '', hide: [], voice: 'on', wake: 'jarvis', talk: 'on', tvDuck: 'on', onlyMe: 'off', dimScreen: 'on',
       // v2.8: wake for work (off until you turn it on), the minutes you need to get ready, a wake-up light with it, extra travel
       // minutes on snowy or icy mornings, the two spoken heads-ups, weather warnings and Ontario's public holidays
-      wakeWork: 'off', ready: 45, wakeLight: 'on', snowExtra: 10, sayLeave: 'off', sayMorning: 'off', alerts: 'on', holidays: 'on' },
+      wakeWork: 'off', ready: 45, wakeLight: 'on', snowExtra: 10, sayLeave: 'off', sayMorning: 'off', alerts: 'on', holidays: 'on',
+      // v2.20: pay that matches the pay stub (unpaid break, overtime, public holidays, a payday to count from), bedtime,
+      // a calmer Today, Away for days, photos on the idle clock, points
+      brk: 0, brkAfter: 5, otAfter: 44, holPay: 'on', payDay: '', payEvery: '2weeks', sleepGoal: 450, bedNudge: 'on', calm: 'on',
+      awayLights: 'off', awayNote: 'on', awayQuiet: 'on', photos: 'on', photoMins: 5, points: 'on' },
     cals: [],       // more calendar links: { id, name, url, color }
     // Jar learning how you talk (mywords.js): words: [{ id, heard, means, role, from: 'you' | 'jar' | 'training', at }],
     // unknown: words it heard and didn't know [{ w, said, n, at }], skip: words you said to ignore, trained: the last voice training
     voice: { words: [], unknown: [], skip: [], trained: null },
+    pts: {},        // points: { 'YYYY-MM-DD': { t: [to-do ids ticked], i: [Inbox ids finished], a: alarms stopped without snooze, c: to-do list cleared (true/false), b: in bed on time (true/false) } }
+    sleep: [],      // nights: { d: the evening's day, bed: ms, up?: ms, goal?: lights-out 'HH:MM' that night }
     plan: {},       // the work alarm's one-morning answers: { skip: the shift day you cancelled its alarm for, earlier: { date, min, yes } }
     day: ''         // the last day the lists were tidied for
   });
@@ -95,20 +101,22 @@
   // Budget it doesn't know it), and the ones still on the schedule before payday. Hours times your rate, before tax.
   function payHours(s, pay, today, nowM) {
     // (on payday itself, too: "since your last payday" said 72 hours, the two weeks just paid, the day the pay came in)
+    if (!(pay && okDate(pay.next))) pay = payDates(s, today) || pay;   // Budget it's payday wins; else the one typed in Settings, Pay
     const from = pay && okDate(pay.last) && pay.last <= today ? addDays(pay.last, 1) : addDays(today, -13);
     const until = pay && okDate(pay.next) && pay.next > today ? pay.next : addDays(today, 1);
     let worked = 0, planned = 0;
     for (let d = from, i = 0; d < until && i < 62; d = addDays(d, 1), i++) for (const x of shiftsOn(s, d)) {
       if (d < today || (d === today && mins(x.end) <= nowM && mins(x.end) > mins(x.start))) worked += x.real; else planned += x.real;
     }
-    const rate = +s.settings.rate || 0;
-    return { from, until, worked, planned, rate, gross: rate ? Math.round((worked + planned) / 60 * rate * 100) / 100 : null };
+    const rate = +s.settings.rate || 0, p = payOf(s, from, until);
+    return { from, until, worked, planned, rate, paid: p.mins, ot: p.ot, hol: p.hol, holPay: p.holPay, breaks: p.breaks, gross: rate ? Math.round(p.gross * 100) / 100 : null };
   }
   // The seven days of the week that holds `date`, with hours and pay added up.
   function week(s, date) {
     const from = weekStart(date), days = []; let total = 0;
     for (let i = 0; i < 7; i++) { const d = addDays(from, i), sh = shiftsOn(s, d); for (const x of sh) total += x.real; days.push({ date: d, shifts: sh }); }
-    return { from, days, mins: total, pay: s.settings.rate ? total / 60 * s.settings.rate : null };
+    const p = payOf(s, from, addDays(from, 7));
+    return { from, days, mins: total, paid: p.mins, ot: p.ot, hol: p.hol, holPay: p.holPay, pay: s.settings.rate ? p.gross : null };
   }
   // Hours and pay for each month that has a shift, newest first, up to `n` months back from `date`.
   // The month that holds `date` also says how much of it is already worked (`doneMins`): with `nowM`, a shift that ended
@@ -123,7 +131,7 @@
         const day = ym + '-' + String(d).padStart(2, '0');
         for (const x of shiftsOn(s, day)) { total += x.real; count++; if (day < date || (day === date && nowM != null && mins(x.end) <= nowM && mins(x.end) > mins(x.start))) done += x.real; }
       }
-      if (count) out.push({ ym, mins: total, shifts: count, pay: s.settings.rate ? total / 60 * s.settings.rate : null, ...(i === 0 ? { doneMins: done } : {}) });
+      if (count) out.push({ ym, mins: total, shifts: count, pay: s.settings.rate ? payOf(s, ym + '-01', addDays(ym + '-' + String(last).padStart(2, '0'), 1)).gross : null, ...(i === 0 ? { doneMins: done } : {}) });
       if (--m === 0) { m = 12; y--; }
     }
     return out;
@@ -137,12 +145,135 @@
     return null;
   }
 
+  // ---------- pay that matches the pay stub (Ontario rules, v2.20.0) ----------
+  // A shift's paid minutes: the clock time worked, less the unpaid break on a shift longer than brkAfter hours.
+  const paidMins = (s, x) => { const b = +s.settings.brk || 0, after = (s.settings.brkAfter == null ? 5 : +s.settings.brkAfter) * 60; return Math.max(0, x.real - (b && x.real > after ? b : 0)); };
+  // Each day's paid minutes and pay from `from` up to (not including) `until`. Overtime is counted week by week (Monday to
+  // Sunday): the paid minutes past otAfter hours in a week are paid at time and a half. With holPay on, hours worked on one of
+  // Ontario's public holidays are paid at time and a half and don't count toward overtime, and each public holiday also brings
+  // public holiday pay: the regular wages of the four weeks before it, divided by 20. Without a rate the minutes still count.
+  function payDays(s, from, until, noHol) {
+    const rate = +s.settings.rate || 0, ot = (+s.settings.otAfter || 0) * 60, hol = s.settings.holPay !== 'off', out = {};
+    for (let wk = weekStart(from); wk < until; wk = addDays(wk, 7)) {
+      let sum = 0;
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(wk, i), day = { mins: 0, ot: 0, hol: 0, holPay: 0, breaks: 0, pay: 0 }, isHol = hol && !!holiday(d);
+        for (const x of shiftsOn(s, d)) {
+          const m = paidMins(s, x); day.mins += m; day.breaks += x.real - m;
+          if (isHol) { day.hol += m; continue; }
+          const over = ot ? Math.max(0, sum + m - ot) - Math.max(0, sum - ot) : 0;
+          day.ot += over; sum += m;
+        }
+        if (isHol && !noHol && rate) {
+          // the four work weeks before the week of the holiday, their regular wages (no overtime or premium) / 20
+          const back = payDays(s, addDays(weekStart(d), -28), weekStart(d), true);
+          let reg = 0; for (const k in back) reg += back[k].mins - back[k].ot - back[k].hol;
+          day.holPay = Math.round(reg / 60 * rate / 20 * 100) / 100;
+        }
+        day.pay = rate ? (day.mins - day.ot - day.hol) / 60 * rate + (day.ot + day.hol) / 60 * rate * 1.5 + day.holPay : 0;
+        if (d >= from && d < until) out[d] = day;
+      }
+    }
+    return out;
+  }
+  // The days from `from` up to (not including) `until`, added up -> { mins (paid), ot, hol, holPay, breaks, gross }
+  function payOf(s, from, until) {
+    const days = payDays(s, from, until), t = { mins: 0, ot: 0, hol: 0, holPay: 0, breaks: 0, gross: 0 };
+    for (const k in days) for (const f in t) t[f] += days[k][f === 'gross' ? 'pay' : f];
+    t.gross = Math.round(t.gross * 100) / 100; return t;
+  }
+  // The pay period around `today` from a payday you typed (Settings, Pay) and how often pay comes: { last, next } or null.
+  // Budget it's payday, when it knows one, wins (the server passes it to payHours).
+  function payDates(s, today) {
+    const a = s.settings.payDay, every = s.settings.payEvery || '2weeks';
+    if (!okDate(a)) return null;
+    if (every === 'week' || every === '2weeks') {
+      const n = every === 'week' ? 7 : 14, gap = Math.round((utc(today) - utc(a)) / 864e5), k = Math.floor(gap / n);
+      let last = addDays(a, k * n); if (last > today) last = addDays(last, -n);
+      return { last, next: addDays(last, n) };
+    }
+    // twice a month (the 15th and the last day) or monthly (the day of the month you typed, or the month's last day)
+    const y = +today.slice(0, 4), m = +today.slice(5, 7), dayOf = (yy, mm, dd) => { const L = monthLen(yy, mm); return yy + '-' + pad(mm) + '-' + pad(Math.min(dd, L)); };
+    const cands = [];
+    for (let i = -2; i <= 2; i++) { let yy = y, mm = m + i; while (mm < 1) { mm += 12; yy--; } while (mm > 12) { mm -= 12; yy++; }
+      if (every === 'semi') cands.push(dayOf(yy, mm, 15), dayOf(yy, mm, 31)); else cands.push(dayOf(yy, mm, +a.slice(8))); }
+    cands.sort();
+    const last = cands.filter(d => d <= today).pop(), next = cands.find(d => d > today);
+    return last && next ? { last, next } : null;
+  }
+  // Paid hours by day for Budget it (X3: "your shifts predict your next pay"): every day with a shift from 70 days back up to
+  // the last one on the schedule ahead. -> [{ date, hours }]
+  function hoursByDay(s, today) {
+    const out = [], from = addDays(today, -70);
+    let last = today; for (let i = 0; i < 42; i++) { const d = addDays(today, i); if (shiftsOn(s, d).length) last = d; }
+    const days = payDays(s, from, addDays(last, 1), true);
+    for (const d of Object.keys(days).sort()) if (days[d].mins > 0) out.push({ date: d, hours: Math.round(days[d].mins / 60 * 100) / 100 });
+    return out;
+  }
+
+  // ---------- your week on Sunday evening (v2.20.0) ----------
+  // The week ahead (Monday to Sunday after `date`, or this week when `date` is a Monday to Saturday morning):
+  // shifts and hours, the pay they should bring, bills due (Budget it's list) and the weather on the days you work.
+  // wxDays: [{ date, code, hi, lo }]. -> { from, to, shifts: [...], mins, paid, pay, bills: [...], work: [...], lines: [] }
+  function weekAhead(s, date, bills, wxDays) {
+    const from = dow(date) === 6 ? addDays(date, 1) : weekStart(date), to = addDays(from, 6), shifts = [], work = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) for (const x of shiftsOn(s, d)) shifts.push(x);
+    const p = payOf(s, from, addDays(to, 1)), mins = shifts.reduce((a, x) => a + x.real, 0);
+    const due = billList(s, bills, from, 7).filter(b => !b.paid && b.due >= from && b.due <= to);
+    for (const d of [...new Set(shifts.map(x => x.date))]) { const w = (wxDays || []).find(x => x && x.date === d); work.push({ date: d, wx: w ? { code: w.code, hi: w.hi, lo: w.lo } : null, snow: !!(w && (SNOWY(w.code) || ICY(w.code))) }); }
+    const lines = [];
+    lines.push(shifts.length ? `${shifts.length} shift${shifts.length === 1 ? '' : 's'}, ${fmtHours(mins)}` + (s.settings.rate ? `, about ${money(p.gross)} before tax` : '') + '.' : 'No shifts booked.');
+    if (shifts.length) lines.push('Work: ' + shifts.map(x => DAYS[dow(x.date)] + ' ' + fmtTime(x.start, true) + '–' + fmtTime(hhmm(mins_(x.start) + x.mins), true)).join(', ') + '.');
+    if (due.length) lines.push('Bills: ' + due.map(b => b.n + (b.a != null ? ' ' + cents(b.a) : '') + ' ' + DAYS[dow(b.due)]).join(', ') + '.');
+    const bad = work.filter(w => w.snow);
+    if (bad.length) lines.push('Snow or ice on ' + bad.map(w => DAYS_LONG[dow(w.date)]).join(' and ') + ': leave a little earlier.');
+    return { from, to, shifts, mins, paid: p.mins, pay: s.settings.rate ? p.gross : null, bills: due, work, lines };
+  }
+  const mins_ = t => mins(t);
+
+  // ---------- points and streaks (v2.20.0) ----------
+  // Plain numbers, counted from what Home it already knows. Nothing is judged.
+  //   5 for each to-do ticked (once a day each), 5 for each Inbox item finished, 10 for an alarm stopped without a snooze,
+  //   10 for a day the to-do list ended cleared, 10 for a night in bed by your lights-out time.
+  const PTS = { t: 5, i: 5, a: 10, c: 10, b: 10 };
+  const ptsDay = (s, d) => { s.pts = s.pts && typeof s.pts === 'object' && !Array.isArray(s.pts) ? s.pts : {}; return s.pts[d] = s.pts[d] || {}; };
+  const dayPoints = x => !x ? 0 : (Array.isArray(x.t) ? x.t.length : 0) * PTS.t + (Array.isArray(x.i) ? x.i.length : 0) * PTS.i + (+x.a || 0) * PTS.a + (x.c === true ? PTS.c : 0) + (x.b === true ? PTS.b : 0);
+  function pointsView(s, today) {
+    const P = s.pts || {}, from = weekStart(today); let week = 0, total = 0;
+    for (const d of Object.keys(P)) { const n = dayPoints(P[d]); total += n; if (d >= from && d <= today) week += n; }
+    // A streak counts back from yesterday (today isn't over yet; it joins once it counts). A day with nothing to count
+    // (an empty list, a night with no alarm) neither adds nor breaks it.
+    const first = Object.keys(P).sort()[0] || today;
+    const run = (k, okToday) => { let n = okToday ? 1 : 0;
+      for (let d = addDays(today, -1); d >= first; d = addDays(d, -1)) { const v = P[d] && P[d][k]; if (v == null) continue; if (v !== true) break; n++; }
+      return n; };
+    const todayClear = (() => { const l = (s.lists.today || []).filter(x => !x.rep || x.d); return l.length > 0 && l.every(x => x.d); })();
+    const streaks = [
+      { key: 'todo_cleared', name: 'Days in a row with the to-do list cleared', count: run('c', todayClear), unit: 'day' },
+      { key: 'bed_on_time', name: 'Nights in bed by your lights-out time', count: run('b', P[today] && P[today].b === true), unit: 'day' }
+    ];
+    return { app: 'Home it', hidden: s.settings.points === 'off', week: { start: from, points: week }, total, streaks };
+  }
+  const pointsSummary = v => `Home it: ${v.week.points} point${v.week.points === 1 ? '' : 's'} this week` + (v.streaks.filter(x => x.count >= 2).map(x => `, ${x.count}-${x.unit} streak: ${x.name.toLowerCase().replace(/^days in a row with /, '').replace(/^nights /, 'nights ')}`).join('') || '') + '.';
+
+  // ---------- sleep (v2.20.0) ----------
+  // Lights out by: the next morning's first alarm (`wakeAt`, ms) minus the hours of sleep you want. -> 'HH:MM' or ''
+  function lightsOut(s, wakeAt) { if (!wakeAt) return ''; const d = new Date(wakeAt - (+s.settings.sleepGoal || 450) * 60e3); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  // The last `n` nights: [{ d, bed, up, mins, goal, onTime }] newest first
+  function sleepNights(s, n = 14) {
+    return (s.sleep || []).slice(-n).reverse().map(x => { const mins = x.up && x.up > x.bed ? Math.round((x.up - x.bed) / 60e3) : null, b = new Date(x.bed), bm = b.getHours() * 60 + b.getMinutes();
+      return { d: x.d, bed: x.bed, up: x.up || null, mins, goal: x.goal || '', onTime: x.goal ? (bm >= 720 ? bm : bm + 1440) <= (mins_(x.goal) >= 720 ? mins_(x.goal) : mins_(x.goal) + 1440) : null }; });
+  }
+
   // ---------- keeping the lists tidy as days pass ----------
   // Repeating to-dos come back (daily ones each day, weekly ones each Monday); other finished
   // Today items are cleared the next day; shifts and plans older than two years are dropped. True when something changed.
   function normalize(s, today) {
     if (s.day === today) return false;
     const monday = weekStart(today);
+    // points: did the day that just ended finish with the to-do list cleared? (A day with nothing on it doesn't count either way.)
+    if (s.day && okDate(s.day) && s.day < today) { const l = (s.lists.today || []).filter(x => !x.rep || x.d); if (l.length) ptsDay(s, s.day).c = l.every(x => x.d); }
+    if (s.pts) for (const d of Object.keys(s.pts)) if (d < addDays(today, -400)) delete s.pts[d];
     for (const k of listKeys(s)) {
       s.lists[k] = s.lists[k].filter(x => !(k === 'today' && x.d && !x.rep && x.on && x.on < today));
       for (const x of s.lists[k]) {
@@ -517,8 +648,21 @@
     holidays: v => ['on', 'off'].includes(v) ? v : bad('Public holidays are on or off.'),
     ready: v => { v = Math.round(+v); return v >= 0 && v <= 180 ? v : bad('Getting ready takes 0 to 180 minutes.'); },
     snowExtra: v => { v = Math.round(+v); return v >= 0 && v <= 60 ? v : bad('Extra minutes for snow are 0 to 60.'); },
-    budgetUrl: v => { v = text(v, 200); return !v || /^https?:\/\/[^\s]+$/.test(v) ? v : bad('That should be a web address starting with https://'); }
+    budgetUrl: v => { v = text(v, 200); return !v || /^https?:\/\/[^\s]+$/.test(v) ? v : bad('That should be a web address starting with https://'); },
+    brk: v => { v = Math.round(+v); return v >= 0 && v <= 120 ? v : bad('An unpaid break is 0 to 120 minutes.'); },
+    brkAfter: v => { v = Math.round(+v * 2) / 2; return v >= 0 && v <= 12 ? v : bad('Shifts longer than 0 to 12 hours.'); },
+    otAfter: v => { v = Math.round(+v); return v === 0 || (v >= 30 && v <= 80) ? v : bad('Overtime starts after 30 to 80 hours a week (0 turns it off).'); },
+    holPay: onOff('Public holiday pay'),
+    payDay: v => { v = text(v, 10); return !v || okDate(v) ? v : bad('Pick a payday.'); },
+    payEvery: v => ['week', '2weeks', 'semi', 'month'].includes(v) ? v : bad('Pay comes every week, every 2 weeks, twice a month or monthly.'),
+    sleepGoal: v => { v = Math.round(+v / 15) * 15; return v >= 300 && v <= 660 ? v : bad('Sleep is 5 to 11 hours.'); },
+    bedNudge: onOff('The bedtime nudge'), calm: onOff('A calmer Today'),
+    awayLights: onOff('Lights that look lived-in'), awayNote: onOff('The daily all-fine note'), awayQuiet: onOff('Quiet alarms while away'),
+    photos: onOff('Photos on the idle clock'),
+    photoMins: v => { v = Math.round(+v); return v >= 1 && v <= 60 ? v : bad('Each photo stays 1 to 60 minutes.'); },
+    points: onOff('Points')
   };
+  function onOff(what) { return v => ['on', 'off'].includes(v) ? v : bad(what + ' is on or off.'); }
   // ctx: { today, rid }. Each returns a short message for the page to show.
   const OPS = {
     'todo.add'(s, a) {
@@ -533,6 +677,9 @@
     'todo.toggle'(s, a) {
       const x = listOf(s, a.list).find(y => y.id === a.id) || bad('That one is gone.');
       x.d = !x.d; if (x.d) x.on = this.today; else delete x.on;
+      // points: 5 for a to-do ticked, once a day each (ticking it off and on again doesn't add more)
+      if (this.today) { const p = ptsDay(s, this.today), l = p.t = Array.isArray(p.t) ? p.t : [];
+        if (x.d && !l.includes(x.id) && l.length < 200) l.push(x.id); else if (!x.d) p.t = l.filter(y => y !== x.id); }
       return x.d ? 'Done' : 'Not done';
     },
     'todo.edit'(s, a) {
@@ -598,8 +745,11 @@
     },
     'inbox.done'(s, a) {
       const x = (s.inbox || []).find(y => y.id === a.id) || bad('That one is gone.');
-      if (x.done) { delete x.done; return 'Back in your inbox'; }
-      x.done = this.now || Date.now(); delete x.snooze; return x.kind === 'bill' ? 'Marked paid' : 'Done';
+      const p = this.today ? ptsDay(s, this.today) : null, l = p ? (p.i = Array.isArray(p.i) ? p.i : []) : null;
+      if (x.done) { delete x.done; if (p) p.i = l.filter(y => y !== x.id); return 'Back in your inbox'; }
+      x.done = this.now || Date.now(); delete x.snooze;
+      if (l && !l.includes(x.id) && l.length < 200 && x.from !== 'Home it') l.push(x.id);   // points for what needed you, not Home it's own heads-ups
+      return x.kind === 'bill' ? 'Marked paid' : 'Done';
     },
     'inbox.snooze'(s, a) {
       const x = (s.inbox || []).find(y => y.id === a.id) || bad('That one is gone.'), now = new Date(this.now || Date.now());
@@ -703,6 +853,22 @@
     'settings.set'(s, a) {
       const fn = Object.prototype.hasOwnProperty.call(SETTINGS, a.key) ? SETTINGS[a.key] : bad('No such setting.');
       s.settings[a.key] = fn(a.value); return 'Saved';
+    },
+    // points: an alarm stopped without a snooze (the server calls this when one is)
+    'points.alarm'(s) { const p = ptsDay(s, this.today); p.a = Math.min(5, (+p.a || 0) + 1); return 'Points'; },
+    // sleep log: in bed (Goodnight, or the bedroom screen going dark with everything off) and up (the alarm stopped)
+    'sleep.bed'(s, a) {
+      const ms = +a.ms || this.now || Date.now(), d = new Date(ms), h = d.getHours(); if (h >= 4 && h < 18) return 'Not bedtime';
+      const day = ymd(h < 4 ? new Date(ms - 864e5) : d); s.sleep = Array.isArray(s.sleep) ? s.sleep : [];
+      let x = s.sleep.find(y => y.d === day); if (x && x.up) return 'Already up';
+      if (!x) { x = { d: day }; s.sleep.push(x); s.sleep.sort((p, q) => p.d.localeCompare(q.d)); if (s.sleep.length > 90) s.sleep.splice(0, s.sleep.length - 90); }
+      x.bed = ms; if (a.goal && okTime(a.goal)) x.goal = a.goal;
+      if (x.goal) { const bm = h * 60 + d.getMinutes(), g = mins(x.goal), n = m => m >= 720 ? m : m + 1440; ptsDay(s, day).b = n(bm) <= n(g); }
+      return 'Goodnight';
+    },
+    'sleep.up'(s, a) {
+      const ms = +a.ms || this.now || Date.now(), x = (Array.isArray(s.sleep) ? s.sleep : []).filter(y => y.bed && !y.up && ms > y.bed && ms - y.bed < 16 * 3600e3).pop();
+      if (!x) return 'No night to end'; x.up = ms; return 'Good morning';
     },
     'card.toggle'(s, a) {
       need(CARDS.includes(a.card), 'No such card.');
@@ -818,6 +984,8 @@
     for (const k of Object.keys(b.settings)) if (s.settings[k] === undefined) s.settings[k] = b.settings[k];
     s.cals = (Array.isArray(s.cals) ? s.cals : []).filter(c => c && typeof c.id === 'string' && typeof c.url === 'string' && /^https?:\/\/[^\s]+$/.test(c.url) && typeof c.name === 'string' && c.name).slice(0, 6);
     if (!s.plan || typeof s.plan !== 'object' || Array.isArray(s.plan)) s.plan = {};
+    if (!s.pts || typeof s.pts !== 'object' || Array.isArray(s.pts)) s.pts = {};
+    s.sleep = (Array.isArray(s.sleep) ? s.sleep : []).filter(x => x && okDate(x.d) && typeof x.bed === 'number').slice(-90);
     const v = s.voice && typeof s.voice === 'object' && !Array.isArray(s.voice) ? s.voice : {};
     s.voice = {
       words: (Array.isArray(v.words) ? v.words : []).filter(x => x && typeof x.id === 'string' && typeof x.heard === 'string' && x.heard && typeof x.means === 'string' && VOICE_ROLES.includes(x.role)).slice(0, 300),
@@ -948,5 +1116,5 @@
   }
 
   return { nice, niceAcct, PRIOS, PRIO_NAMES, prio, prioRank, prioOf, byPrio, lightGroups, KINDS, KIND_NAMES, INBOX_MAX, dueLabel, inboxView, snoozeUntil, whenBack, billList, parseBills, subsMonthly, billNext, appNeeds, APP_NAMES, LISTS, listKeys, listName, CARDS, DAYS, DAYS_LONG, MONTHS, blank, fix, sample, ymd, okDate, okTime, addDays, dow, weekStart, mins, hhmm, fmtTime, fmtDur, fmtHours, fmtDate, money, cents,
-    shiftMins, shiftsOn, week, payHours, months, nextShift, KEEP_DAYS, normalize, roadRisk, wakePlan, holiday, holidays, CAL_COLORS, SNOWY, ICY, dayView, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
+    shiftMins, shiftsOn, week, payHours, months, nextShift, paidMins, payDays, payOf, payDates, hoursByDay, weekAhead, PTS, ptsDay, dayPoints, pointsView, pointsSummary, lightsOut, sleepNights, KEEP_DAYS, normalize, roadRisk, wakePlan, holiday, holidays, CAL_COLORS, SNOWY, ICY, dayView, coming, moneyCard, eventsOn, eventList, REPS, OPS, apply, text, Bad };
 });

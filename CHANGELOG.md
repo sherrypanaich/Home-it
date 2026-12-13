@@ -1,5 +1,40 @@
 # What's new in Home it
 
+## v2.20.0 · December 13, 2026
+
+**Home it reaches your phone, knows your pay rules, and keeps score.**
+
+### New
+- **Notifications on your phone.** Turn them on in Settings, Notifications and iPhone, then pick which ones you want: time to leave, start the car (at leave time, always a tap, never on its own), timer and reminder done, car still unlocked at bedtime, lights left on after you left, an urgent Inbox item, one of your apps stopped answering, your week ahead on Sunday evening, and the daily all-fine note while you're away. On an iPhone, add Home it to the Home Screen first. Nothing is sent from a test or a quiet setup.
+- **Laptop page.** Disk, temperature, memory, how long it has been on, each app's state and version, and the last backup. A full disk or a hot laptop goes to your Inbox and phone once a day. "Link my apps" (owner, from your phone) connects Split it, Budget it and Drive it in one tap.
+- **Backup you can trust.** The newest backup is opened and read back every night at 4:15 AM, so the Laptop page says whether a restore would work, not just that a file exists. Set BACKUP_COPY_DIR to keep a copy off the laptop.
+- **Pay that matches your pay stub.** Settings, General, Pay rules: unpaid breaks, overtime after 44 hours a week at time and a half, Ontario public holidays (worked hours at time and a half plus holiday pay), and your pay period (weekly, every 2 weeks, twice a month or monthly). The Pay page shows this period's paid hours, overtime and pay before tax. Works once your pay rate is set.
+- **Your next pay in Budget it.** When your shifts or pay rules change, Home it sends your hours to Budget it, which shows the pay it expects on your next payday.
+- **Your week.** On Sunday at 6 PM: shifts and hours, the pay they make, bills due and the weather on your work days. Also on Today and the phone.
+- **Partner's shifts on Week.** Share your week with someone in Settings, Who lives here; their shifts and events show on your Week in blue.
+- **This week's chores on Week**, from Split it, on the day they're due.
+- **Bedtime nudge and sleep log.** Once a night, half an hour before lights out: "Lights out by 10:40 for seven and a half hours before tomorrow's alarm." Goodnight to stopping the alarm is logged, and the Sleep page shows the last week. Pick your sleep goal there.
+- **Away for days.** After a day away: evening lights at home so it looks lived in (off by default), an all-fine note each evening, and alarms don't ring in an empty room (timers still do).
+- **Photos on the idle clock.** Upload photos from your phone; they stay on the laptop and change every few minutes on the day clock. Never at night.
+- **Points and streaks.** Points for to-dos ticked, Inbox items finished and alarms stopped without a snooze. Streaks: days your to-do list was cleared, nights in bed by lights out. Today shows one line with the week's points from all four apps; Settings, Home can hide Home it's points.
+- **iPhone glance and quick add.** Make a read-only glance key for a Home Screen widget and an add key for the Share Sheet or a Shortcut, in Settings, Notifications and iPhone. Each key does only its one job and can be removed any time.
+- **What's new for all your apps** in one place, from Settings, General.
+- **New assistant tools:** my_points, points_all_apps, week_ahead, pay_period, sleep_log and laptop_health (all read only).
+
+### Improved
+- **Calmer Today.** The big Start car button shows only in the 45 minutes before you leave; the rest of the day it's a small one. Lights that are offline are shown once, not on every tile. Settings, Home turns this off.
+
+### Fixed
+- Includes v2.19.1: light schedules no longer turn lights on in an empty house.
+
+## v2.19.1 · December 13, 2026
+
+**Lights stay off in the morning when nobody's home.**
+
+### Fixed
+- **Light schedules no longer switch lights on in an empty house.** A schedule that turns lights on (or fades them up for a wake-up) is skipped while Away mode says you're out. Schedules that turn lights off always run.
+- **Every schedule run is written to Home it's log**, with its time, what it did and which lights, so a light that comes on by itself can be traced to the schedule that did it.
+
 ## v2.19.0 · December 12, 2026
 
 **A darker screen at bedtime.**
